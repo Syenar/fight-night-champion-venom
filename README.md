@@ -6,7 +6,7 @@ Venom is an Xbox 360 Fight Night Champion native recompilation project. You supp
 
 Development is active. The native TU2 source-build pipeline has built the runtime/GPU SDK, content helper and complete 219-object title, then installed and launched the game. Private tests completed a Jack Johnson Bare Knuckles bout and an XP-pack save/cold-restart check. A separate controller candidate completed a Rocky Marciano versus Joe Louis bout, including the corner prompt and round-two transition. These are bounded test results, not certification of every fighter, controller or game mode.
 
-The Windows installer builds the game locally from owned files. The preview reached the main menu on a fresh profile and completed a Bare Knuckles match as Jack Johnson against Lennox Lewis. The v0.1.3 update fixed invisible fighters in the opening Bishop–Frost bout and verified the fix after reloading a migrated Champion save. [Windows installer releases](https://github.com/Syenar/fight-night-champion-venom/releases)
+The Windows installer builds the game locally from owned files. The preview reached the main menu on a fresh profile and completed a Bare Knuckles match as Jack Johnson against Lennox Lewis. The v0.1.3 update fixed invisible fighters in the opening Bishop–Frost bout and verified the fix after reloading a migrated Champion save. [Latest Windows installer release](https://github.com/Syenar/fight-night-champion-venom/releases/latest)
 
 Physical controller compatibility, texture bugs, photo import and true side-by-side 3D remain in development.
 
@@ -14,12 +14,14 @@ The earlier [November 17 created-boxer milestone](native/GITHUB_MILESTONE_202611
 
 ## Build and install the native game
 
-1. Download the Windows installer ZIP and extract the full archive into a short path. Open VenomInstaller.exe. [Windows installer releases](https://github.com/Syenar/fight-night-champion-venom/releases)
+1. Download the Windows installer ZIP and extract the full archive into a short path. Open VenomInstaller.exe. [Latest Windows installer release](https://github.com/Syenar/fight-night-champion-venom/releases/latest)
 2. Click **Browse** and choose the folder containing your extracted Xbox 360 game, matching TU2, and owned DLC, or their common parent. Click **Install**. Setup locates nearby inputs and prepares the required portable build tools.
 3. If Setup asks for Microsoft C++ Build Tools, install the **Desktop development with C++** workload and a Windows SDK, then run Setup again.
 4. Open the new output folder in **Venom Builds** and run its installed launcher using PowerShell 7. Keep the output folder because it contains the locally built game and its dependencies.
 
 Setup can automatically copy profiles and saves from a verified previous install in the same **Venom Builds** folder. Use **Advanced** to select a previous install in a different location or specify the SDK and media paths manually. [Windows installer guide](native/installer/windows/README.md)
+
+Older installer builds are kept on the [old-builds branch](https://github.com/Syenar/fight-night-champion-venom/tree/old-builds), and each version's source is available from its git tag.
 
 The source-only ZIP supports the manual command-line build, including the pinned SDK and LLVM versions. Keep game data and build output outside version control. [Native installer source workflow](native/installer/README.md)
 
