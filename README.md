@@ -2,6 +2,8 @@
 
 Venom is an Xbox 360 Fight Night Champion native recompilation project. You supply your own game, matching title update and DLC. Commercial game data and generated game code are not distributed here.
 
+[Join the Fight Night Champion Venom Discord](https://discord.gg/Pe3eXtbEH8) for release announcements, bug reports, and support.
+
 ## Current state
 
 Development is active. The native TU2 source-build pipeline has built the runtime/GPU SDK, content helper and complete 219-object title, then installed and launched the game. Private tests completed a Jack Johnson Bare Knuckles bout and an XP-pack save/cold-restart check. A separate controller candidate completed a Rocky Marciano versus Joe Louis bout, including the corner prompt and round-two transition. These are bounded test results, not certification of every fighter, controller or game mode.
