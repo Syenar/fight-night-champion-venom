@@ -6,6 +6,8 @@ These ZIPs contain no game files. Like the current release, the installer builds
 
 | Version | Published | File | SHA-256 |
 |---|---|---|---|
+| [v0.1.15](https://github.com/Syenar/fight-night-champion-venom/tree/v0.1.15) | 2026-12-06 | [Venom-v0.1.15-Windows-installer.zip](v0.1.15/Venom-v0.1.15-Windows-installer.zip) | `8d09385b3e1df4744176205dd3069306587566da83c4ee9da91e09071327292c` |
+| [v0.1.15](https://github.com/Syenar/fight-night-champion-venom/tree/v0.1.15) | 2026-12-06 | [Venom-v0.1.15-source-only.zip](v0.1.15/Venom-v0.1.15-source-only.zip) | `829e0ab1ac5d217b504e1e00d303a76adc0e7eaf737cc06beffc6fe06c15bccd` |
 | [v0.1.14](https://github.com/Syenar/fight-night-champion-venom/tree/v0.1.14) | 2026-12-06 | [Venom-v0.1.14-Windows-installer.zip](v0.1.14/Venom-v0.1.14-Windows-installer.zip) | `ff4f18e1313eae915bcafedca972c6678dbf3c6c371730e1656ff5a55cb34920` |
 | [v0.1.14](https://github.com/Syenar/fight-night-champion-venom/tree/v0.1.14) | 2026-12-06 | [Venom-v0.1.14-source-only.zip](v0.1.14/Venom-v0.1.14-source-only.zip) | `54debd4e451e9cd76e31876e220c7fc96a6a018aef337d3ba838504d637f9cdf` |
 | [v0.1.13](https://github.com/Syenar/fight-night-champion-venom/tree/v0.1.13) | 2026-12-05 | [Venom-v0.1.13-Windows-installer.zip](v0.1.13/Venom-v0.1.13-Windows-installer.zip) | `33a7bc162734ef402bdb977c530afa7f20f4aa770184676cdc3b8b7fd470d767` |
