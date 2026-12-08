@@ -7,7 +7,7 @@ import re
 import zipfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-SUFFIXES = {'.py', '.ps1', '.md', '.json', '.toml', '.cmake', '.patch', '.h', '.cpp', '.txt'}
+SUFFIXES = {'.py', '.ps1', '.md', '.json', '.toml', '.cmake', '.patch', '.diff', '.h', '.cpp', '.txt', '.c'}  # .c: v0.1.12-online-test libsodium source
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
@@ -51,10 +51,10 @@ def main():
         if digest((HERE / name).read_bytes()) != receipt.get('sourceHashes', {}).get(name):
             raise ValueError('Installer source/header changed or unbound: ' + name)
     payload = {}
-    for folder in ('installer', 'sdk', 'title', 'content-tool'):
+    for folder in ('installer', 'sdk', 'title', 'content-tool', 'online'):  # online: v0.1.12-online-test
         for path in source_files(ROOT / 'native' / folder):
             rel = path.relative_to(ROOT).as_posix()
-            if path.is_symlink() or path.name.endswith('.local') or (path.suffix.lower() not in SUFFIXES and path.name not in {'LICENSE', 'NOTICE', 'ReXGlue-LICENSE'}):
+            if path.is_symlink() or path.name.endswith('.local') or (path.suffix.lower() not in SUFFIXES and path.name not in {'LICENSE', 'NOTICE', 'ReXGlue-LICENSE', 'AUTHORS'}):
                 raise ValueError('Unexpected source package material: ' + rel)
             if any((x.lower() in {'research', 'generated', 'captures', 'profiles', 'user-data', '__pycache__', '.git'} for x in path.relative_to(ROOT).parts)):
                 raise ValueError('Private/generated directory refused: ' + rel)
@@ -65,9 +65,15 @@ def main():
         'native/installer/windows/notices/ReXGlue-LICENSE',
         'native/content-tool/LICENSE',
         'native/content-tool/NOTICE',
+        'native/online/online-source-lock.json',
+        'native/online/libsodium-1.0.22/LICENSE',
     ):
         if required not in payload:
             raise ValueError('Required provenance/notice missing: ' + required)
+    # v0.1.9: the release marker read by verify/update must name this release.
+    marker = json.loads(payload['native/installer/venom-release.json'])
+    if marker.get('version') != a.version:
+        raise ValueError('native/installer/venom-release.json names ' + str(marker.get('version')) + ', not ' + a.version)
     payload['README.md'] = (HERE / 'README.md').read_bytes()
     payload['THIRD_PARTY_NOTICES.md'] = (HERE / 'THIRD_PARTY_NOTICES.md').read_bytes()
 

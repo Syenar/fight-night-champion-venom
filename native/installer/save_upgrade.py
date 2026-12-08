@@ -92,6 +92,11 @@ def save_inventory(root):
             subdirs[:] = [name for name in subdirs if name.casefold() != '00000002']
         for name in (*subdirs, *names):
             check_path(directory / name)
+        if relative.as_posix().casefold() == 'venom-online':
+            # Venom Online: installation.key / installation.cert identify THIS installation (the
+            # identity key, identity.key, is the player's and moves with the saves). A copied
+            # installation key would make two installs look like one to their peers.
+            names = [name for name in names if name.casefold() not in {'installation.key', 'installation.cert'}]
         for name in names:
             src = directory / name
             key = src.relative_to(root)

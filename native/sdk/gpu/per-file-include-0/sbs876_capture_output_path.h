@@ -15,7 +15,7 @@ struct CaptureOutputPaths {
 inline bool ParseCaptureOutputRoot(std::wstring_view value,
                                    CaptureOutputPaths* output) {
   constexpr std::wstring_view kPrefix =
-      L"D:\\Fight Night Champion Venom\\xbox-full-game-sbs\\research\\active-work\\";
+      L"D:\\venom-captures\\";
   constexpr std::wstring_view kStagePrefix = L"cap";
   constexpr std::wstring_view kSuffix = L"-gameplay-eye-pair";
   constexpr std::size_t kMaximumLength = 200;

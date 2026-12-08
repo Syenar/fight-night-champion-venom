@@ -1287,7 +1287,15 @@
      # Apple's libc++ still gates std::jthread/std::stop_token behind the
 --- a/src/filesystem/virtual_file_system.cpp
 +++ b/src/filesystem/virtual_file_system.cpp
-@@ -14,13 +14,32 @@
+@@ -10,18 +10,195 @@
+  */
+ 
+ #include <rex/filesystem/vfs.h>
++
++#include <atomic>
++#include <iterator>
++#include <rex/filesystem.h>
+ #include <rex/logging.h>
  #include <rex/string.h>
  
  #include <rex/filesystem/devices/host_path_entry.h>
@@ -1304,8 +1312,11 @@
 +REXCVAR_DEFINE_STRING(venom_legends_speech_root, "", "Venom/Research",
 +                     "Private decompressed Legends commentary files");
 +
- namespace rex::filesystem {
++REXCVAR_DEFINE_STRING(venom_settings_ui_root, "", "Venom/Display",
++                     "Folder with generated settings-menu archives (base/, legends/).");
 +
+ namespace rex::filesystem {
+ 
 +static std::string_view LegendsSpeechFile(std::string_view path) {
 +  constexpr std::string_view suffix = "\\datadlc\\dlc_pack1\\dlc\\data\\xenon\\loc\\eng\\speech\\";
 +  const auto slash = path.find_last_of('\\');
@@ -1317,15 +1328,165 @@
 +  if (rex::string::utf8_equal_case(name, "speech_eng_dlc_samples.sbs")) return "speech_eng_dlc_samples.sbs";
 +  return {};
 +}
- 
++
++// Venom settings-menu overlay (r2): generated archives replace these guest
++// files when venom_settings_ui_root is set and the overlay file exists.
++// Matching is by the device a path resolves to plus the device-relative path
++// (case-insensitive, leading separators ignored), so it covers every alias:
++//  - base game device \Device\Harddisk0\Partition1 (game:, d:): the loose
++//    settings member, databigs\xenon\fe.big, and the game-root Legends copy
++//    under datadlc\dlc_pack1\ (the title opens D:\datadlc\dlc_pack1\... too);
++//  - any HostPathDevice whose host folder is the Legends package
++//    E40F674A98DA244CD018C51ACA9815966328CED345: the XAM content roots the
++//    title creates itself (DLC00NN: -> \Device\Content\N\) and the runtime's
++//    \Device\DataDlc\dlc_packN namespace. Read-only.
++constexpr std::string_view kSettingsUiMount = "\\Device\\VenomSettingsUi";
++constexpr std::string_view kSettingsUiGameMount = "\\Device\\Harddisk0\\Partition1";
++constexpr std::string_view kSettingsUiLegendsPackage = "E40F674A98DA244CD018C51ACA9815966328CED345";
++struct SettingsUiMapping {
++  std::string_view relative;
++  std::string_view overlay;
++};
++constexpr SettingsUiMapping kSettingsUiGameMappings[] = {
++    {"data\\xenon\\fe\\game\\screens\\settings\\gamesettingdata.big", "base\\gamesettingdata.big"},
++    {"databigs\\xenon\\fe.big", "base\\fe.big"},
++    {"datadlc\\dlc_pack1\\dlc\\data\\xenon\\dlc_main.big", "legends\\dlc_main.big"},
++    {"datadlc\\dlc_pack1\\dlc.toc", "legends\\dlc.toc"},
++    // sbs-preview-r1: VENOM press-start title (loose bootflow screen).
++    {"data\\xenon\\fe\\game\\screens\\bootflow\\03_pressstart.big", "base\\03_pressstart.big"},
++};
++constexpr SettingsUiMapping kSettingsUiLegendsMappings[] = {
++    {"dlc\\data\\xenon\\dlc_main.big", "legends\\dlc_main.big"},
++    {"dlc.toc", "legends\\dlc.toc"},
++};
++constexpr std::string_view kSettingsUiArchives[] = {"gamesettingdata.big", "fe.big", "dlc_main.big",
++                                                    "dlc.toc", "03_pressstart.big"};
++constexpr uint32_t kSettingsUiLogLimit = 64;
++constexpr uint32_t kSettingsUiWarnLimit = 8;
++static std::atomic<uint32_t> settings_ui_log_count{0};
++static std::atomic<uint32_t> settings_ui_warn_count{0};
++static std::atomic<uint32_t> settings_ui_candidate_log_count{0};
++static std::atomic<bool> settings_ui_open_seen[std::size(kSettingsUiArchives)]{};
++
++static std::string_view SettingsUiTrimSeparators(std::string_view path) {
++  while (!path.empty() && (path.front() == '\\' || path.front() == '/')) path.remove_prefix(1);
++  return path;
++}
++
++static std::string_view SettingsUiMatch(const SettingsUiMapping* table, size_t count,
++                                        std::string_view relative) {
++  for (size_t i = 0; i < count; ++i) {
++    if (relative.size() == table[i].relative.size() &&
++        rex::string::utf8_equal_case(relative, table[i].relative)) {
++      return table[i].overlay;
++    }
++  }
++  return {};
++}
++
++static bool SettingsUiIsLegendsHost(const Device* device) {
++  const auto* host = dynamic_cast<const HostPathDevice*>(device);
++  if (!host) return false;
++  auto folder = host->host_path().filename();
++  if (folder.empty()) folder = host->host_path().parent_path().filename();  // trailing separator
++  const auto name = rex::path_to_utf8(folder);
++  return name.size() == kSettingsUiLegendsPackage.size() &&
++         rex::string::utf8_equal_case(name, kSettingsUiLegendsPackage);
++}
++
++// Overlay file name for `relative` on `device`, or empty.
++static std::string_view SettingsUiOverlayFor(const Device* device, std::string_view relative) {
++  if (!device || device->mount_path() == kSettingsUiMount) return {};
++  relative = SettingsUiTrimSeparators(relative);
++  if (rex::string::utf8_equal_case(device->mount_path(), kSettingsUiGameMount)) {
++    return SettingsUiMatch(kSettingsUiGameMappings, std::size(kSettingsUiGameMappings), relative);
++  }
++  if (SettingsUiIsLegendsHost(device)) {
++    return SettingsUiMatch(kSettingsUiLegendsMappings, std::size(kSettingsUiLegendsMappings), relative);
++  }
++  return {};
++}
++
++static int SettingsUiArchiveIndex(std::string_view path) {
++  const auto slash = path.find_last_of("\\/:");
++  const auto name = slash == std::string_view::npos ? path : path.substr(slash + 1);
++  for (size_t i = 0; i < std::size(kSettingsUiArchives); ++i) {
++    if (name.size() == kSettingsUiArchives[i].size() &&
++        rex::string::utf8_equal_case(name, kSettingsUiArchives[i])) {
++      return static_cast<int>(i);
++    }
++  }
++  return -1;
++}
++
++static bool SettingsUiLogAllowed(std::atomic<uint32_t>& counter,
++                                 uint32_t limit = kSettingsUiLogLimit) {
++  return counter.fetch_add(1, std::memory_order_relaxed) < limit;
++}
++
++// ---- v019-controls (Venom): button prompt style ----
++// The game's button glyphs are small Apt movies (one DXT5 texture each) imported by every
++// menu/HUD movie from data\xenon\fe\external\ion_sports07\platform\{proxy,xenon}\art\<name>.big.
++// With venom_button_prompts 1/2 these opens are served from generated replacements:
++//   <prompts root>\playstation\<name>.big   or   <prompts root>\keyboard\<name>.big
++// (prompts root = venom_button_prompts_root, else <venom_settings_ui_root>\prompts). A missing
++// replacement falls back to the stock file. Movies are loaded once, so a change needs a restart.
++REXCVAR_DEFINE_INT32(venom_button_prompts, 0, "Venom/Display",
++                     "Button pictures: 0 Xbox (stock), 1 PlayStation, 2 Keyboard (restart to apply)")
++    .range(0, 2);
++REXCVAR_DEFINE_STRING(venom_button_prompts_root, "", "Venom/Display",
++                      "Folder with generated prompt art (playstation\\, keyboard\\); empty uses "
++                      "<venom_settings_ui_root>\\prompts");
++
++REXCVAR_DEFINE_BOOL(venom_trace_fe_paths, false, "Venom/Research",
++                    "Log the first 400 front-end (.big / \\fe\\) path lookups");
++
++static constexpr std::string_view kPromptsMount = "\\Device\\VenomPrompts";
++static constexpr std::string_view kPromptArtDirs[] = {
++    "data\\xenon\\fe\\external\\ion_sports07\\platform\\proxy\\art\\",
++    "data\\xenon\\fe\\external\\ion_sports07\\platform\\xenon\\art\\",
++};
++static std::atomic<uint32_t> prompts_log_count{0};
++static std::atomic<uint32_t> prompts_miss_log_count{0};
++
++// "<style>\<name>.big" for a glyph art path on the game device, or empty.
++static std::string PromptOverlayFor(const Device* device, std::string_view relative) {
++  const int style = REXCVAR_GET(venom_button_prompts);
++  if (style <= 0 || !device ||
++      !rex::string::utf8_equal_case(device->mount_path(), kSettingsUiGameMount)) {
++    return {};
++  }
++  relative = SettingsUiTrimSeparators(relative);
++  for (const auto dir : kPromptArtDirs) {
++    if (relative.size() > dir.size() &&
++        rex::string::utf8_equal_case(relative.substr(0, dir.size()), dir)) {
++      const auto name = relative.substr(dir.size());
++      if (name.find('\\') != std::string_view::npos || name.size() < 5 ||
++          !rex::string::utf8_equal_case(name.substr(name.size() - 4), ".big")) {
++        return {};
++      }
++      return std::string(style == 1 ? "playstation\\" : "keyboard\\") + std::string(name);
++    }
++  }
++  return {};
++}
++
++static std::string PromptsRoot() {
++  auto root = REXCVAR_GET(venom_button_prompts_root);
++  if (!root.empty()) return root;
++  const auto settings = REXCVAR_GET(venom_settings_ui_root);
++  if (settings.empty()) return {};
++  return (std::filesystem::path(settings) / "prompts").string();
++}
++// ---- end v019-controls ----
++
  VirtualFileSystem::VirtualFileSystem() {}
  
-@@ -113,6 +132,31 @@
-   bool had_symlink = ResolveSymbolicLink(normalized_path, resolved_path);
-   if (had_symlink) {
+ VirtualFileSystem::~VirtualFileSystem() {
+@@ -115,6 +292,123 @@ Entry* VirtualFileSystem::ResolvePath(const std::string_view path) {
      normalized_path = resolved_path;
-+  }
-+
+   }
+ 
 +  constexpr std::string_view boosts_path =
 +      "\\Device\\Harddisk0\\Partition1\\data\\xenon\\fe\\game\\screens\\createboxer\\boxergrowth\\boosts.big";
 +  if (rex::string::utf8_equal_case(normalized_path, boosts_path)) {
@@ -1349,10 +1510,104 @@
 +      }
 +      REXLOG_WARN("VENOM_OFFLINE_XP_UI staged screen unavailable");
 +    }
-   }
- 
++  }
++
++  // v019-controls: optional trace of front-end file lookups (prompt research).
++  if (REXCVAR_GET(venom_trace_fe_paths)) {
++    static std::atomic<uint32_t> traced{0};
++    std::string lower(normalized_path);
++    for (auto& ch : lower) ch = char(std::tolower(static_cast<unsigned char>(ch)));
++    if ((lower.find("\\fe\\") != std::string::npos || lower.find(".big") != std::string::npos) &&
++        traced.fetch_add(1, std::memory_order_relaxed) < 400) {
++      REXLOG_INFO("VENOM_FE_PATH {}", normalized_path);
++    }
++  }
++  // v019-controls: button prompt style redirect.
++  if (REXCVAR_GET(venom_button_prompts) > 0) {
++    auto owner = std::find_if(devices_.cbegin(), devices_.cend(), [&](const auto& d) {
++      return rex::string::utf8_starts_with_case(normalized_path, d->mount_path());
++    });
++    std::string overlay;
++    if (owner != devices_.cend()) {
++      overlay = PromptOverlayFor(
++          owner->get(), std::string_view(normalized_path).substr((*owner)->mount_path().size()));
++    }
++    const auto root = overlay.empty() ? std::string() : PromptsRoot();
++    if (!root.empty()) {
++      auto asset = std::find_if(devices_.begin(), devices_.end(),
++                                [&](const auto& d) { return d->mount_path() == kPromptsMount; });
++      if (asset == devices_.end()) {
++        auto device =
++            std::make_unique<HostPathDevice>(kPromptsMount, std::filesystem::path(root), true);
++        if (device->Initialize()) {
++          devices_.emplace_back(std::move(device));
++          asset = std::prev(devices_.end());
++        }
++      }
++      if (asset != devices_.end()) {
++        if (auto* entry = (*asset)->ResolvePath(overlay)) {
++          const auto* host_entry = dynamic_cast<const HostPathEntry*>(entry);
++          if (!host_entry || std::filesystem::exists(host_entry->host_path())) {
++            if (prompts_log_count.fetch_add(1, std::memory_order_relaxed) < 64) {
++              REXLOG_INFO("VENOM_PROMPTS path={} -> file={}\\{}", normalized_path, root, overlay);
++            }
++            return entry;
++          }
++        }
++      }
++      if (prompts_miss_log_count.fetch_add(1, std::memory_order_relaxed) < 16) {
++        REXLOG_WARN("VENOM_PROMPTS path={} -> file={}\\{} unavailable; using game file",
++                    normalized_path, root, overlay);
++      }
++    }
++  }
++
++  std::string_view settings_overlay;
++  if (!REXCVAR_GET(venom_settings_ui_root).empty()) {
++    // Same first-match device selection as the lookup below.
++    auto owner = std::find_if(devices_.cbegin(), devices_.cend(), [&](const auto& d) {
++      return rex::string::utf8_starts_with_case(normalized_path, d->mount_path());
++    });
++    if (owner != devices_.cend()) {
++      settings_overlay = SettingsUiOverlayFor(
++          owner->get(), std::string_view(normalized_path).substr((*owner)->mount_path().size()));
++    }
++  }
++  if (const auto overlay = settings_overlay; !overlay.empty()) {
++    const auto root = REXCVAR_GET(venom_settings_ui_root);
++    if (!root.empty()) {
++      auto asset = std::find_if(devices_.begin(), devices_.end(),
++                                [&](const auto& d) { return d->mount_path() == kSettingsUiMount; });
++      if (asset == devices_.end()) {
++        auto device =
++            std::make_unique<HostPathDevice>(kSettingsUiMount, std::filesystem::path(root), true);
++        if (device->Initialize()) {
++          devices_.emplace_back(std::move(device));
++          asset = std::prev(devices_.end());
++        }
++      }
++      if (asset != devices_.end()) {
++        if (auto* entry = (*asset)->ResolvePath(overlay)) {
++          const auto* host_entry = dynamic_cast<const HostPathEntry*>(entry);
++          if (!host_entry || std::filesystem::exists(host_entry->host_path())) {
++            if (SettingsUiLogAllowed(settings_ui_log_count)) {
++              REXLOG_INFO("VENOM_SETTINGS_UI path={} -> file={}\\{}", normalized_path, root, overlay);
++            }
++            return entry;
++          }
++        }
++      }
++      if (SettingsUiLogAllowed(settings_ui_warn_count, kSettingsUiWarnLimit)) {
++        REXLOG_WARN("VENOM_SETTINGS_UI path={} -> file={}\\{} unavailable; using game file",
++                    normalized_path, root, overlay);
++      }
++    }
++  }
++
    // Find the device.
-@@ -196,6 +240,16 @@
+   auto it = std::find_if(devices_.cbegin(), devices_.cend(), [&](const auto& d) {
+     return rex::string::utf8_starts_with_case(normalized_path, d->mount_path());
+@@ -196,6 +490,16 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
                                       FileDisposition creation_disposition, uint32_t desired_access,
                                       bool is_directory, bool is_non_directory, File** out_file,
                                       FileAction* out_action) {
@@ -1369,14 +1624,84 @@
    // TODO(gibbed): should 'is_directory' remain as a bool or should it be
    // flipped to a generic FileAttributeFlags?
  
-@@ -243,6 +297,43 @@
-           entry->Delete();
-           entry = nullptr;
-         }
+@@ -215,8 +519,72 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
+   Entry* parent_entry = nullptr;
+   Entry* entry = nullptr;
+ 
++  // Venom settings-menu overlay. Checked before the parent lookup so that
++  // root-directory-relative opens (NtCreateFile RootDirectory handle) and
++  // opens whose game-side parent folder is missing are covered too.
++  Entry* settings_staged = nullptr;
++  if (const int archive = SettingsUiArchiveIndex(path);
++      archive >= 0 && !REXCVAR_GET(venom_settings_ui_root).empty()) {
++    const bool read_only_open =
++        !is_directory && creation_disposition == FileDisposition::kOpen &&
++        !(desired_access & (FileAccess::kFileWriteData | FileAccess::kFileAppendData));
++    const std::string guest_path =
++        root_entry ? rex::string::utf8_join_guest_paths(root_entry->absolute_path(), path)
++                   : std::string(path);
++    if (read_only_open) {
++      auto* staged = ResolvePath(guest_path);
++      if (staged && staged->device() && staged->device()->mount_path() == kSettingsUiMount) {
++        settings_staged = staged;
++      }
++    }
++    const bool first_open =
++        !settings_ui_open_seen[archive].exchange(true, std::memory_order_relaxed);
++    const bool log_candidate =
++        !settings_staged && SettingsUiLogAllowed(settings_ui_candidate_log_count);
++    if (first_open || log_candidate) {
++      std::string canonical;
++      {
++        auto lock = global_critical_region_.Acquire();
++        const auto normalized = rex::string::utf8_canonicalize_guest_path(guest_path);
++        if (!ResolveSymbolicLink(normalized, canonical)) canonical = normalized;
++      }
++      const std::string_view root_path = root_entry ? std::string_view(root_entry->absolute_path())
++                                                    : std::string_view("-");
++      if (first_open) {
++        REXLOG_INFO(
++            "VENOM_SETTINGS_UI_OPEN archive={} path={} root={} canonical={} disposition={} "
++            "access={:#x} directory={} non_directory={} redirected={}",
++            kSettingsUiArchives[archive], path, root_path, canonical,
++            static_cast<uint32_t>(creation_disposition), desired_access, is_directory,
++            is_non_directory, settings_staged != nullptr);
++      }
++      if (log_candidate) {
++        REXLOG_INFO("VENOM_SETTINGS_UI_CANDIDATE path={} root={} canonical={} (not redirected: {})",
++                    path, root_path, canonical,
++                    read_only_open ? "no mapping or overlay file" : "not a read-only open");
 +      }
 +    }
 +  }
 +
++  // v019-controls: button prompt art. The title opens the glyph movies relative to a
++  // RootDirectory handle for ...\platform\proxy\art, so resolve the joined guest path.
++  if (!settings_staged && REXCVAR_GET(venom_button_prompts) > 0 && !is_directory &&
++      creation_disposition == FileDisposition::kOpen &&
++      !(desired_access & (FileAccess::kFileWriteData | FileAccess::kFileAppendData)) &&
++      path.size() > 4 && rex::string::utf8_equal_case(path.substr(path.size() - 4), ".big")) {
++    const std::string guest_path =
++        root_entry ? rex::string::utf8_join_guest_paths(root_entry->absolute_path(), path)
++                   : std::string(path);
++    auto* staged = ResolvePath(guest_path);
++    if (staged && staged->device() && staged->device()->mount_path() == kPromptsMount) {
++      settings_staged = staged;
++    }
++  }
++
+   auto base_path = rex::string::utf8_find_base_guest_path(path);
+-  if (!base_path.empty()) {
++  if (settings_staged) {
++    entry = settings_staged;
++  } else if (!base_path.empty()) {
+     parent_entry = !root_entry ? ResolvePath(base_path) : root_entry->ResolvePath(base_path);
+     if (!parent_entry) {
+       *out_action = FileAction::kDoesNotExist;
+@@ -247,6 +615,43 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
+     }
+   }
+ 
 +  if (!root_entry && !is_directory && creation_disposition == FileDisposition::kOpen &&
 +      !(desired_access & (FileAccess::kFileWriteData | FileAccess::kFileAppendData)) &&
 +      (rex::string::utf8_equal_case(path, "D:\\data\\xenon\\fe\\game\\screens\\createboxer\\boxergrowth\\boosts.big") ||
@@ -1410,9 +1735,13 @@
 +        }
 +        REXLOG_INFO("VENOM_LEGENDS_SPEECH_REDIRECT {}", staged->absolute_path());
 +        entry = staged;
-       }
-     }
-   }
++      }
++    }
++  }
++
+   // Check if exists (if we need it to), or that it doesn't (if it shouldn't).
+   switch (creation_disposition) {
+     case FileDisposition::kOpen:
 --- a/src/graphics/d3d12/command_processor.cpp
 +++ b/src/graphics/d3d12/command_processor.cpp
 @@ -46,6 +46,10 @@
@@ -1620,7 +1949,7 @@
  #include <cmath>
  
  #include <rex/dbg.h>
-@@ -17,17 +19,48 @@
+@@ -17,17 +19,63 @@
  #include <rex/input/flags.h>
  #include <rex/input/input_driver.h>
  #include <rex/input/input_system.h>
@@ -1641,6 +1970,21 @@
      .allowed({"sdl", "xinput"});
  
  REXCVAR_DEFINE_BOOL(guide_button, false, "Input", "Enable guide button pass-through");
++// v019-controls (Venom): controller vibration master switch (live).
++REXCVAR_DEFINE_BOOL(venom_vibration, true, "Input",
++                    "Controller vibration; off forwards every rumble request as motors-off");
++// v0.1.9 (Venom): controller bindings. venom_pad_<game input> = physical button index
++// (0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 L3, 9 R3). Live. Physical pads + QA pad file only.
++REXCVAR_DEFINE_INT32(venom_pad_a, 0, "Input", "Physical button for the game's A (0 A .. 9 R3)");
++REXCVAR_DEFINE_INT32(venom_pad_b, 1, "Input", "Physical button for the game's B");
++REXCVAR_DEFINE_INT32(venom_pad_x, 2, "Input", "Physical button for the game's X");
++REXCVAR_DEFINE_INT32(venom_pad_y, 3, "Input", "Physical button for the game's Y");
++REXCVAR_DEFINE_INT32(venom_pad_lb, 4, "Input", "Physical button for the game's LB");
++REXCVAR_DEFINE_INT32(venom_pad_rb, 5, "Input", "Physical button for the game's RB");
++REXCVAR_DEFINE_INT32(venom_pad_lt, 6, "Input", "Physical button for the game's LT");
++REXCVAR_DEFINE_INT32(venom_pad_rt, 7, "Input", "Physical button for the game's RT (block)");
++REXCVAR_DEFINE_INT32(venom_pad_l3, 8, "Input", "Physical button for the game's left stick click");
++REXCVAR_DEFINE_INT32(venom_pad_r3, 9, "Input", "Physical button for the game's right stick click");
 +REXCVAR_DEFINE_INT32(venom_probe_start_after_seconds, 0, "Input/Research",
 +                    "Opt-in diagnostic: replay one 500 ms Start press on connected user 0; 0 disables");
 +REXCVAR_DEFINE_INT32(venom_probe_accept_after_seconds, 0, "Input/Research",
@@ -1669,11 +2013,77 @@
  namespace rex::input {
  
  namespace {
-@@ -37,17 +70,21 @@
+@@ -37,17 +85,87 @@ namespace {
  // flag and never reads this value.
  constexpr uint32_t kSyntheticOrdinal = UINT32_MAX;
  
 +std::mutex input_device_state_mutex;
++
++// v019-controls: venom_vibration evidence counters (process-wide).
++std::atomic<uint64_t> g_vibration_calls{0};
++std::atomic<uint64_t> g_vibration_nonzero{0};
++std::atomic<uint64_t> g_vibration_forwarded{0};
++std::atomic<uint64_t> g_vibration_suppressed{0};
++std::atomic<uint32_t> g_vibration_detail_logs{0};
++std::atomic<int64_t> g_vibration_summary_ms{0};
++
++// v0.1.9: controller bindings (see venom_pad_*). Returns true when the state changed.
++std::atomic<uint64_t> g_bind_remapped{0};
++std::atomic<uint32_t> g_bind_logs{0};
++bool ApplyControllerBindings(X_INPUT_GAMEPAD& pad, const char* source) {
++  static constexpr uint16_t kBit[10] = {0x1000, 0x2000, 0x4000, 0x8000, 0x0100,
++                                        0x0200, 0,      0,      0x0040, 0x0080};
++  const int32_t map[10] = {REXCVAR_GET(venom_pad_a),  REXCVAR_GET(venom_pad_b),
++                           REXCVAR_GET(venom_pad_x),  REXCVAR_GET(venom_pad_y),
++                           REXCVAR_GET(venom_pad_lb), REXCVAR_GET(venom_pad_rb),
++                           REXCVAR_GET(venom_pad_lt), REXCVAR_GET(venom_pad_rt),
++                           REXCVAR_GET(venom_pad_l3), REXCVAR_GET(venom_pad_r3)};
++  static std::atomic<uint64_t> last_key{UINT64_MAX};
++  uint64_t key = 0;
++  bool identity = true;
++  for (int i = 0; i < 10; ++i) {
++    const int32_t m = (map[i] >= 0 && map[i] <= 9) ? map[i] : i;
++    key = key * 10 + uint64_t(m);
++    identity = identity && m == i;
++  }
++  if (last_key.exchange(key) != key) {
++    REXLOG_INFO("VENOM_PAD_BINDINGS a={} b={} x={} y={} lb={} rb={} lt={} rt={} l3={} r3={} identity={}",
++                map[0], map[1], map[2], map[3], map[4], map[5], map[6], map[7], map[8], map[9],
++                identity);
++  }
++  if (identity) return false;
++  constexpr uint8_t kThreshold = 30;  // XINPUT_GAMEPAD_TRIGGER_THRESHOLD
++  const uint16_t in_buttons = uint16_t(pad.buttons);
++  const uint8_t analog[10] = {0, 0, 0, 0, 0, 0, uint8_t(pad.left_trigger), uint8_t(pad.right_trigger), 0, 0};
++  bool down[10];
++  for (int i = 0; i < 10; ++i) {
++    down[i] = (i == 6 || i == 7) ? analog[i] > kThreshold : (in_buttons & kBit[i]) != 0;
++  }
++  uint16_t out_buttons = uint16_t(in_buttons & ~uint16_t(0xF3C0));  // keep d-pad, Start, Back, Guide
++  uint8_t out_lt = 0, out_rt = 0;
++  for (int g = 0; g < 10; ++g) {
++    const int32_t p = (map[g] >= 0 && map[g] <= 9) ? map[g] : g;
++    if (!down[p]) continue;
++    const uint8_t value = (p == 6 || p == 7) ? analog[p] : 255;
++    if (g == 6) out_lt = std::max(out_lt, value);
++    else if (g == 7) out_rt = std::max(out_rt, value);
++    else out_buttons |= kBit[g];
++  }
++  const uint8_t in_lt = uint8_t(pad.left_trigger), in_rt = uint8_t(pad.right_trigger);
++  pad.buttons = out_buttons;
++  pad.left_trigger = out_lt;
++  pad.right_trigger = out_rt;
++  const bool changed = out_buttons != in_buttons || out_lt != in_lt || out_rt != in_rt;
++  if (changed) {
++    const auto count = ++g_bind_remapped;
++    if (g_bind_logs.fetch_add(1) < 300 || count % 500 == 0) {
++      REXLOG_INFO("VENOM_PAD_REMAP source={} in_buttons={:04X} in_lt={} in_rt={} -> buttons={:04X} "
++                  "lt={} rt={} count={}",
++                  source, in_buttons, in_lt, in_rt, out_buttons, out_lt, out_rt, count);
++    }
++  }
++  return changed;
++}
 +
  }  // namespace
  
@@ -1692,7 +2102,7 @@
    // device_owners_ holds raw driver pointers.
    devices_.clear();
    device_owners_.clear();
-@@ -55,6 +92,7 @@
+@@ -55,6 +173,7 @@ void InputSystem::Shutdown() {
  }
  
  void InputSystem::AddDriver(std::unique_ptr<InputDriver> driver) {
@@ -1700,7 +2110,7 @@
    drivers_.push_back(std::move(driver));
  }
  
-@@ -66,12 +104,14 @@
+@@ -66,12 +185,14 @@ void InputSystem::AttachWindow(rex::ui::Window* window) {
  }
  
  void InputSystem::SetActiveCallback(std::function<bool()> callback) {
@@ -1715,7 +2125,21 @@
    assignment_ = std::move(assignment);
    if (assignment_) {
      assignment_->OnDevicesChanged(devices_);
-@@ -187,6 +227,7 @@
+@@ -156,10 +277,13 @@ void InputSystem::RefreshDevices() {
+ 
+   devices_.clear();
+   device_owners_.clear();
++  uint32_t physical = 0;  // v019-controls: venom_keyboard auto mode
+   for (size_t i : order) {
+     devices_.push_back(seen[i]);
+     device_owners_.push_back(owners[i]);
++    if (!seen[i].synthetic) ++physical;
+   }
++  mnk::SetPhysicalPadCount(physical);
+ 
+   if (changed && assignment_) {
+     assignment_->OnDevicesChanged(devices_);
+@@ -187,6 +311,7 @@ const DeviceInfo* InputSystem::DeviceInfoFor(DeviceId id) const {
  X_RESULT InputSystem::GetCapabilities(uint32_t user_index, uint32_t flags,
                                        X_INPUT_CAPABILITIES* out_caps) {
    SCOPE_profile_cpu_f("hid");
@@ -1723,7 +2147,7 @@
    if (!out_caps || !assignment_) {
      return X_ERROR_DEVICE_NOT_CONNECTED;
    }
-@@ -214,37 +255,202 @@
+@@ -214,37 +339,211 @@ X_RESULT InputSystem::GetCapabilities(uint32_t user_index, uint32_t flags,
  
  X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
    SCOPE_profile_cpu_f("hid");
@@ -1745,18 +2169,17 @@
 -    X_INPUT_STATE state = {};
 -    if (driver->GetDeviceState(id, &state) != X_ERROR_SUCCESS) {
 -      continue;
--    }
++  {
++    const std::lock_guard lock(input_device_state_mutex);
++    if (!assignment_) {
++      return X_ERROR_DEVICE_NOT_CONNECTED;
+     }
 -    active_devices_.Observe(user_index, id, state.gamepad);
 -    if (!any) {
 -      merged = state;
 -      any = true;
 -    } else {
 -      MergeInto(merged, state);
-+  {
-+    const std::lock_guard lock(input_device_state_mutex);
-+    if (!assignment_) {
-+      return X_ERROR_DEVICE_NOT_CONNECTED;
-+    }
 +
 +    RefreshDevices();
 +    std::vector<DeviceId> ids;
@@ -1772,6 +2195,9 @@
 +        continue;
 +      }
 +      active_devices_.Observe(user_index, id, state.gamepad);
++      if (const auto* info = DeviceInfoFor(id); info && !info->synthetic) {
++        ApplyControllerBindings(state.gamepad, "pad");  // v0.1.9 controller bindings
++      }
 +      if (!any) {
 +        merged = state;
 +        any = true;
@@ -1887,9 +2313,15 @@
 +      }
 +      const bool active = age < pad.release;
 +      if (active) {
-+        merged.gamepad.buttons = uint16_t(merged.gamepad.buttons) | static_cast<uint16_t>(pad.buttons);
-+        if (pad.buttons & 0x10000u) merged.gamepad.left_trigger = 255;
-+        if (pad.buttons & 0x20000u) merged.gamepad.right_trigger = 255;
++        // v0.1.9: the QA pad file stands for a physical pad, so the controller bindings apply.
++        X_INPUT_GAMEPAD qa = {};
++        qa.buttons = static_cast<uint16_t>(pad.buttons);
++        if (pad.buttons & 0x10000u) qa.left_trigger = 255;
++        if (pad.buttons & 0x20000u) qa.right_trigger = 255;
++        ApplyControllerBindings(qa, "qa_pad_file");
++        merged.gamepad.buttons = uint16_t(merged.gamepad.buttons) | uint16_t(qa.buttons);
++        if (uint8_t(qa.left_trigger)) merged.gamepad.left_trigger = qa.left_trigger;
++        if (uint8_t(qa.right_trigger)) merged.gamepad.right_trigger = qa.right_trigger;
 +      }
 +      if (pad.sequence) merged.packet_number = uint32_t(merged.packet_number) +
 +          128 + 2 * pad.sequence + (active ? 0 : 1);
@@ -1949,7 +2381,7 @@
    if (out_state) {
      *out_state = merged;
    }
-@@ -252,7 +458,11 @@
+@@ -252,7 +551,42 @@ X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
  }
  
  X_RESULT InputSystem::SetState(uint32_t user_index, X_INPUT_VIBRATION* vibration) {
@@ -1957,11 +2389,42 @@
 +    return X_ERROR_FUNCTION_FAILED;
 +  }
    SCOPE_profile_cpu_f("hid");
++  // ---- v019-controls (Venom): venom_vibration master switch ----
++  // Off: every guest rumble request is forwarded as motors-off, so pads never buzz and a
++  // motor that was running when the switch flipped stops on the next request.
++  X_INPUT_VIBRATION silenced{};
++  {
++    const bool enabled = REXCVAR_GET(venom_vibration);
++    const bool nonzero = vibration && (uint16_t(vibration->left_motor_speed) != 0 ||
++                                       uint16_t(vibration->right_motor_speed) != 0);
++    const auto n = g_vibration_calls.fetch_add(1, std::memory_order_relaxed) + 1;
++    if (nonzero) g_vibration_nonzero.fetch_add(1, std::memory_order_relaxed);
++    if (nonzero && enabled) g_vibration_forwarded.fetch_add(1, std::memory_order_relaxed);
++    if (nonzero && !enabled) g_vibration_suppressed.fetch_add(1, std::memory_order_relaxed);
++    if (nonzero && g_vibration_detail_logs.fetch_add(1, std::memory_order_relaxed) < 24) {
++      REXLOG_INFO("VENOM_VIBRATION request user={} left={} right={} venom_vibration={} -> {}",
++                  user_index, uint16_t(vibration->left_motor_speed),
++                  uint16_t(vibration->right_motor_speed), enabled, enabled ? "forwarded" : "suppressed");
++    }
++    const auto now = std::chrono::steady_clock::now();
++    const auto now_ms =
++        std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
++    auto last = g_vibration_summary_ms.load(std::memory_order_relaxed);
++    if (now_ms - last >= 10000 &&
++        g_vibration_summary_ms.compare_exchange_strong(last, now_ms, std::memory_order_relaxed)) {
++      REXLOG_INFO("VENOM_VIBRATION summary calls={} nonzero={} forwarded_nonzero={} suppressed={} "
++                  "venom_vibration={}",
++                  n, g_vibration_nonzero.load(), g_vibration_forwarded.load(),
++                  g_vibration_suppressed.load(), enabled);
++    }
++    if (!enabled) vibration = &silenced;
++  }
++  // ---- end v019-controls ----
 +  const std::lock_guard lock(input_device_state_mutex);
    if (!assignment_) {
      return X_ERROR_DEVICE_NOT_CONNECTED;
    }
-@@ -295,6 +505,7 @@
+@@ -295,6 +629,7 @@ X_RESULT InputSystem::SetState(uint32_t user_index, X_INPUT_VIBRATION* vibration
  X_RESULT InputSystem::GetKeystroke(uint32_t user_index, uint32_t flags,
                                     X_INPUT_KEYSTROKE* out_keystroke) {
    SCOPE_profile_cpu_f("hid");
@@ -1969,11 +2432,10 @@
    if (!assignment_) {
      return X_ERROR_DEVICE_NOT_CONNECTED;
    }
-@@ -302,6 +513,43 @@
-   RefreshDevices();
+@@ -303,6 +638,43 @@ X_RESULT InputSystem::GetKeystroke(uint32_t user_index, uint32_t flags,
    std::vector<DeviceId> ids;
    assignment_->DevicesForUser(user_index, ids);
-+
+ 
 +  if (user_index == 0 && out_keystroke) {
 +    static const auto first_keystroke_poll = std::chrono::steady_clock::now();
 +    static std::atomic<bool> replay_dpad_sent{false};
@@ -2010,10 +2472,11 @@
 +      return X_ERROR_SUCCESS;
 +    }
 +  }
- 
++
    bool any_connected = false;
    for (DeviceId id : ids) {
-@@ -356,3 +604,5 @@
+     auto* driver = DriverForDevice(id);
+@@ -356,3 +728,5 @@ std::unique_ptr<InputSystem> CreateDefaultInputSystem(bool tool_mode) {
  }
  
  }  // namespace rex::input
@@ -2021,7 +2484,592 @@
 +
 --- a/src/input/mnk/mnk_input_driver.cpp
 +++ b/src/input/mnk/mnk_input_driver.cpp
-@@ -579,3 +579,6 @@
+@@ -17,13 +17,38 @@
+ #include <rex/ui/virtual_key.h>
+ #include <rex/ui/window.h>
+ 
++#include <rex/runtime.h>
++#include <rex/system/kernel_state.h>
++
+ #include <algorithm>
++#include <array>
++#include <atomic>
++#include <cctype>
++#include <chrono>
+ #include <cmath>
+ #include <cstdlib>
+ #include <cstring>
++#include <filesystem>
++#include <fstream>
++#include <sstream>
+ #include <string_view>
+-
+-REXCVAR_DEFINE_BOOL(mnk_mode, false, "Input", "Enable keyboard/mouse controller emulation");
++#include <system_error>
++
++REXCVAR_DEFINE_BOOL(mnk_mode, false, "Input",
++                    "Legacy flag. v019-controls: keyboard controls follow venom_keyboard and "
++                    "keyboard.txt; this flag no longer enables them");
++// ---- v019-controls (Venom): keyboard controls with a remappable keyboard.txt ----
++REXCVAR_DEFINE_INT32(venom_keyboard, 2, "Input",
++                     "Keyboard controls: 0 off, 1 on alongside controllers, 2 auto (on while no "
++                     "controller is connected)")
++    .range(0, 2);
++REXCVAR_DEFINE_STRING(venom_keyboard_file, "", "Input",
++                      "Keyboard map file; empty uses <user data root>\\keyboard.txt (created with "
++                      "defaults when missing, reloaded live when it changes)");
++REXCVAR_DEFINE_STRING(venom_keyboard_test_file, "", "Input/Research",
++                      "QA only: file '<unix expiry ms> <sequence> <key>[,<key>...]' whose keys are "
++                      "held as if typed on the keyboard (window focus not required)");
++// ---- end v019-controls ----
+ REXCVAR_DEFINE_BOOL(mnk_mouse, false, "Input",
+                     "Use the mouse for the right stick. Off means the right stick comes "
+                     "from the keybind_rstick_* keys only");
+@@ -137,8 +162,337 @@ bool TokenPressed(const bool (&key_down)[256], std::string_view token, uint8_t l
+ 
+ std::atomic<bool> mouse_look_active{true};
+ 
++// ---- v019-controls (Venom): keyboard.txt map ----
++enum Control : uint8_t {
++  kCtlA, kCtlB, kCtlX, kCtlY, kCtlLB, kCtlRB, kCtlLT, kCtlRT, kCtlStart, kCtlBack, kCtlGuide,
++  kCtlLSPress, kCtlRSPress, kCtlDUp, kCtlDDown, kCtlDLeft, kCtlDRight,
++  kCtlLSUp, kCtlLSDown, kCtlLSLeft, kCtlLSRight, kCtlLSUpLeft, kCtlLSUpRight, kCtlLSDownLeft,
++  kCtlLSDownRight,
++  kCtlRSUp, kCtlRSDown, kCtlRSLeft, kCtlRSRight, kCtlRSUpLeft, kCtlRSUpRight, kCtlRSDownLeft,
++  kCtlRSDownRight,
++  kControlCount
++};
++
++struct ControlInfo {
++  const char* name;
++  const char* default_keys;
++  const char* comment;
++};
++
++// Default layout (WASD move, IJKL + U/O right-stick punches, Space block).
++constexpr ControlInfo kControls[kControlCount] = {
++    {"a", "Enter", "A - accept"},
++    {"b", "Backspace", "B - back"},
++    {"x", "R", "X"},
++    {"y", "F", "Y"},
++    {"lb", "Q", "LB - left bumper"},
++    {"rb", "E", "RB - right bumper"},
++    {"lt", "Shift", "LT - left trigger (either Shift key)"},
++    {"rt", "Space", "RT - right trigger (block)"},
++    {"start", "Esc", "Start - pause"},
++    {"back", "Tab", "Back"},
++    {"guide", "none", "Guide"},
++    {"ls_press", "C", "left stick click (L3)"},
++    {"rs_press", "V", "right stick click (R3)"},
++    {"dpad_up", "Up", "D-pad up"},
++    {"dpad_down", "Down", "D-pad down"},
++    {"dpad_left", "Left", "D-pad left"},
++    {"dpad_right", "Right", "D-pad right"},
++    {"ls_up", "W", "left stick up (move)"},
++    {"ls_down", "S", "left stick down"},
++    {"ls_left", "A", "left stick left"},
++    {"ls_right", "D", "left stick right"},
++    {"ls_up_left", "none", "left stick up-left"},
++    {"ls_up_right", "none", "left stick up-right"},
++    {"ls_down_left", "none", "left stick down-left"},
++    {"ls_down_right", "none", "left stick down-right"},
++    {"rs_up", "I", "right stick up (punches)"},
++    {"rs_down", "K", "right stick down"},
++    {"rs_left", "J", "right stick left"},
++    {"rs_right", "L", "right stick right"},
++    {"rs_up_left", "U", "right stick up-left"},
++    {"rs_up_right", "O", "right stick up-right"},
++    {"rs_down_left", "none", "right stick down-left"},
++    {"rs_down_right", "none", "right stick down-right"},
++};
++
++// Canonical key names (rex::ui::ParseVirtualKey spelling) matched case-insensitively,
++// plus a few aliases.
++constexpr const char* kCanonicalKeyNames[] = {
++    "Backtick", "Minus", "Plus", "Comma", "Period", "Semicolon", "Slash", "Backslash",
++    "LBracket", "RBracket", "Quote", "Escape", "Return", "Space", "Tab", "Backspace",
++    "Delete", "Insert", "Home", "End", "PageUp", "PageDown", "Left", "Right", "Up", "Down",
++    "Shift", "Control", "Alt", "NumpadEnter", "NumpadPlus", "NumpadMinus", "NumpadStar",
++    "NumpadSlash", "PrintScreen", "Pause", "CapsLock", "NumLock", "ScrollLock", "LMB", "RMB",
++    "MMB",
++};
++constexpr std::pair<const char*, const char*> kKeyAliases[] = {
++    {"enter", "Return"},   {"esc", "Escape"},      {"ctrl", "Control"},  {"lshift", "Shift"},
++    {"rshift", "Shift"},   {"leftshift", "Shift"}, {"rightshift", "Shift"}, {"lctrl", "Control"},
++    {"rctrl", "Control"},  {"lalt", "Alt"},        {"ralt", "Alt"},      {"bksp", "Backspace"},
++    {"spacebar", "Space"}, {"del", "Delete"},      {"ins", "Insert"},    {"pgup", "PageUp"},
++    {"pgdn", "PageDown"},  {"arrowup", "Up"},      {"arrowdown", "Down"}, {"arrowleft", "Left"},
++    {"arrowright", "Right"}, {"grave", "Backtick"}, {"equals", "Plus"},  {"apostrophe", "Quote"},
++};
++
++std::string Lower(std::string_view s) {
++  std::string out(s);
++  for (auto& c : out) c = char(std::tolower(static_cast<unsigned char>(c)));
++  return out;
++}
++
++uint16_t ParseKeyName(std::string_view raw) {
++  const std::string name = Lower(TrimSpaces(raw));
++  if (name.empty()) return 0;
++  std::string canonical;
++  for (const auto& [alias, target] : kKeyAliases) {
++    if (name == alias) canonical = target;
++  }
++  if (canonical.empty()) {
++    for (const char* c : kCanonicalKeyNames) {
++      if (name == Lower(c)) canonical = c;
++    }
++  }
++  if (canonical.empty()) {
++    if (name.size() == 1 && std::isalnum(static_cast<unsigned char>(name[0]))) {
++      canonical = std::string(1, char(std::toupper(static_cast<unsigned char>(name[0]))));
++    } else if (name[0] == 'f' && name.size() <= 3) {
++      canonical = "F" + name.substr(1);
++    } else if (name.rfind("numpad", 0) == 0 && name.size() == 7) {
++      canonical = "Numpad" + name.substr(6);
++    }
++  }
++  if (canonical.empty()) return 0;
++  const auto vk = rex::ui::ParseVirtualKey(canonical);
++  const auto idx = static_cast<uint16_t>(vk);
++  return (vk == rex::ui::VirtualKey::kNone || idx >= 256) ? 0 : idx;
++}
++
++struct KeyboardMap {
++  std::array<std::vector<uint16_t>, kControlCount> keys;
++};
++
++// Parses "k1, k2" / "none". Returns false (and leaves out empty) on an unknown key name.
++bool ParseKeyList(std::string_view text, std::vector<uint16_t>& out, std::string& bad) {
++  out.clear();
++  text = TrimSpaces(text);
++  if (text.empty() || Lower(text) == "none") return true;
++  while (!text.empty()) {
++    size_t comma = text.find(',');
++    std::string_view token = TrimSpaces(text.substr(0, comma));
++    text = comma == std::string_view::npos ? std::string_view() : text.substr(comma + 1);
++    if (token.empty()) continue;
++    uint16_t vk = ParseKeyName(token);
++    if (!vk) {
++      bad = std::string(token);
++      out.clear();
++      return false;
++    }
++    out.push_back(vk);
++  }
++  return true;
++}
++
++KeyboardMap DefaultKeyboardMap() {
++  KeyboardMap map;
++  std::string bad;
++  for (size_t i = 0; i < kControlCount; ++i) ParseKeyList(kControls[i].default_keys, map.keys[i], bad);
++  return map;
++}
++
++std::string DefaultKeyboardFileText() {
++  std::ostringstream s;
++  s << "# Fight Night Champion Venom - keyboard controls\n"
++       "# One line per control:  control = key   (several keys: key1, key2   unbind: none)\n"
++       "# Changes apply while the game runs (the file is re-read when saved).\n"
++       "# Delete this file to restore the defaults.\n"
++       "# Keys: A-Z 0-9 F1-F24 Space Enter Backspace Tab Esc Shift Ctrl Alt Up Down Left Right\n"
++       "#   Insert Delete Home End PageUp PageDown CapsLock Minus Plus Comma Period Semicolon\n"
++       "#   Slash Backslash LBracket RBracket Quote Backtick Numpad0-Numpad9 NumpadEnter\n"
++       "#   LMB RMB MMB (mouse buttons). Shift/Ctrl/Alt mean either the left or right key.\n"
++       "# Right stick = punches: I up, K down, J left, L right, U up-left, O up-right.\n\n";
++  for (size_t i = 0; i < kControlCount; ++i) {
++    std::string line = std::string(kControls[i].name) + " = " + kControls[i].default_keys;
++    if (line.size() < 28) line.resize(28, ' ');
++    s << line << "# " << kControls[i].comment << "\n";
++  }
++  return s.str();
++}
++
++// Reads the file; unknown controls / keys are logged and skipped, missing controls keep
++// their defaults.
++KeyboardMap LoadKeyboardFile(const std::filesystem::path& path, uint32_t& errors) {
++  KeyboardMap map = DefaultKeyboardMap();
++  errors = 0;
++  std::ifstream in(path);
++  std::string line;
++  int line_no = 0;
++  while (std::getline(in, line)) {
++    ++line_no;
++    if (auto hash = line.find('#'); hash != std::string::npos) line.resize(hash);
++    std::string_view view = TrimSpaces(line);
++    while (!view.empty() && (view.back() == '\r' || view.back() == '\t' || view.back() == ' '))
++      view.remove_suffix(1);
++    if (view.empty()) continue;
++    size_t eq = view.find('=');
++    if (eq == std::string_view::npos) {
++      ++errors;
++      REXLOG_WARN("VENOM_KEYBOARD {}:{} ignored (no '='): {}", path.string(), line_no, view);
++      continue;
++    }
++    const std::string control = Lower(TrimSpaces(view.substr(0, eq)));
++    size_t index = kControlCount;
++    for (size_t i = 0; i < kControlCount; ++i) {
++      if (control == kControls[i].name) index = i;
++    }
++    if (index == kControlCount) {
++      ++errors;
++      REXLOG_WARN("VENOM_KEYBOARD {}:{} unknown control '{}'", path.string(), line_no, control);
++      continue;
++    }
++    std::vector<uint16_t> keys;
++    std::string bad;
++    if (!ParseKeyList(view.substr(eq + 1), keys, bad)) {
++      ++errors;
++      REXLOG_WARN("VENOM_KEYBOARD {}:{} unknown key '{}' for {}; keeping the default", path.string(),
++                  line_no, bad, control);
++      continue;
++    }
++    map.keys[index] = std::move(keys);
++  }
++  return map;
++}
++
++struct KeyboardMapState {
++  std::mutex mutex;
++  KeyboardMap map = DefaultKeyboardMap();
++  std::filesystem::path path;
++  std::filesystem::file_time_type stamp{};
++  bool have_stamp = false;
++  std::chrono::steady_clock::time_point next_check{};
++  uint32_t loads = 0;
++};
++KeyboardMapState& KeyboardState() {
++  static KeyboardMapState state;
++  return state;
++}
++
++std::filesystem::path KeyboardFilePath() {
++  const auto configured = REXCVAR_GET(venom_keyboard_file);
++  if (!configured.empty()) return std::filesystem::path(configured);
++  if (auto* kernel = REX_KERNEL_STATE(); kernel && kernel->emulator()) {
++    const auto& root = kernel->emulator()->user_data_root();
++    if (!root.empty()) return root / "keyboard.txt";
++  }
++  return {};
++}
++
++// Creates keyboard.txt with defaults when missing and reloads it when its timestamp
++// changes. Checked at most once a second from the guest input poll.
++void RefreshKeyboardMap(KeyboardMap& out) {
++  auto& st = KeyboardState();
++  std::lock_guard lock(st.mutex);
++  const auto now = std::chrono::steady_clock::now();
++  if (now >= st.next_check) {
++    st.next_check = now + std::chrono::seconds(1);
++    const auto path = KeyboardFilePath();
++    if (!path.empty()) {
++      std::error_code ec;
++      if (!std::filesystem::exists(path, ec)) {
++        std::ofstream create(path, std::ios::binary);
++        if (create) {
++          create << DefaultKeyboardFileText();
++          create.close();
++          REXLOG_INFO("VENOM_KEYBOARD created default map {}", path.string());
++        } else if (st.path != path) {
++          REXLOG_WARN("VENOM_KEYBOARD cannot create {}; using the default layout", path.string());
++        }
++        if (st.path != path) st.path = path;
++      }
++      const auto stamp = std::filesystem::last_write_time(path, ec);
++      if (!ec && (!st.have_stamp || stamp != st.stamp || st.path != path)) {
++        uint32_t errors = 0;
++        st.map = LoadKeyboardFile(path, errors);
++        st.stamp = stamp;
++        st.have_stamp = true;
++        st.path = path;
++        ++st.loads;
++        REXLOG_INFO("VENOM_KEYBOARD loaded {} (load {}, {} problem line(s))", path.string(), st.loads,
++                    errors);
++      }
++    }
++  }
++  out = st.map;
++}
++
++std::atomic<uint32_t> physical_pad_count{0};
++
++// QA key injection (venom_keyboard_test_file): keys named like keyboard.txt keys, held until
++// the expiry time. Enters at the same point as real key events (key_down_), so the whole
++// keyboard.txt mapping path is exercised; only the OS/SDL key delivery is bypassed.
++struct TestKeys {
++  std::mutex mutex;
++  std::chrono::steady_clock::time_point next_read{};
++  uint32_t sequence = 0;
++  int64_t expiry_ms = 0;
++  std::vector<uint16_t> keys;
++};
++TestKeys& TestKeyState() {
++  static TestKeys t;
++  return t;
++}
++// Returns the injected keys currently held (empty when none / disabled).
++std::vector<uint16_t> CurrentTestKeys() {
++  const auto path = REXCVAR_GET(venom_keyboard_test_file);
++  if (path.empty()) return {};
++  auto& t = TestKeyState();
++  std::lock_guard lock(t.mutex);
++  const auto now = std::chrono::steady_clock::now();
++  if (now >= t.next_read) {
++    t.next_read = now + std::chrono::milliseconds(30);
++    std::ifstream in(path);
++    int64_t expiry = 0;
++    uint32_t sequence = 0;
++    std::string keys;
++    if (in >> expiry >> sequence >> keys && sequence > t.sequence) {
++      std::vector<uint16_t> parsed;
++      std::string bad;
++      if (ParseKeyList(keys, parsed, bad)) {
++        t.sequence = sequence;
++        t.expiry_ms = expiry;
++        t.keys = std::move(parsed);
++        REXLOG_INFO("VENOM_KEYBOARD_TEST sequence={} keys={}", sequence, keys);
++      } else {
++        REXLOG_WARN("VENOM_KEYBOARD_TEST unknown key '{}'", bad);
++      }
++    }
++  }
++  const int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
++                             std::chrono::system_clock::now().time_since_epoch())
++                             .count();
++  if (t.expiry_ms > now_ms && t.expiry_ms - now_ms <= 5000) return t.keys;
++  return {};
++}
++
++bool AnyKeyDown(const bool (&key_down)[256], const std::vector<uint16_t>& keys) {
++  for (uint16_t vk : keys) {
++    if (vk < 256 && key_down[vk]) return true;
++  }
++  return false;
++}
++// ---- end v019-controls ----
++
+ }  // namespace
+ 
++void SetPhysicalPadCount(uint32_t count) {
++  physical_pad_count.store(count, std::memory_order_relaxed);
++}
++
++bool KeyboardControlsActive() {
++  const int mode = REXCVAR_GET(venom_keyboard);
++  return mode == 1 || (mode == 2 && physical_pad_count.load(std::memory_order_relaxed) == 0);
++}
++
+ void SetMouseLookActive(bool active) {
+   mouse_look_active.store(active, std::memory_order_relaxed);
+ }
+@@ -196,11 +550,14 @@ void MnkInputDriver::DetachFromWindow() {
+   });
+ }
+ 
++// v019-controls: the keyboard device exists whenever venom_keyboard is not 0 (so a
++// keyboard-only player is a connected guest user 0); KeyboardControlsActive() decides
++// whether key presses reach the game (auto mode hands over to a connected controller).
+ bool MnkInputDriver::IsEnabled() const {
+-  return REXCVAR_GET(mnk_mode);
++  return REXCVAR_GET(venom_keyboard) != 0;
+ }
+ 
+-static bool IsBindPressed(const bool (&key_down)[256], const std::string& cvar_val) {
++[[maybe_unused]] static bool IsBindPressed(const bool (&key_down)[256], const std::string& cvar_val) {
+   const uint8_t live_mods = LiveModifiers(key_down);
+   std::string_view rest(cvar_val);
+   while (!rest.empty()) {
+@@ -264,72 +621,98 @@ X_RESULT MnkInputDriver::GetDeviceState(DeviceId id, X_INPUT_STATE* out_state) {
+   QueueMouseCaptureUpdate(IsEnabled() && REXCVAR_GET(mnk_mouse) && IsMouseLookActive() &&
+                           has_focus_ && is_active());
+ 
+-  if (!is_active() || !has_focus_) {
++  // v019-controls: keyboard.txt map (re-read when the file changes).
++  KeyboardMap map;
++  RefreshKeyboardMap(map);
++  {
++    static std::atomic<int> logged_active{-1};
++    const int active_now = KeyboardControlsActive() ? 1 : 0;
++    if (logged_active.exchange(active_now) != active_now) {
++      REXLOG_INFO("VENOM_KEYBOARD controls {} (venom_keyboard={}, controllers={})",
++                  active_now ? "active" : "inactive", REXCVAR_GET(venom_keyboard),
++                  physical_pad_count.load(std::memory_order_relaxed));
++    }
++  }
++
++  const bool test_input = !REXCVAR_GET(venom_keyboard_test_file).empty();
++  const auto test_keys = CurrentTestKeys();
++  if (!is_active() || (!has_focus_ && !test_input) || !KeyboardControlsActive()) {
+     if (out_state) {
+       std::memset(out_state, 0, sizeof(*out_state));
+       out_state->packet_number = packet_number_;
+     }
++    std::lock_guard lock(state_mutex_);
++    QueueButtonKeystrokes(0, 0, 0);
+     return X_ERROR_SUCCESS;
+   }
+ 
+   std::lock_guard lock(state_mutex_);
++  bool held[256];
++  std::memcpy(held, key_down_, sizeof(held));
++  for (uint16_t vk : test_keys) {
++    if (vk < 256) held[vk] = true;
++  }
++  auto down = [&](int control) { return AnyKeyDown(held, map.keys[control]); };
+ 
+   uint16_t buttons = 0;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_a)))
+-    buttons |= X_INPUT_GAMEPAD_A;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_b)))
+-    buttons |= X_INPUT_GAMEPAD_B;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_x)))
+-    buttons |= X_INPUT_GAMEPAD_X;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_y)))
+-    buttons |= X_INPUT_GAMEPAD_Y;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_left_shoulder)))
+-    buttons |= X_INPUT_GAMEPAD_LEFT_SHOULDER;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_right_shoulder)))
+-    buttons |= X_INPUT_GAMEPAD_RIGHT_SHOULDER;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_lstick_press)))
+-    buttons |= X_INPUT_GAMEPAD_LEFT_THUMB;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_rstick_press)))
+-    buttons |= X_INPUT_GAMEPAD_RIGHT_THUMB;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_back)))
+-    buttons |= X_INPUT_GAMEPAD_BACK;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_start)))
+-    buttons |= X_INPUT_GAMEPAD_START;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_guide)))
+-    buttons |= X_INPUT_GAMEPAD_GUIDE;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_dpad_up)))
+-    buttons |= X_INPUT_GAMEPAD_DPAD_UP;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_dpad_down)))
+-    buttons |= X_INPUT_GAMEPAD_DPAD_DOWN;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_dpad_left)))
+-    buttons |= X_INPUT_GAMEPAD_DPAD_LEFT;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_dpad_right)))
+-    buttons |= X_INPUT_GAMEPAD_DPAD_RIGHT;
+-
+-  uint8_t lt = IsBindPressed(key_down_, REXCVAR_GET(keybind_left_trigger)) ? 0xFF : 0;
+-  uint8_t rt = IsBindPressed(key_down_, REXCVAR_GET(keybind_right_trigger)) ? 0xFF : 0;
++  constexpr std::pair<int, uint16_t> kButtonControls[] = {
++      {kCtlA, X_INPUT_GAMEPAD_A},
++      {kCtlB, X_INPUT_GAMEPAD_B},
++      {kCtlX, X_INPUT_GAMEPAD_X},
++      {kCtlY, X_INPUT_GAMEPAD_Y},
++      {kCtlLB, X_INPUT_GAMEPAD_LEFT_SHOULDER},
++      {kCtlRB, X_INPUT_GAMEPAD_RIGHT_SHOULDER},
++      {kCtlLSPress, X_INPUT_GAMEPAD_LEFT_THUMB},
++      {kCtlRSPress, X_INPUT_GAMEPAD_RIGHT_THUMB},
++      {kCtlBack, X_INPUT_GAMEPAD_BACK},
++      {kCtlStart, X_INPUT_GAMEPAD_START},
++      {kCtlGuide, X_INPUT_GAMEPAD_GUIDE},
++      {kCtlDUp, X_INPUT_GAMEPAD_DPAD_UP},
++      {kCtlDDown, X_INPUT_GAMEPAD_DPAD_DOWN},
++      {kCtlDLeft, X_INPUT_GAMEPAD_DPAD_LEFT},
++      {kCtlDRight, X_INPUT_GAMEPAD_DPAD_RIGHT},
++  };
++  for (const auto& [control, bit] : kButtonControls) {
++    if (down(control)) buttons |= bit;
++  }
+ 
++  uint8_t lt = down(kCtlLT) ? 0xFF : 0;
++  uint8_t rt = down(kCtlRT) ? 0xFF : 0;
++
++  auto stick = [&](int up, int dn, int left, int right, int ul, int ur, int dl, int dr,
++                   int32_t& x, int32_t& y) {
++    x = 0;
++    y = 0;
++    if (down(left) || down(ul) || down(dl)) x -= INT16_MAX;
++    if (down(right) || down(ur) || down(dr)) x += INT16_MAX;
++    if (down(up) || down(ul) || down(ur)) y += INT16_MAX;
++    if (down(dn) || down(dl) || down(dr)) y -= INT16_MAX;
++  };
+   int32_t lx = 0;
+   int32_t ly = 0;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_lstick_left)))
+-    lx -= INT16_MAX;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_lstick_right)))
+-    lx += INT16_MAX;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_lstick_up)))
+-    ly += INT16_MAX;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_lstick_down)))
+-    ly -= INT16_MAX;
+-
++  stick(kCtlLSUp, kCtlLSDown, kCtlLSLeft, kCtlLSRight, kCtlLSUpLeft, kCtlLSUpRight,
++        kCtlLSDownLeft, kCtlLSDownRight, lx, ly);
+   int32_t rx = 0;
+   int32_t ry = 0;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_rstick_left)))
+-    rx -= INT16_MAX;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_rstick_right)))
+-    rx += INT16_MAX;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_rstick_up)))
+-    ry += INT16_MAX;
+-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_rstick_down)))
+-    ry -= INT16_MAX;
++  stick(kCtlRSUp, kCtlRSDown, kCtlRSLeft, kCtlRSRight, kCtlRSUpLeft, kCtlRSUpRight,
++        kCtlRSDownLeft, kCtlRSDownRight, rx, ry);
++  QueueButtonKeystrokes(buttons, lt, rt);
++  {
++    // Evidence: log keyboard-produced pad state changes (bounded).
++    static uint64_t last_state = 0;
++    static uint32_t state_logs = 0;
++    const uint64_t packed = uint64_t(buttons) | (uint64_t(lt) << 16) | (uint64_t(rt) << 24) |
++                            (uint64_t(lx < 0 ? 1 : lx > 0 ? 2 : 0) << 32) |
++                            (uint64_t(ly < 0 ? 1 : ly > 0 ? 2 : 0) << 34) |
++                            (uint64_t(rx < 0 ? 1 : rx > 0 ? 2 : 0) << 36) |
++                            (uint64_t(ry < 0 ? 1 : ry > 0 ? 2 : 0) << 38);
++    if (packed != last_state && state_logs < 400) {
++      ++state_logs;
++      REXLOG_INFO("VENOM_KEYBOARD_STATE buttons={:04X} lt={} rt={} lx={} ly={} rx={} ry={}", buttons,
++                  lt, rt, lx, ly, rx, ry);
++    }
++    last_state = packed;
++  }
+ 
+   if (REXCVAR_GET(mnk_mouse) && IsMouseLookActive()) {
+     double sensitivity = REXCVAR_GET(mnk_sensitivity);
+@@ -385,6 +768,38 @@ X_RESULT MnkInputDriver::GetDeviceKeystroke(DeviceId id, uint32_t flags,
+   return X_ERROR_SUCCESS;
+ }
+ 
++// v019-controls: XInputGetKeystroke parity with a real pad - one VK_PAD key-down/key-up per
++// button or trigger edge. Called with state_mutex_ held.
++void MnkInputDriver::QueueButtonKeystrokes(uint16_t buttons, uint8_t lt, uint8_t rt) {
++  const uint32_t now = uint32_t(buttons) | (lt ? 0x10000u : 0u) | (rt ? 0x20000u : 0u);
++  const uint32_t changed = now ^ keystroke_buttons_;
++  if (!changed) return;
++  constexpr std::pair<uint32_t, VirtualKey> kPadKeys[] = {
++      {X_INPUT_GAMEPAD_A, VirtualKey::kXInputPadA},
++      {X_INPUT_GAMEPAD_B, VirtualKey::kXInputPadB},
++      {X_INPUT_GAMEPAD_X, VirtualKey::kXInputPadX},
++      {X_INPUT_GAMEPAD_Y, VirtualKey::kXInputPadY},
++      {X_INPUT_GAMEPAD_RIGHT_SHOULDER, VirtualKey::kXInputPadRShoulder},
++      {X_INPUT_GAMEPAD_LEFT_SHOULDER, VirtualKey::kXInputPadLShoulder},
++      {0x10000u, VirtualKey::kXInputPadLTrigger},
++      {0x20000u, VirtualKey::kXInputPadRTrigger},
++      {X_INPUT_GAMEPAD_DPAD_UP, VirtualKey::kXInputPadDpadUp},
++      {X_INPUT_GAMEPAD_DPAD_DOWN, VirtualKey::kXInputPadDpadDown},
++      {X_INPUT_GAMEPAD_DPAD_LEFT, VirtualKey::kXInputPadDpadLeft},
++      {X_INPUT_GAMEPAD_DPAD_RIGHT, VirtualKey::kXInputPadDpadRight},
++      {X_INPUT_GAMEPAD_START, VirtualKey::kXInputPadStart},
++      {X_INPUT_GAMEPAD_BACK, VirtualKey::kXInputPadBack},
++      {X_INPUT_GAMEPAD_LEFT_THUMB, VirtualKey::kXInputPadLThumbPress},
++      {X_INPUT_GAMEPAD_RIGHT_THUMB, VirtualKey::kXInputPadRThumbPress},
++  };
++  for (const auto& [bit, vk] : kPadKeys) {
++    if ((changed & bit) && keystroke_queue_.size() < 32) {
++      EnqueueKeystroke(static_cast<uint16_t>(vk), (now & bit) != 0);
++    }
++  }
++  keystroke_buttons_ = now;
++}
++
+ void MnkInputDriver::EnqueueKeystroke(uint16_t vk_pad, bool down) {
+   X_INPUT_KEYSTROKE ks = {};
+   ks.virtual_key = vk_pad;
+@@ -579,3 +994,6 @@ void MnkInputDriver::OnGotFocus(rex::ui::UISetupEvent&) {
  }
  
  }  // namespace rex::input::mnk
@@ -3747,8 +4795,8 @@
 +    }
 +
 +    const std::filesystem::path active_manual_root =
-+        "C:/Users/samsa/Desktop/Workplace/Projects/Fight Night Champion Mods/"
-+        "xbox-full-game-sbs/research/rexglue-qualification-20261012/manual225/user";
++        "venom-research-disabled/"
++        "manual225/user";
 +    ec.clear();
 +    const auto active_root = std::filesystem::weakly_canonical(active_manual_root, ec);
 +    if (!ec && (IsWithinPath(user_root, active_root) || IsWithinPath(active_root, user_root))) {
@@ -4454,13 +5502,19 @@
  #include <climits>
  #include <cmath>
  #include <memory>
-@@ -32,6 +33,38 @@
- 
+@@ -33,6 +34,45 @@
  REXCVAR_DEFINE_BOOL(d3d12_allow_variable_refresh_rate_and_tearing, true, "UI/D3D12",
                      "Allow variable refresh rate and tearing");
-+
+ 
 +REXCVAR_DEFINE_BOOL(venom_trace_dxgi_present_identity, false, "UI/D3D12",
 +                    "Trace a bounded set of guest-image and host present identities");
++
++// v019-graphics: host vertical sync, read on every present (live). Off (default) keeps the
++// existing behavior: present immediately, with tearing allowed when the swap chain supports it
++// (variable refresh rate). On: wait for the display's vertical blank (sync interval 1, no tearing).
++// Independent of the `vsync` cvar, which only paces the emulated guest vblank interrupt.
++REXCVAR_DEFINE_BOOL(venom_vsync, false, "Venom/Graphics",
++                    "Host vertical sync (live): present on the display's vertical blank");
 +
 +namespace {
 +bool ClaimPresentTraceSample() {
@@ -4490,10 +5544,11 @@
 +  return samples.fetch_add(1, std::memory_order_relaxed) < 768;
 +}
 +}  // namespace
- 
++
  namespace rex::ui::d3d12 {
  
-@@ -588,12 +621,14 @@
+ // Generated with `xb buildshaders`.
+@@ -588,12 +628,14 @@ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(bool execute_ui_drawe
    GuestOutputProperties guest_output_properties;
    GuestOutputPaintConfig guest_output_paint_config;
    Microsoft::WRL::ComPtr<ID3D12Resource> guest_output_resource;
@@ -4509,16 +5564,31 @@
      }
      // Incremented the reference count of the guest output resource - safe to
      // leave the consumer critical section now as everything here either will be
-@@ -1155,12 +1190,24 @@
+@@ -1155,12 +1197,37 @@ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(bool execute_ui_drawe
    // fullscreen is ever used in, the allow tearing flag must not be passed in
    // fullscreen, but DXGI fullscreen is largely unneeded with the flip
    // presentation model used in Direct3D 12).
 +  const bool trace_present = ClaimPresentTraceSample();
 +  LARGE_INTEGER present_qpc{};
 +  if (trace_present) QueryPerformanceCounter(&present_qpc);
++  // v019-graphics: venom_vsync -> sync interval 1 without ALLOW_TEARING (invalid with a
++  // non-zero sync interval).
++  const bool venom_vsync_on = REXCVAR_GET(venom_vsync);
++  {
++    static int logged_vsync = -1;
++    if (logged_vsync != int(venom_vsync_on)) {
++      logged_vsync = int(venom_vsync_on);
++      REXLOG_INFO("VENOM_VSYNC on={} tearing_supported={}", venom_vsync_on,
++                  paint_context_.swap_chain_allows_tearing);
++    }
++  }
    HRESULT present_result = paint_context_.swap_chain->Present(
-       0, DXGI_PRESENT_RESTART |
-              (paint_context_.swap_chain_allows_tearing ? DXGI_PRESENT_ALLOW_TEARING : 0));
+-      0, DXGI_PRESENT_RESTART |
+-             (paint_context_.swap_chain_allows_tearing ? DXGI_PRESENT_ALLOW_TEARING : 0));
++      venom_vsync_on ? 1 : 0,
++      DXGI_PRESENT_RESTART |
++          (!venom_vsync_on && paint_context_.swap_chain_allows_tearing ? DXGI_PRESENT_ALLOW_TEARING
++                                                                       : 0));
    // Even if presentation has failed, work might have been enqueued anyway
    // internally before the failure according to Jesse Natalie from the DirectX
    // Discord server.
@@ -4614,10 +5684,13 @@
      RenderDrawLists(draw_data, ui_draw_context);
 --- a/src/ui/presenter.cpp
 +++ b/src/ui/presenter.cpp
-@@ -25,6 +25,15 @@
+@@ -25,6 +25,18 @@
  #include <ffx_api/ffx_api.h>
  #include <ffx_api/ffx_upscale.h>
  #endif
++
++REXCVAR_DEFINE_BOOL(venom_hold_guest_output_on_inactive, false, "UI/Presenter",
++                    "Keep the last acquired guest output while the producer reports an inactive frame");
 +
 +REXCVAR_DEFINE_BOOL(venom_defer_ui_tick_after_guest_paint, false, "UI/Presenter",
 +                    "Defer one regular UI tick after a paint requested by the guest");
@@ -4630,7 +5703,20 @@
  
  REXCVAR_DEFINE_BOOL(host_present_from_non_ui_thread, true, "UI/Presenter",
                      "Allow presentation from non-UI thread");
-@@ -1588,6 +1597,25 @@
+@@ -568,6 +580,12 @@
+     }
+     guest_output_active_last_refresh_ = true;
+   } else {
++    // During scene transitions the guest can briefly report inactive
++    // dimensions. Keep the acquired image when explicitly requested so the
++    // presenter does not clear a valid frame to black.
++    if (REXCVAR_GET(venom_hold_guest_output_on_inactive)) {
++      return guest_output_active_last_refresh_;
++    }
+     // Request presenting a blank image if there was a true image previously,
+     // but not now.
+     if (!guest_output_active_last_refresh_) {
+@@ -1588,6 +1606,25 @@
      // possible as they should be fulfilled as early as possible.
      if (dxgi_ui_tick_force_requested_) {
        dxgi_ui_tick_force_requested_ = false;
@@ -4656,7 +5742,7 @@
        return;
      }
      if (!AreDXGIUITicksWaitable(dxgi_ui_tick_lock)) {
-@@ -1596,8 +1624,13 @@
+@@ -1596,8 +1633,13 @@
      if (dxgi_ui_tick_last_vblank_ > dxgi_ui_tick_last_draw_) {
        // If there have been multiple vblanks during the wait for some reason,
        // next time draw the UI immediately.
@@ -4672,7 +5758,7 @@
        return;
      }
      dxgi_ui_tick_signal_condition_.wait(dxgi_ui_tick_lock);
-@@ -1607,8 +1640,13 @@
+@@ -1607,8 +1649,13 @@
  
  void Presenter::ForceUIThreadPaintTick() {
  #if REX_PLATFORM_WIN32
@@ -5245,3 +6331,25 @@
 +  return detail::vmx_propagate_nan(a, b, ordered);
 +}
 +}  // namespace rex::ppc
+--- a/include/rex/input/mnk/mnk_input_driver.h
++++ b/include/rex/input/mnk/mnk_input_driver.h
+@@ -23,6 +23,10 @@
+ namespace rex::input::mnk {
+ 
+ void SetMouseLookActive(bool active);
++// v019-controls: InputSystem reports how many physical pads are enumerated (auto mode).
++void SetPhysicalPadCount(uint32_t count);
++// v019-controls: true when keyboard presses currently reach the game (venom_keyboard).
++bool KeyboardControlsActive();
+ bool IsMouseLookActive();
+ 
+ class MnkInputDriver final : public InputDriver,
+@@ -60,6 +64,8 @@ class MnkInputDriver final : public InputDriver,
+   bool IsEnabled() const;
+   void SetKeyState(uint16_t vk, bool down);
+   void EnqueueKeystroke(uint16_t vk_pad, bool down);
++  void QueueButtonKeystrokes(uint16_t buttons, uint8_t lt, uint8_t rt);  // v019-controls
++  uint32_t keystroke_buttons_ = 0;                                       // v019-controls
+ 
+   // Called from the guest thread. The rest of the capture path stays on the UI
+   // thread, since every Window call in it reaches SDL.

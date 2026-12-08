@@ -1,0 +1,2743 @@
+{
+ "schema": "venom-game-derived-files/1",
+ "note": "Loose files the native build reads under names the disc does not use: Legends character files and dlc_main.big members placed where the runtime opens them, shader aliases, store images and socks (byte copies of other members). Reproduces the qualified research game folder exactly.",
+ "files": [
+  {
+   "target": "data/common/config/fig/store_image.jpg",
+   "sha256": "473b94df897c39bd1c19f4bad0e2a6f82435a1ab485934b2d2f2abd7c38e4cc7",
+   "archive": "datadlc/dlc_pack1/dlc/data/common/config/fn_store_images.big",
+   "member": "datadlc/dlc_mode_bareknuckles_ps3/config/store_image.jpg"
+  },
+  {
+   "target": "data/common/config/store_image.jpg",
+   "sha256": "df3ee4a1049bb10b74952705b86fbfdb0a331bd5886b236ba4561508c1485972",
+   "archive": "datadlc/dlc_pack1/dlc/data/common/config/fn_store_images.big",
+   "member": "datadlc/dlc_boxer_rduran_ww_ps3/config/store_image.jpg"
+  },
+  {
+   "target": "data/xenon/01_boxerselect.big",
+   "sha256": "826e66fada71b47527b2721615d423792ca16c588b5914f82cd421d004022e4e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/game/screens/playnow/01_boxerselect.big"
+  },
+  {
+   "target": "data/xenon/05_selectvenue.big",
+   "sha256": "2bf69d2b1be1ea8ea12cd506b33a46d5097e09bb6bbf1c18fb353deb1a3417a3",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/game/screens/playnow/05_selectvenue.big"
+  },
+  {
+   "target": "data/xenon/athleticism.big",
+   "sha256": "09d706532285c6f3c145e6452767e1b761d72e5c88b38d9d4097c34b1c9657ed",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/game/screens/createboxer/boxergrowth/athleticism.big"
+  },
+  {
+   "target": "data/xenon/bareknuckles.xml",
+   "sha256": "6ae786bdc021703b6fbfe9ba82abb40d6b1fa29acff51d7afb399871fab992cd",
+   "copy": "datadlc/dlc_pack1/dlc/data/xenon/bareknuckles.xml"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_890.big",
+   "sha256": "b2d8d754d77afd11efc5203b6701568fa5ef1bb57eb9dde2bce7252f00390209",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_right/boxer_fronts_right_890.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_left_800.big",
+   "sha256": "d76b6b1fc33af2b08883657801a51b1b8a59e563fbb3d6205e0faaa65981db60",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_left/boxer_fronts_left_800.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_left_801.big",
+   "sha256": "610147d11f87e31966a2a46bfcdddac49d0a79615beee54bf2d7c870947daa1d",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_left/boxer_fronts_left_801.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_left_802.big",
+   "sha256": "fa35837230e629ef4a6a2ee6b8c141a58fe4659ddf43a951710ea162b327005d",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_left/boxer_fronts_left_802.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_left_803.big",
+   "sha256": "0e6cca343f31abc0fc977ed3143b66269709a5f56493c41421f3e1fd735e3406",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_left/boxer_fronts_left_803.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_left_804.big",
+   "sha256": "a5a17a1e8c7b9f601a4901daa0d2606eef9f6278c3098ac92da21062367d2633",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_left/boxer_fronts_left_804.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_left_805.big",
+   "sha256": "11be94eff22bf9f8d050b9a523b9abf9af8bece6d952ae44d7b2d98daf9694c9",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_left/boxer_fronts_left_805.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_left_806.big",
+   "sha256": "6cfcb9a070126fab3c378488725ff100284441cacfa8ec35427f067bfd43848d",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_left/boxer_fronts_left_806.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_left_807.big",
+   "sha256": "5a882fca4d5899cde9b4bc98fbfd0ed31b3e168b4c64d3c0d97445af875c8299",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_left/boxer_fronts_left_807.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_left_808.big",
+   "sha256": "286b03f29584203d9dde9f293aca2866c69c59e361fb1a3a1ae027cd3a2f3458",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_left/boxer_fronts_left_808.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_left_809.big",
+   "sha256": "c9373672514d74b21b7043b2189d3291c634ad9aeac05d50c1abaf393287c7a8",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_left/boxer_fronts_left_809.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_left_810.big",
+   "sha256": "c76a4dfdff268eb994e0b8f196b9d6080829f41d1ea09cc4a7bb9828f8247428",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_left/boxer_fronts_left_810.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_left_811.big",
+   "sha256": "006f6f4e7a1d8eb0bcb6cb4b0dbd58c09e1ec643070d05832f54693d32f28fa3",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_left/boxer_fronts_left_811.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_left_812.big",
+   "sha256": "dd36285f72fd84b938126034862ea8a476f6e56a4826997b26681e0d2d593e36",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_left/boxer_fronts_left_812.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_mini_800.big",
+   "sha256": "f10d707c32a84ff3e73e5c66692d7c9fd7d8979d8d51b1565ff04335b35259df",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_mini/boxer_fronts_mini_800.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_mini_801.big",
+   "sha256": "81e295dde29c412b1743114b2b7a506b28b2d0b64927a8cb48079e8498294ea9",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_mini/boxer_fronts_mini_801.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_mini_802.big",
+   "sha256": "a965e37292c4da3a9b237d2ea2083704224b36bcaa060b27d6cfca5a3d6e488a",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_mini/boxer_fronts_mini_802.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_mini_803.big",
+   "sha256": "8c382bddc4f0b2a9e60f5f3d20e91ee04696442e64bec4a6d908b3a0fa3764f7",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_mini/boxer_fronts_mini_803.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_mini_804.big",
+   "sha256": "49723a13636fd5c44b0971eec10e96c72f5af29e6deba16144c53f83fd0e40f3",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_mini/boxer_fronts_mini_804.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_mini_805.big",
+   "sha256": "786cf844bf2ea82a854b675c8ed3c4475be45d3de5fcc58eddad983b4e09189d",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_mini/boxer_fronts_mini_805.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_mini_806.big",
+   "sha256": "09dae56878c4a3c2c2de8a93a7b01eb5f1b5719d3d4cbdacbb76cf9aab71df60",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_mini/boxer_fronts_mini_806.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_mini_807.big",
+   "sha256": "bc087f181532753f8bed898aa981f132ac2c82124b9241ea0a842cdad347d3b7",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_mini/boxer_fronts_mini_807.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_mini_808.big",
+   "sha256": "7440d91bdd70945a326dd47cc4aaad18a4e73b8a0185269e912a4510ca434670",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_mini/boxer_fronts_mini_808.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_mini_809.big",
+   "sha256": "696811e10dce5b46c06c410aef38830f20c60fdfdc942f1a05c2c8f4756b24ca",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_mini/boxer_fronts_mini_809.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_mini_810.big",
+   "sha256": "164e224d05bde742f6a74a864a3c27f2c7e015a640ac2530f4ad166f03d33e07",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_mini/boxer_fronts_mini_810.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_mini_811.big",
+   "sha256": "17cee9e46636d0a0fd3598997727c53baf43f7172c80d1763a443d16ff7929bc",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_mini/boxer_fronts_mini_811.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_mini_812.big",
+   "sha256": "d42623ac53b8f4f3d098300977f1cc4abd7e9670beb2d74e3cfe2925ccc3416f",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_mini/boxer_fronts_mini_812.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_mini_890.big",
+   "sha256": "fdd2168256b021250249b9bf75ab7fecaf18218b73789997954e744db52ef465",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_mini/boxer_fronts_mini_890.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_right_800.big",
+   "sha256": "d8d00f1d33d1a1642c06cc0100b0073d264a73f64eaa88cfaf0b4e8419950754",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_right/boxer_fronts_right_800.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_right_801.big",
+   "sha256": "23438a0e5905c5b50f8cbf0827325b6027047b9420a57fac8d20f66ed6cd7c15",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_right/boxer_fronts_right_801.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_right_802.big",
+   "sha256": "953c7a508a597263be4ba2d7bb4ed24b01df90b5660690dcca9b675079710202",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_right/boxer_fronts_right_802.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_right_803.big",
+   "sha256": "07315a8cedb81bf3ecf3594b8ed8244fcd1e6155a6c06827de91fcda64e1d7fc",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_right/boxer_fronts_right_803.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_right_804.big",
+   "sha256": "fc2d5bd34c6076ff3a3ed6ce254805b12883d81eebd9f0502ab2f534c387aaec",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_right/boxer_fronts_right_804.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_right_805.big",
+   "sha256": "d1b6b0db3d704476cb02ff78e868c379c33558e91a04b904395c4d11a71a4bbf",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_right/boxer_fronts_right_805.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_right_806.big",
+   "sha256": "d1f2ea1a9c83f056e300987659b72118f6f8ba6c400081c00e19701e37fee151",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_right/boxer_fronts_right_806.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_right_807.big",
+   "sha256": "2e7a0dcc53d50256c7b8b0019b00db1ef0739f1b9d6beb37bdde7751c8f1e511",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_right/boxer_fronts_right_807.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_right_808.big",
+   "sha256": "1b07a3b0431daa6c3f81e22a92738b5fa7ec335b64ffb6b8d383856e76801d05",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_right/boxer_fronts_right_808.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_right_809.big",
+   "sha256": "432d644592b02bd9fdf50ceb86769cf76b69f2c749939edd1f4084105600bcaf",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_right/boxer_fronts_right_809.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_right_810.big",
+   "sha256": "803359f3a32883bab34855c79e3bcb9c8fa63f3b22b1b35df146f398c7e0e7c4",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_right/boxer_fronts_right_810.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_right_811.big",
+   "sha256": "b2cd5cb1aff55f128ae44cd98d5618d13743c366dea02f9504ab88f91f9ee535",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_right/boxer_fronts_right_811.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_right_812.big",
+   "sha256": "78a6c8ea6e9fda85812ef5e35182690063836b2299cfe6c1023a008b0343b3a5",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_right/boxer_fronts_right_812.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_right_890.big",
+   "sha256": "b2d8d754d77afd11efc5203b6701568fa5ef1bb57eb9dde2bce7252f00390209",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_right/boxer_fronts_right_890.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_small_800.big",
+   "sha256": "f62a3befa80b90f39640009e5426994f03e131d71f491431d4dc0b5c3fa8776e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_small/boxer_fronts_small_800.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_small_801.big",
+   "sha256": "acb7767a23734b5d190090e055fdbf4df887e9e672e2e5f969519885bdbe6217",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_small/boxer_fronts_small_801.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_small_802.big",
+   "sha256": "ebe58d42c25ef52622cf5220ab3ab53caba1653426f29dbbcfa04d1167554476",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_small/boxer_fronts_small_802.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_small_803.big",
+   "sha256": "4ae98993504f72da0384263e4865cc36e244363ab603906dfb957eca2b229730",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_small/boxer_fronts_small_803.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_small_804.big",
+   "sha256": "a401f7c7ac572f8ef4fabbd41ba361af85fac17acd4fc94e10904933773bdcaa",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_small/boxer_fronts_small_804.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_small_805.big",
+   "sha256": "3d9810a4f231a2d717188fd0608f30a53f062c2efb4c547b5cff971f9591af7a",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_small/boxer_fronts_small_805.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_small_806.big",
+   "sha256": "cf6621cbf41f87e349b1a345c1385cf127e2d0e80a2b85c00ccf1052b7679907",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_small/boxer_fronts_small_806.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_small_807.big",
+   "sha256": "f76543997f016e0e012e01e835d3775f4c38ea0029369adaff8bbc35443ba498",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_small/boxer_fronts_small_807.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_small_808.big",
+   "sha256": "cad9622d250cbc67c455d1a8351cf3b9d18147a2dee4546c0720c8d48409c9e3",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_small/boxer_fronts_small_808.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_small_809.big",
+   "sha256": "9351d28d5f629ae7dcc2ab1be78c31087626edd60c1199eba6dd6adeedcfef29",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_small/boxer_fronts_small_809.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_small_810.big",
+   "sha256": "dc70efc284645caa5d1bf4e6bf689adf0bd3297ed280b92fbc11af834ea68238",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_small/boxer_fronts_small_810.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_small_811.big",
+   "sha256": "c7ef8aef03a9e8daebf4e2add3a31842a5986fc11933ff7f2521c0588e8a0eb1",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_small/boxer_fronts_small_811.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_small_812.big",
+   "sha256": "2b86dedaee170bfe39be11a32107be440ffce23319c90d1d3232576a3c352478",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_small/boxer_fronts_small_812.big"
+  },
+  {
+   "target": "data/xenon/boxer_fronts_small_890.big",
+   "sha256": "1d40dd272f0ca336f0e9d9d0909d37c401572afc9957c180cf546a096974319f",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/boxer_fronts_small/boxer_fronts_small_890.big"
+  },
+  {
+   "target": "data/xenon/boxergrowth.big",
+   "sha256": "e792e46b850d4a48ab6d4fa90cbcdecc0251c236840cfa5399915826a82b55d8",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/game/screens/createboxer/boxergrowth/boxergrowth.big"
+  },
+  {
+   "target": "data/xenon/createroom.big",
+   "sha256": "11c9371778405cdabb5d41f06f204574d57e86ad4330af7f8bfc9df76b19cfaa",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/game/screens/online/rooms/createroom.big"
+  },
+  {
+   "target": "data/xenon/crowd_201.crowd",
+   "sha256": "0be487dacbf5047dffd1b6f70ab0f46c12d6f220993787ecf2774fc4a7b5cf77",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/venue/crowd_201.crowd"
+  },
+  {
+   "target": "data/xenon/dimecfg.xml",
+   "sha256": "12c016af6cb999a2c38f6760118da31f1844551cba51b1bb52076df48c73c7c5",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/config/dimecfg.xml"
+  },
+  {
+   "target": "data/xenon/dlc_venue_200.xml",
+   "sha256": "3746a8eb3334040c367805a4f4a344ff298d46549f8b014e00d6a59a530586a8",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/venue/dlc_venue_200.xml"
+  },
+  {
+   "target": "data/xenon/dlc_venue_201.big",
+   "sha256": "de48ed9b42cde5b3406d3bfc3c715dacbc4f5d498bd8d16792521d1e2eaf8ca6",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/gameexplorer/env/dlc_venue_201.big"
+  },
+  {
+   "target": "data/xenon/dlc_venue_201.xml",
+   "sha256": "a5ed1d5436002dbdadb5034bc3a768632cbf44ee08a22e98583b796a00d382ea",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/venue/dlc_venue_201.xml"
+  },
+  {
+   "target": "data/xenon/fnb-meta.xml",
+   "sha256": "76fac7f29cbea14aac730f00d1efe49f9d048ad840e1313b5a62fa74ffcf1800",
+   "copy": "data/common/database/fe/fnb-meta.xml"
+  },
+  {
+   "target": "data/xenon/fnb.db",
+   "sha256": "552a5e2083d1a31e19ed53832a0bf67071e3969879b37e7efa66a853e326c6e0",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/database/fe/fnb.db"
+  },
+  {
+   "target": "data/xenon/fnbboxerselect.big",
+   "sha256": "fb591fb38e407d13d56db980946a5376b98683be53dc1ef9aa2763f82c7ece6c",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/game/components/fnbboxerselect.big"
+  },
+  {
+   "target": "data/xenon/fre_fr-meta.xml",
+   "sha256": "7a61f28587b8527128a3ca864ded5d05287785daab63ce576af61ff736d0bb91",
+   "copy": "data/xenon/loc/fre/database/fre_fr-meta.xml"
+  },
+  {
+   "target": "data/xenon/fre_fr.db",
+   "sha256": "d3fd638c18d9c01c08b474b8bde6e65a5989011394b4f14ca0321d3ef8fbd4d3",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/loc/fre/database/fre_fr.db"
+  },
+  {
+   "target": "data/xenon/fx_cowb_201_particles.rvi",
+   "sha256": "4462498cff48711446262847a940d491d42e09abebb41ff21d5adcb9bb561340",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/particles/fx_cowb_201_particles.rvi"
+  },
+  {
+   "target": "data/xenon/fx_cowb_colouredlights.lnx",
+   "sha256": "082ceb77fcab7dccc91e1860df4d5dc6fd303f6c32d787fe7e3c9b35ec7119e9",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/particles/fx_cowb_colouredlights.lnx"
+  },
+  {
+   "target": "data/xenon/fx_cowb_glarestatic.lnx",
+   "sha256": "a550ab326d946245de91294631609e7b0767db83fe67d7428d6965617ca2f1c7",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/particles/fx_cowb_glarestatic.lnx"
+  },
+  {
+   "target": "data/xenon/fx_cowb_gp_glarestatic.lnx",
+   "sha256": "696e8d6a6d74a6a2a8264325d7a9552748acacbb7601fb5fe8f4ccde7446e1b5",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/particles/fx_cowb_gp_glarestatic.lnx"
+  },
+  {
+   "target": "data/xenon/fx_freshbeam_short.dds",
+   "sha256": "13643e206925e4ab28b3c1853377d58b702595dce334230a419bc9696c8d8f28",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/particles/fx_freshbeam_short.dds"
+  },
+  {
+   "target": "data/xenon/fx_spectrum_alpha.dds",
+   "sha256": "3ff9506aca8ae5444f3b60b7c96d3ac5532e2991a69ce69e1f91a9f8b97ebb9b",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/particles/fx_spectrum_alpha.dds"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_body_bernard_hopkins_alt_diffuse.xpr",
+   "sha256": "18a719646f92cc304109ce53db370cd9efdcdf6d42f0a1cc75c0e516b2b36f14",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_body_bernard_hopkins_alt_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_body_floyd_patterson_diffuse.xpr",
+   "sha256": "a4f8df94fa1c4b436cabb4d6122b6d01a0d5068686c2a00d9f823899a88e8ec7",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_body_floyd_patterson_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_body_jack_dempsey_diffuse.xpr",
+   "sha256": "2bea52a45463fa5eb9c3628cf03dd689ca861f83e340d7f535094dd650b44653",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_body_jack_dempsey_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_body_jack_johnson_diffuse.xpr",
+   "sha256": "b0669b752af12d1aed8f0b936d20a88e76d0a4520b9ef9338fd63fbce29139ed",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_body_jack_johnson_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_body_joe_louis_diffuse.xpr",
+   "sha256": "1ebbd0db691ccb403474ddbabe921efb647e2ad8e883b92120e01420050937f6",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_body_joe_louis_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_body_manny_pacquiao_alt2_diffuse.xpr",
+   "sha256": "d71c100cdf7e3eabb1c0c7c2f777c7f36af3ef38c4f8a1aa77ac5ad4b34d3110",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_body_manny_pacquiao_alt2_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_body_manny_pacquiao_alt_diffuse.xpr",
+   "sha256": "fead647468051de2780917b8025e4697226e0c5a54c925eaf52653ef6ecbd071",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_body_manny_pacquiao_alt_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_body_oscar_delahoya_alt_diffuse.xpr",
+   "sha256": "2914f82e5f77d8da791f8d092c9c7b719a0bc24c6f9c09a427b45ed041bebe49",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_body_oscar_delahoya_alt_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_body_pernell_whitaker_alt_dif.xpr",
+   "sha256": "de1af6794b0bfa682e1bfe366a27e783ea6626601ad639b9487539b2a394f1e2",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_body_pernell_whitaker_alt_dif.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_body_roberto_duran_alt_diffuse.xpr",
+   "sha256": "397100740b0a0c01e851a4767eaaf9d6867657ee33058819957a46bed19ad054",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_body_roberto_duran_alt_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_body_rocky_marciano_diffuse.xpr",
+   "sha256": "5a347f8ff99d6a4c0bfe0b05306c1bdaabd9d290dddf562077cbdd576ac8f46f",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_body_rocky_marciano_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_body_roy_jones_jr_alt_diffuse.xpr",
+   "sha256": "b2b8d6969237848e15d34e3265c5736fafe191ece547560f9069050eea15fea6",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_body_roy_jones_jr_alt_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_body_thomas_hearns_alt_diffuse.xpr",
+   "sha256": "d1e50b9838e48df59af35cc3d990508385483c6dbde76c433193fc4af5929231",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_body_thomas_hearns_alt_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_hair_hairstyle_100_diffuse.xpr",
+   "sha256": "ec28e4cf536670391c89b8ae54c68f16ec6f191d4d4714429e1c0c1b06f21485",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_hair_hairstyle_100_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_hair_hairstyle_100_specshift.xpr",
+   "sha256": "49c57dd111f0b96d36992873a0a72c155a677d6473b066ca5f2beab52dd64114",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_hair_hairstyle_100_specshift.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_hair_hairstyle_101_diffuse.xpr",
+   "sha256": "d6a02d399fa6579b8746489453f9bc7ff965af5bf2e1781bbacd1eb27d4d38db",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_hair_hairstyle_101_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_hair_hairstyle_101_specshift.xpr",
+   "sha256": "87ec32d291e1fca38c1d820b5b0e98d0b33e440ce41a3f9d5d6676eb6c4b18ef",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_hair_hairstyle_101_specshift.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_hair_jack_dempsey_diffuse.xpr",
+   "sha256": "e107b772fd66b8f04a1c7b491e77476a44b27a4e81b009b8ac4e4afcd75f3475",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_hair_jack_dempsey_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_hair_jack_dempsey_specshift.xpr",
+   "sha256": "f21356279e5976a89c6b323a19cdbd5986b0621129bd28c1fe6bfd5305189c95",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_hair_jack_dempsey_specshift.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_hair_mpac_alt2_diffuse.xpr",
+   "sha256": "b2b68463b6b18c3efe04590dc746cd409cfd0cd064d2559cbd27a8bf9190714e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_hair_mpac_alt2_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_hair_mpac_alt2_specshift.xpr",
+   "sha256": "635e027b42d37451934afa763c7c0c15c8a37a6936cd49e717d71bbfbe8bbf66",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_hair_mpac_alt2_specshift.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_hair_mpac_alt_diffuse.xpr",
+   "sha256": "8b1de11d12311cc7c960d638a269d6f60e508baf7188ac38ee410f3590c79f1a",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_hair_mpac_alt_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_hair_mpac_alt_specshift.xpr",
+   "sha256": "1b25a45788caa87c1ffcbac047b46fdf80a18d896e5861c4ced52c1db7b42a26",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_hair_mpac_alt_specshift.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_hair_od_alt_diffuse.xpr",
+   "sha256": "7f021adddbebfa38b4e1483e1bc745f8bd683584b6162b70ad44834b7e02ad6e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_hair_od_alt_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_hair_od_alt_specshift.xpr",
+   "sha256": "80d4fa07423d41197d85e74fc256e94d39c511bf727982a6074946e5449aeda2",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_hair_od_alt_specshift.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_hair_roberto_duran_alt_diffuse.xpr",
+   "sha256": "2373146253a871f878cf488bfe249e599cdd563d4ddd5c394ae7220650f2510b",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_hair_roberto_duran_alt_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_hair_roberto_duran_alt_specshift.xpr",
+   "sha256": "7c7ba985a8824111de49763353b438df6df71375e134ff29f53c1aac29f7cbb5",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_hair_roberto_duran_alt_specshift.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_hair_thomas_hearns_alt_diffuse.xpr",
+   "sha256": "6462d83f394d95a7a240f0b51f209ea4a3124aa0ce21034369c198e1ee8f066f",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_hair_thomas_hearns_alt_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_hair_thomas_hearns_alt_specshift.xpr",
+   "sha256": "e285eee2fede6b125026cf3cd331d5acbc73bb16a46fff556553ec0d87a83e31",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_hair_thomas_hearns_alt_specshift.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_floyd_patterson_ambient.xpr",
+   "sha256": "b811515d39c481ff0e882b6e8744a29c4a9f6a4644c9efa98d3e9345da903070",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_floyd_patterson_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_floyd_patterson_diffuse.xpr",
+   "sha256": "01de76a77b9b863c3f4250d3c838a8e1bd155438de56abb2311184ed9d6b68f7",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_floyd_patterson_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_floyd_patterson_specular.xpr",
+   "sha256": "19ca9200507f986a583077cb00a88d1037fdcd5091f783deafa9b2ea46cb4b35",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_floyd_patterson_specular.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_hairstyle_100_ambient.xpr",
+   "sha256": "b375245619780354f8a4bfb8a811a5ac14ce22ee808a1f28f0d753ea325e3cdd",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_hairstyle_100_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_hairstyle_101_ambient.xpr",
+   "sha256": "25e1121d98ef1516307b185f16ebb6ee3e8627e900bfba2a37a4bf007217b3a3",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_hairstyle_101_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_jack_dempsey_ambient.xpr",
+   "sha256": "79fd6b5b0acca9ab4ea2b0f450be51d5f5a4c58eff080563ad08e8318a3e3741",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_jack_dempsey_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_jack_dempsey_diffuse.xpr",
+   "sha256": "b645f4f099fc75620d44637388133c9522dbe3c3ed76bb8eed366df583f30a73",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_jack_dempsey_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_jack_dempsey_specular.xpr",
+   "sha256": "670fe26574cc3fc0e119044faa6d8e091fd776e1e759ae4d7bbbb0b35bd43e85",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_jack_dempsey_specular.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_joe_louis_ambient.xpr",
+   "sha256": "945ddd3da11c40f8a50fc1051326d68620d64f9560ea1aada72a6675d40d6a6e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_joe_louis_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_joe_louis_diffuse.xpr",
+   "sha256": "c63b204f3442b79d7b52123329a407963fee3fb38178852b76a27aee1be42990",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_joe_louis_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_joe_louis_specular.xpr",
+   "sha256": "d948d39b198970ea70f10acba6ae690f212e7580ac092672ba380f1e2b142da3",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_joe_louis_specular.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_mpac_alt2_ambient.xpr",
+   "sha256": "885221145b6eff200cc8048df8768be8b7d9669550060ba9d7d77905995c0e49",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_mpac_alt2_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_mpac_alt_ambient.xpr",
+   "sha256": "31e1bd39ead9025ef1c5e55682cc2e08cefcc42a8db77a7a2a6187a072c0f4e0",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_mpac_alt_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_od_alt_ambient.xpr",
+   "sha256": "55dac6f5236b5640796240b77d56364f9a11fe0a360f06654f869eae460abd1f",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_od_alt_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_pern_whitaker_alt_am.xpr",
+   "sha256": "34ac68cd916733a6bafa9d097188dd17f2693afcbca1cd559b9790fb056696c7",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_pern_whitaker_alt_am.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_pern_whitaker_alt_dif.xpr",
+   "sha256": "a28f987f4a34c894575a2f512b754b5d69d386a13ecceb7c81464de0fec84971",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_pern_whitaker_alt_dif.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_pern_whitaker_alt_spec.xpr",
+   "sha256": "86e95aadc0f4d750a17eeaa71ff8adb7e0f2183f4a77c87dfa1532802d19bd97",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_pern_whitaker_alt_spec.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_roberto_duran_alt_am.xpr",
+   "sha256": "51871036608a7f61e2f3e649eded40e99fc510b38d75e61b1c814f49076d40ae",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_roberto_duran_alt_am.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_rocky_marciano_ambient.xpr",
+   "sha256": "de7c7521457807529400b69c0effdced76737f20f3f1306b206349c3a4b127e3",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_rocky_marciano_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_rocky_marciano_diffuse.xpr",
+   "sha256": "be3cf7473ee6758a1cca59b34730f03f87dbaed9158d3d04996617dc480e7f09",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_rocky_marciano_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_rocky_marciano_specular.xpr",
+   "sha256": "814acd5b15a85b88ece66b51a247daec6482001111e7ec6613ec18bacb6eec7a",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_rocky_marciano_specular.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_roy_jones_alt_ambient.xpr",
+   "sha256": "77403d58576491f8efb71c7181a38b76d935cb3bff738578b7d7756305fca7e8",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_roy_jones_alt_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_roy_jones_alt_diffuse.xpr",
+   "sha256": "669f35b51b609431a5791d979453c7b01bc0e5dc41e6b1386b9ce5dcf58feec8",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_roy_jones_alt_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_roy_jones_alt_specular.xpr",
+   "sha256": "da9141001e87a54641985eba4fcf2a5ddec8f65801c2ba50c7bb40d143d19c26",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_roy_jones_alt_specular.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircap_thomas_hearns_alt_am.xpr",
+   "sha256": "e0210669bd91b5ef5476de15c6ac283a01f00ada977779b63f40d1f3ba75cd63",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircap_thomas_hearns_alt_am.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircards_jack_dempsey_alpha.xpr",
+   "sha256": "19c2f75e73062d936d89697d341c8e16f81a680a73329623aef44feb1f36f178",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircards_jack_dempsey_alpha.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircards_jack_dempsey_ambient.xpr",
+   "sha256": "31c9e8923f5d1daa979af3305bd9acb38255d845905878fb234e8b31a4a5d49a",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircards_jack_dempsey_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircards_mpac_alt2_alpha.xpr",
+   "sha256": "f4b4e9f33e74d793c03fe1c344009e1c5013d608102ef9e23575daf9a95c1950",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircards_mpac_alt2_alpha.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircards_mpac_alt2_ambient.xpr",
+   "sha256": "92134fb9815f08f12668fb9b051d27d5a84f3cd4c629e7fb29c9e98a10aa10c4",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircards_mpac_alt2_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircards_mpac_alt_alpha.xpr",
+   "sha256": "241cff5d2e598895654f40ee9172fc68658b91495fd98510493c3ce6ac1e9fd2",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircards_mpac_alt_alpha.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircards_mpac_alt_ambient.xpr",
+   "sha256": "556317cf998376778d16063a481f2ffc80ef9d08f74aa4cbe046236f39faf7ac",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircards_mpac_alt_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircards_roberto_duran_alt_am.xpr",
+   "sha256": "961104b4f63726b6ec5e136369b1005bda5310abb5812b06e64a36e75775143b",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircards_roberto_duran_alt_am.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_haircards_thomas_hearns_alt_am.xpr",
+   "sha256": "0f0f46001cc4befed314bd9c21376d7aa79265ed3acc1e5d62e5918b9dfd0562",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_haircards_thomas_hearns_alt_am.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_bernard_hopkins_alt_ambient.xpr",
+   "sha256": "ace77992669aacc5672f0b03b295441e135fd3102c901ef8debb5ff8d53f5daf",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_bernard_hopkins_alt_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_bernard_hopkins_alt_diffuse.xpr",
+   "sha256": "09c605c262d21180726e444da4d1df3f87e60d17e4d142cee851dae098dfccac",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_bernard_hopkins_alt_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_bernard_hopkins_alt_spc_xp.xpr",
+   "sha256": "a69b837ddb4cb70b072d8e13e59750e309bbd6a7042d57b111f13514cbfb54e0",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_bernard_hopkins_alt_spc_xp.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_floyd_patterson_ambient.xpr",
+   "sha256": "7905fc94bf12a2b7649082797538b39f162c8310e37877ec4c2d2f117fcaba2b",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_floyd_patterson_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_floyd_patterson_diffuse.xpr",
+   "sha256": "a81ed10848c61c79d63d2af948ab40afd1bd4fb86e703bbcdb550dafe22deb48",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_floyd_patterson_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_floyd_patterson_spec_exp.xpr",
+   "sha256": "3c02c715a8b751387fcaf974f41984a955b7b5fe0ccbdcd6f9507b91e42fe547",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_floyd_patterson_spec_exp.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_hairstyle_100_ambient.xpr",
+   "sha256": "4f7a1c14129ef702e247201f08995a82a0dc24b7f7676ae1587946876eb0b5c3",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_hairstyle_100_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_hairstyle_101_ambient.xpr",
+   "sha256": "256cff7b39f9fbcfc9ae6294ffad1dbd8af03f6815bbed6d70acfa513d6d8306",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_hairstyle_101_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_jack_dempsey_ambient.xpr",
+   "sha256": "d2ae31172d8d9d608ff2c14f63f3a33da0148881a72391d5388f05a8367606ef",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_jack_dempsey_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_jack_dempsey_diffuse.xpr",
+   "sha256": "b566e7273cf15c2f3c5c8134dcb361f864e0783711674e2ab5a8349e725024fc",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_jack_dempsey_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_jack_dempsey_spec_exp.xpr",
+   "sha256": "e976f9cb98b2c7eb7cb0ddf3df927bf7c2a80af2113a81abe244f4b409591ca6",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_jack_dempsey_spec_exp.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_jack_johnson_ambient.xpr",
+   "sha256": "f3d011887670a7acaa9f7e4799a1e2072110cb0acbaccbfa8c872f6fcd224230",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_jack_johnson_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_jack_johnson_diffuse.xpr",
+   "sha256": "e6c16628d1cb0769662a2a0302c66aaf996334ea379e7807063e8e7c5c9f32cc",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_jack_johnson_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_jack_johnson_spec_exp.xpr",
+   "sha256": "c81dfd9827fa333230a1d8f36ab689d7e080d882dc9595a6ccf69e1d5191f9e1",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_jack_johnson_spec_exp.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_joe_louis_ambient.xpr",
+   "sha256": "b0238633ff9bd8216ea0c3bfb667ba99de13bcd3adabe97feea4037438f250cf",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_joe_louis_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_joe_louis_diffuse.xpr",
+   "sha256": "08d8976f50db211adc6899428555f93bccced7cb5f6d89eea401c37dd0137ba1",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_joe_louis_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_joe_louis_spec_exp.xpr",
+   "sha256": "1833cee45b3b5a27b0274ea3f07dbb3c134d21d33ed4070b02b53173aa422187",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_joe_louis_spec_exp.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_manny_pacquiao_alt2_ambient.xpr",
+   "sha256": "3e4be19480b4e5a9e393a87d2af6e5f31251fa07f9701dc5189ab5a840dde752",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_manny_pacquiao_alt2_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_manny_pacquiao_alt2_diffuse.xpr",
+   "sha256": "1c482f0474f1d52933af7feff9a9b9c9cdf63012c8bb2df2902dff970cc738e3",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_manny_pacquiao_alt2_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_manny_pacquiao_alt_ambient.xpr",
+   "sha256": "9ff0d99d986f30e90cddf3afba8e6c67a922780939d0dada95b07c43b5c7699d",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_manny_pacquiao_alt_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_manny_pacquiao_alt_diffuse.xpr",
+   "sha256": "f9d3d93804fbe36942b8fd861273b1bc9a0a0f4aa37c0e6e10faa1a7911c8563",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_manny_pacquiao_alt_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_manny_pacquiao_alt_spec_exp.xpr",
+   "sha256": "bfbd9cf7a577ef9ae993423a8483f5b74f4e00ab6b45b4de1fe72c4c1a85bdaf",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_manny_pacquiao_alt_spec_exp.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_mpacquiao_alt2_spec_exp.xpr",
+   "sha256": "9f85cf61839114c21cf60e37bdc26e3cb80bf25571c9fe869ce9af027512cd80",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_mpacquiao_alt2_spec_exp.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_oscar_delahoya_alt_ambient.xpr",
+   "sha256": "18f3415e92ebcaff5294920dcd88837653edce469d024033408aeacad0e004a8",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_oscar_delahoya_alt_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_oscar_delahoya_alt_diffuse.xpr",
+   "sha256": "3ea8112abf6fddaf411ce23c3e358086ac19f8c63e7b3dbf45e1c67574ec8070",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_oscar_delahoya_alt_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_oscar_delahoya_alt_spec_exp.xpr",
+   "sha256": "97c94cb2b94bcda50182c3aaa2cd9a97a9181d087e83a75828b8187d15550625",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_oscar_delahoya_alt_spec_exp.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_pernell_whitaker_alt_am.xpr",
+   "sha256": "64b184cf8354ea1bbf8f10fc7f87f5b59446d6e082a004a70e5de300d014b269",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_pernell_whitaker_alt_am.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_pernell_whitaker_alt_dif.xpr",
+   "sha256": "03ba90b50b0f6dc76e9b30f6921a09522958940565e9c66793920d953593c856",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_pernell_whitaker_alt_dif.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_pernell_whitaker_alt_spc_xp.xpr",
+   "sha256": "8eb0f136292888bce804b6344f2363795892759e624b8f29b0b17e7abe9f1454",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_pernell_whitaker_alt_spc_xp.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_rj_junior_alt_ambient.xpr",
+   "sha256": "64a05937b7d48abe3a197a37ddfd6c90a838900b3c769e4c6fc8a951fa2065fd",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_rj_junior_alt_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_rj_junior_alt_diffuse.xpr",
+   "sha256": "32f147a1a85380248967c16f57e6081db81d58b68497c6ad61ad2979843fd255",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_rj_junior_alt_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_rj_junior_alt_spec_exp.xpr",
+   "sha256": "e815c94031696ebd7a39b7e9570c72c783f07556530272707fe64f3cbb494aa1",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_rj_junior_alt_spec_exp.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_roberto_duran_alt_ambient.xpr",
+   "sha256": "e6a4eeb53d4fd684ba10eead40806012e474c289c1b2c314c401bc81fee5b5a6",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_roberto_duran_alt_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_roberto_duran_alt_diffuse.xpr",
+   "sha256": "a4c0b6ddafd39765b9f487db13d3659dcd5b7b1727408bb4a3c928d6368d37b9",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_roberto_duran_alt_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_roberto_duran_alt_spec_exp.xpr",
+   "sha256": "8b004a6dddc0759e4bbf1a8470063b78d1799285f776b8c24b9ec92cb9691922",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_roberto_duran_alt_spec_exp.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_rocky_marciano_ambient.xpr",
+   "sha256": "768958e565d1dc4ceb203c75f6d1d3f3aa1fdf18e1fc3bddd8c8c3f7afb79cea",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_rocky_marciano_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_rocky_marciano_diffuse.xpr",
+   "sha256": "cf720877191cdadf922624f28a12e8f0b70d6ddae8a9109df399a3551a929e41",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_rocky_marciano_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_rocky_marciano_spec_exp.xpr",
+   "sha256": "a3ad1323e76557ef29f8c05ab8748d5f8ac207efdd380c08a9c13305b48db7dd",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_rocky_marciano_spec_exp.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_thomas_hearns_alt_ambient.xpr",
+   "sha256": "9c5e33f29a99964cefc4b88e9a836a3d7fa03f3b8e73a6e32228647381940188",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_thomas_hearns_alt_ambient.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_thomas_hearns_alt_diffuse.xpr",
+   "sha256": "bd2063bda66f959cd63fae4128b9ed880338f16c933e5e8db53fadbf89f5c37e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_thomas_hearns_alt_diffuse.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_head_thomas_hearns_alt_spec_exp.xpr",
+   "sha256": "39f4ef4b131f06201492873b729741778fea196047c014a6aa20215d31375e47",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_head_thomas_hearns_alt_spec_exp.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_hrcrds_roberto_duran_alt_alpha.xpr",
+   "sha256": "392c188a003c3c6e230376a409f867c3331b48086053a33af1230ff6c7fab5eb",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_hrcrds_roberto_duran_alt_alpha.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/tex_pantaloons_am.xpr",
+   "sha256": "c048e36a525f6d45bc8195fb9e8143ed611ed64f827703dc2b96ac419272a13e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/tex_pantaloons_am.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/trunks_pantaloons_1_dm_1.xpr",
+   "sha256": "42a5450768716d0e1e664b3d7215ed3fac2ee887a5ccc16af8c8ab8b2c7eff89",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/trunks_pantaloons_1_dm_1.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/trunks_pantaloons_1_nm.xpr",
+   "sha256": "4cdf37921f55d49d1dcc922318d8775e9ac436298a0e898483a368c6246a0a7d",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/trunks_pantaloons_1_nm.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/trunks_pantaloons_1_sm.xpr",
+   "sha256": "773d1773acfb26fd40516c5bc2653fd8c0aeec8ecbdd92af292db92f69c20c4e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/trunks_pantaloons_1_sm.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/trunks_pantaloons_1_zm_1.xpr",
+   "sha256": "e86da225390c2d07f40a6cab0fbe7ea3d0c722e910aea5fd4011d35518f2ae78",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/trunks_pantaloons_1_zm_1.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/geometry/trunks_pantaloons_1_zm_2.xpr",
+   "sha256": "195e09ee8126f3bc689cf7399326251fb991f7d71d8c7203bb0cce1d0babce13",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/textures/trunks_pantaloons_1_zm_2.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/textures/cowb_lighting_coverage_map.xpr",
+   "sha256": "4eeb654d7b6627bcc814894a818e856d5bdbd2a790c42e2c0a17a61bb520a8bc",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/common/textures/cowb_lighting_coverage_map.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/textures/cowb_msv_mat_middlecnvs_blue_bkgrd.xpr",
+   "sha256": "683472821e319038f28252e170ed08f48c66487a393da9525f56070e17f4d9db",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/common/textures/cowb_msv_mat_middlecnvs_blue_bkgrd.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/er/textures/cowb_msv_mat_middlecnvs_blue_top.xpr",
+   "sha256": "da12d695c70d8ff7f6e5fd26989335b903aaeb777531cdc3cfaca0fd0150c83f",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/common/textures/cowb_msv_mat_middlecnvs_blue_top.xpr"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_eyelashes_bernard_hopkins_alt.geom",
+   "sha256": "fcfadd5775ed28114f9eb1bb82ab78a742e0605a8fcd4582d6d3c09c82284844",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_eyelashes_bernard_hopkins.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_eyelashes_floyd_patterson.geom",
+   "sha256": "d965b5809438121e48aeb0c93d184db0420aa8607f7f1b33dd833a54014b8cbb",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_eyelashes_floyd_patterson.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_eyelashes_jack_dempsey.geom",
+   "sha256": "757c97f5f4f29461dfe616e06991e64c6797184239f72d4badea5d44900b6e2d",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_eyelashes_jack_dempsey.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_eyelashes_jack_johnson.geom",
+   "sha256": "e6e3b8646a8d5565358c49447e123be8c72ce29f9cd8d5e2425e912cbf995aeb",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_eyelashes_jack_johnson.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_eyelashes_joe_louis.geom",
+   "sha256": "9658fd5cf548d027a3180e89f56c0dac46fb5e19aed622adc2292983f7f4a49b",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_eyelashes_joe_louis.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_eyelashes_manny_pacquiao_alt.geom",
+   "sha256": "30f62da1b76a02dc097e15f37ee8bf85521967776a9ff1b7188bcb9d2cee9a62",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_eyelashes_manny_pacquiao.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_eyelashes_manny_pacquiao_alt2.geom",
+   "sha256": "30f62da1b76a02dc097e15f37ee8bf85521967776a9ff1b7188bcb9d2cee9a62",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_eyelashes_manny_pacquiao.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_eyelashes_oscar_delahoya_alt.geom",
+   "sha256": "f6563c3a9f346e196fd91cf32ea13a86fdcd6f6c1ea3c6e4826e77c3ffc352e6",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_eyelashes_oscar_delahoya.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_eyelashes_pernell_whitaker_alt.geom",
+   "sha256": "a73bd8a7381793f9bb1ccebc1d0abd1c2e9f8b19c93b44329b8f90e7adc812fc",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_eyelashes_pernell_whitaker.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_eyelashes_roberto_duran_alt.geom",
+   "sha256": "0299089fcbb4af3c7ccfa8d9c24c509ff695d2e7edbfad6d8a9fac9be7eb041e",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_eyelashes_roberto_duran.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_eyelashes_rocky_marciano.geom",
+   "sha256": "91db30167f392cd0b1f54d7e24b61d5d057e037b19276901f3e1f195bec58de7",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_eyelashes_rocky_marciano.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_eyelashes_roy_jones_junior_alt.geom",
+   "sha256": "619f49c6a2168085afae8b85fd178cd4a6d7ad08294745049c9f7e95db48f694",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_eyelashes_roy_jones_junior.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_eyelashes_thomas_hearns_alt.geom",
+   "sha256": "0a8471eeb289f9bbd90eae3d548ce6827d2d5102599d38e24d7965e0fc0a8683",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_eyelashes_thomas_hearns.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_haircap_floyd_patterson.geom",
+   "sha256": "677a81c51b5532191dc45f76cd44a2fc920fffcf723ba443e14a1531aa9bd58f",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_haircap_floyd_patterson.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_haircap_hairstyle_100.geom",
+   "sha256": "4b29cc6da9fcb5435aee5c2868c8e36fca0845bea21a6719bbfc1cd25cae6b25",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_haircap_hairstyle_100.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_haircap_hairstyle_101.geom",
+   "sha256": "db4bbfc97238d70081c4db49478a886724d69256240bfd824c8ab65ebf635c10",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_haircap_hairstyle_101.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_haircap_jack_dempsey.geom",
+   "sha256": "3b372116d365dfc9760a51505f9acde8df8b4fc8d2cf22ddc0c643977a4829d9",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_haircap_jack_dempsey.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_haircap_joe_louis.geom",
+   "sha256": "7b8553234506344f741f35d76fa25f8121511b9dcfdd1b12b87dd84ec3036d4e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_haircap_joe_louis.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_haircap_manny_pacquiao_alt.geom",
+   "sha256": "134ebf5a7872aa974685e3e0b8c44cc00012d1fab4049361e14709f26bf5f09a",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_haircap_manny_pacquiao_alt2.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_haircap_manny_pacquiao_alt2.geom",
+   "sha256": "134ebf5a7872aa974685e3e0b8c44cc00012d1fab4049361e14709f26bf5f09a",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_haircap_manny_pacquiao_alt2.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_haircap_oscar_delahoya_alt.geom",
+   "sha256": "49c41dd3ce5381c4393de44ffb1ecd6577523cc0422aadc838070660ff9f5c6b",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/hair/geometry/geo_haircap_oscar_delahoya.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_haircap_pernell_whitaker_alt.geom",
+   "sha256": "da00fffab0241b14267e298a294aa923633fe62b1d2fbfa40eda987ff4bb0dff",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/hair/geometry/geo_haircap_pernell_whitaker.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_haircap_roberto_duran_alt.geom",
+   "sha256": "b93e5fa1aec5297ccfa1c5d21b05ec9d9e83da1be0201f5c39f537ab08214704",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/hair/geometry/geo_haircap_roberto_duran.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_haircap_rocky_marciano.geom",
+   "sha256": "6062156e1452c18f4c235690923123ecd9f971c0279c53d78a11aea025da987e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_haircap_rocky_marciano.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_haircap_roy_jones_junior_alt.geom",
+   "sha256": "ae698dc36607b0d8399b96ab29aeede7e5d2a823576e0a7833e508157f0a8fa8",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_haircap_roy_jones_junior_alt.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_haircap_thomas_hearns_alt.geom",
+   "sha256": "5504ac44dacb39747504cbff8f1e8ed41cb224e8070776e23157190254fc895f",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/hair/geometry/geo_haircap_thomas_hearns.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_haircards_jack_dempsey.geom",
+   "sha256": "bc349a87380b71c64339bee3f6b67a4eec72e5baf08edecfbcd335e0095855c6",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_haircards_jack_dempsey.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_haircards_manny_pacquiao_alt.geom",
+   "sha256": "f41b6c25745e44ffbf9791c02487d20dce23293daa42e5926aaecb0ebdefd508",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_haircards_manny_pacquiao_alt2.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_haircards_manny_pacquiao_alt2.geom",
+   "sha256": "f41b6c25745e44ffbf9791c02487d20dce23293daa42e5926aaecb0ebdefd508",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_haircards_manny_pacquiao_alt2.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_haircards_roberto_duran_alt.geom",
+   "sha256": "94123d4e2bf0ed1574129b3d573a8f3308f8468423c55100648365f633a505ae",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/hair/geometry/geo_haircards_roberto_duran.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_hairstrands_roberto_duran_alt.geom",
+   "sha256": "735140eb581a9c6877541911775492183dc23f58149b4ea1341543e690e37e10",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_hairstrands_roberto_duran_alt.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_hairstrands_thomas_hearns_alt.geom",
+   "sha256": "2709fd52117bf9a476ef1a5b53b6e3be35ad27a59f9a4b9538fa86ca204330a9",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/hair/geometry/geo_hairstrands_thomas_hearns.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_head_bernard_hopkins_alt.geom",
+   "sha256": "139179e2901f4d008039038c7f80b778f69292e8b146c5b5bf4be0209a7a9c6c",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_head_bernard_hopkins_alt.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_head_floyd_patterson.geom",
+   "sha256": "bc5dcaa46652ce48b4cd15f97afa69b519b2756969c9e7ed9c7f8efb81a03523",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_head_floyd_patterson.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_head_jack_dempsey.geom",
+   "sha256": "cfc800735bf1ad7aef4514b6d77cb3e9f64b3ec64a562de23a2dcd61bdda559a",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_head_jack_dempsey.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_head_jack_johnson.geom",
+   "sha256": "49f3dbc89b3a72a4316d80a99ca93b347783c55708e7b1923beac23c2b25f3cf",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_head_jack_johnson.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_head_joe_louis.geom",
+   "sha256": "2d2484831fccbe5a26e2ad09dcfe687f45226f59e7f2b93491a3e66014dfa707",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_head_joe_louis.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_head_manny_pacquiao_alt.geom",
+   "sha256": "d582d0cc9e3c06cb1b46f841d61778236f47476fb6426ea37c9581fa719c8978",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_head_manny_pacquiao_alt.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_head_manny_pacquiao_alt2.geom",
+   "sha256": "68fe29009afa910e8c4c120204c0eff9bde75814caf8c0e82c9fed0425cc6158",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_head_manny_pacquiao.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_head_oscar_delahoya_alt.geom",
+   "sha256": "e089856f9a78b208006c557de3e3aa42e28a47cbddd0076c679926b1f62400f4",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_head_oscar_delahoya.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_head_pernell_whitaker_alt.geom",
+   "sha256": "8f6ffb6b0ba190747dbfa4dff410808730f81284ceffdd1ae01746bb6accaeec",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_head_pernell_whitaker_alt.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_head_roberto_duran_alt.geom",
+   "sha256": "30cb2a1b59d1569ee0a83c72d6c5ae9c63a442ffc8d126258c7846d94bee603b",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_head_roberto_duran_alt.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_head_rocky_marciano.geom",
+   "sha256": "b678fa0c9e6f137487821e3981405c079e78d4c9466868b7ad09c03b7607854f",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_head_rocky_marciano.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_head_roy_jones_junior_alt.geom",
+   "sha256": "24da421c04dabb897aeeee82524ec49474b686893229bb4bdbb9b662ed1096b0",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_head_roy_jones_junior.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_head_thomas_hearns_alt.geom",
+   "sha256": "4403de3bd554d7d41c72b74d3561cb93c889c2d0a35f805d87263ab9dc835543",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_head_thomas_hearns_alt.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_lefteye_bernard_hopkins_alt.geom",
+   "sha256": "27a9e7a70d6cf8e041d8f06f7f05fee1008b995ce474f0012a25fcaa520626cb",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_lefteye_bernard_hopkins.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_lefteye_floyd_patterson.geom",
+   "sha256": "d6e14bfa7eedb8cdcc9c7ddf6e266971a9ee7bb548b4dba26102e458aafc1357",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_lefteye_floyd_patterson.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_lefteye_jack_dempsey.geom",
+   "sha256": "931c9d2c6db58086ecf46716401e9b24d0681d28d4eb14f258265939293b3e9e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_lefteye_jack_dempsey.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_lefteye_jack_johnson.geom",
+   "sha256": "364c7076e0532990702580af3c5aa1d12b61ac491061fd5267fe9a8646aca383",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_lefteye_jack_johnson.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_lefteye_joe_louis.geom",
+   "sha256": "3d7778d1b82011e908d379b6220587e51dfdfdc4b52a0a5ba26f48c723b0efa8",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_lefteye_joe_louis.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_lefteye_manny_pacquiao_alt.geom",
+   "sha256": "0ccafda78a11b93dfb5b7ab1610f7f9ebffcff81ab40103528cc96c48dbc8350",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_lefteye_manny_pacquiao.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_lefteye_manny_pacquiao_alt2.geom",
+   "sha256": "0ccafda78a11b93dfb5b7ab1610f7f9ebffcff81ab40103528cc96c48dbc8350",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_lefteye_manny_pacquiao.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_lefteye_oscar_delahoya_alt.geom",
+   "sha256": "39e9810859094908723f69be0718f40d9ec384f5d138caca297db56b12464fdb",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_lefteye_oscar_delahoya.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_lefteye_pernell_whitaker_alt.geom",
+   "sha256": "857f2b2bea8c9cc18e2c3af29b1a3e01ce555bf1ab4535955278d0e64ee7a41a",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_lefteye_pernell_whitaker.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_lefteye_roberto_duran_alt.geom",
+   "sha256": "74a83a778beb7b4a1aa357fc09215495ba6ef6d3833139841814c6adb24814b3",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_lefteye_roberto_duran.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_lefteye_rocky_marciano.geom",
+   "sha256": "2487fe7fc94cc79bc1d0ec9d3aebe60adf327309117cfc0e33f9a4997a172f83",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_lefteye_rocky_marciano.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_lefteye_roy_jones_junior_alt.geom",
+   "sha256": "c48b03bec42ed2ac04f4af88bcf52b784b8a405fe3f64170613d8cba2a6aa5b2",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_lefteye_roy_jones_junior.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_lefteye_thomas_hearns_alt.geom",
+   "sha256": "c69b063dde613a98abdcd41cdfed23379ae0035ef2fad8e35f20c2ee73d122f2",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_lefteye_thomas_hearns.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_mouthguard_bernard_hopkins_alt.geom",
+   "sha256": "cd8fb8127436beece77076747dccf7631391b51a3774e625811a14cbefe75e54",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_mouthguard_bernard_hopkins.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_mouthguard_floyd_patterson.geom",
+   "sha256": "635d1ebf3cadd2d915df263a4c88cf6ff14c556979fc2c257fba1d3815488ea0",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_mouthguard_floyd_patterson.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_mouthguard_jack_dempsey.geom",
+   "sha256": "a3a1515bab2305089e73bc2fc038c50f20adc3c51b8b90b0938e25282fcc9e1e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_mouthguard_jack_dempsey.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_mouthguard_jack_johnson.geom",
+   "sha256": "0c6deac88f8c1594465020f9308ff8086817d715a75dfe2efa5cbe5af528a3d6",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_mouthguard_jack_johnson.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_mouthguard_joe_louis.geom",
+   "sha256": "619487b59e79079c5a9c7d3986ecb8ff23ead73c928dacc1a8c02ee932f53b72",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_mouthguard_joe_louis.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_mouthguard_manny_pacquiao_alt.geom",
+   "sha256": "554cfe03389d2a9c64f39abc799ec363a3e9d6b7bfe083835fae44021ccd2868",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_mouthguard_manny_pacquiao.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_mouthguard_manny_pacquiao_alt2.geom",
+   "sha256": "554cfe03389d2a9c64f39abc799ec363a3e9d6b7bfe083835fae44021ccd2868",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_mouthguard_manny_pacquiao.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_mouthguard_oscar_delahoya_alt.geom",
+   "sha256": "2b40c6bfe9682834af612647cde5d798546b7fe2101f85e53e97f619cb118376",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_mouthguard_oscar_delahoya.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_mouthguard_pernell_whitaker_alt.geom",
+   "sha256": "a0ef44897e5eef4d6b551c6b86b7ebc5f7b84649e41f8c2ca92b7c0bf622d302",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_mouthguard_pernell_whitaker.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_mouthguard_roberto_duran_alt.geom",
+   "sha256": "64387ad8703b099afcf0ee29bc957e04c049e552ae9167076efeb2f44b082ca3",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_mouthguard_roberto_duran.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_mouthguard_rocky_marciano.geom",
+   "sha256": "0eb39be9e2d0af65bbada79351d02e4d6efc8b8888aa383f66c88c543fb277e6",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_mouthguard_rocky_marciano.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_mouthguard_roy_jones_junior_alt.geom",
+   "sha256": "8acbaae6bf7a3bfba4263a4ed95b6c46e6c02fd1c5f016078296e64737f227b0",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_mouthguard_roy_jones_junior.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_mouthguard_thomas_hearns_alt.geom",
+   "sha256": "4c654f990097b95f6f6f955da738c81a256d8586f8110f3665eee90c44da9f8f",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_mouthguard_thomas_hearns.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_pantaloons_body1.geom",
+   "sha256": "f55159abb674e020490a14b7d11b9aab51d0a86673f12cca848ccff897af29d1",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_pantaloons_body1.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_pantaloons_body2.geom",
+   "sha256": "bd4371d8cd24b11ec475a3cd905517665aad1afcdddf57b650679a98a8c732aa",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_pantaloons_body2.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_pantaloons_body3.geom",
+   "sha256": "e5eac5cb717e532d02d1476443d93b74e5dac2d96799b8e1fd8c40af4fe0ac29",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_pantaloons_body3.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_pantaloons_body4.geom",
+   "sha256": "0955e13234e5d1d8a439e3c825ae03542ce11d38c3046fb067adb243cb00340f",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_pantaloons_body4.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_pantaloons_body5.geom",
+   "sha256": "6be3e165969072073fd3acd2745bab167d574a0b9c6ba70a5f526d2e46509651",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_pantaloons_body5.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_pantaloons_body6.geom",
+   "sha256": "ad18925772c611cf85afbdb1d5306bb761de3c69a3166864d9241df87aded1cb",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_pantaloons_body6.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_pantaloons_body7.geom",
+   "sha256": "8b9282ec04cd0d4e73d093f1549c0860e0b81a468642d656f17d62f30035fec3",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_pantaloons_body7.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_pantaloons_body8.geom",
+   "sha256": "5ba1298f1e7a87129ceff0d03fa018f9f8c9a940f5a5512e4f27ba9394c956ed",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_pantaloons_body8.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_righteye_bernard_hopkins_alt.geom",
+   "sha256": "5101860e0c1b35cb299023e4da57414e7dc13e3a6cb3506c38b72078a5aa926f",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_righteye_bernard_hopkins.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_righteye_floyd_patterson.geom",
+   "sha256": "77e04ba6aed71197a5da0790726dcc8d050d22d59e29780d8555649c5d3175f8",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_righteye_floyd_patterson.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_righteye_jack_dempsey.geom",
+   "sha256": "dde19045a833a057e39bd02d3ea8fab80d74eb4adb5d05145e823458235e8850",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_righteye_jack_dempsey.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_righteye_jack_johnson.geom",
+   "sha256": "9c1b306fb40b4f4b29d7f46e8996283edcefa69bc07a254cfee41176761e3c71",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_righteye_jack_johnson.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_righteye_joe_louis.geom",
+   "sha256": "85030d17edbb459cb88c5ed384eecf35fcbf7d6c5023298df6b05e9683a872ff",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_righteye_joe_louis.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_righteye_manny_pacquiao_alt.geom",
+   "sha256": "129ce7b1eee08789c93acd3ac52fe75dbb425e30f7e0f3b3a8734e12cb28bbe0",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_righteye_manny_pacquiao.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_righteye_manny_pacquiao_alt2.geom",
+   "sha256": "129ce7b1eee08789c93acd3ac52fe75dbb425e30f7e0f3b3a8734e12cb28bbe0",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_righteye_manny_pacquiao.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_righteye_oscar_delahoya_alt.geom",
+   "sha256": "aa2c054534702298918c0950bf1f915d7265e72d9ae55340159b44a8382c80fb",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_righteye_oscar_delahoya.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_righteye_pernell_whitaker_alt.geom",
+   "sha256": "35c9cdc719ba149d11c8953f90e20394a04567e4c41a0ecf37190af19aa24be4",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_righteye_pernell_whitaker.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_righteye_roberto_duran_alt.geom",
+   "sha256": "2693f4c784d6f2089c9d2d4758e8233cad3dcbfab5602cef3bdb3c1dba3723da",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_righteye_roberto_duran.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_righteye_rocky_marciano.geom",
+   "sha256": "84fcd505a6ba7edf4dfed573d9bad327f7f0fd689b0682c4ebe456400207cd6f",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_righteye_rocky_marciano.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_righteye_roy_jones_junior_alt.geom",
+   "sha256": "f03dfc3db64c36e6f235c9924bde53b768c8e38abcd555a2391956470198d9e4",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_righteye_roy_jones_junior.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_righteye_thomas_hearns_alt.geom",
+   "sha256": "00b771432fffe33bf0878cdc69fccc1dc61917d111ae09e70f989fe1aab76a1a",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/geo_righteye_thomas_hearns.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_socks_pantamed_body1.geom",
+   "sha256": "546858773895804de553973213e6b4cf3a990d657b4a9f87379c8c2a97ac0186",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_socks_pantamed_body1.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_socks_pantamed_body2.geom",
+   "sha256": "c567f5eebdd1a26fe222a9f4d22fba98f06242a0232e29892f3033aaf4f5337b",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_socks_pantamed_body2.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_socks_pantamed_body3.geom",
+   "sha256": "4c6ee69d75ec769a4b3346aa1f5d20bfc17ee51876728d4744a3440880671533",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_socks_pantamed_body3.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_socks_pantamed_body4.geom",
+   "sha256": "5363cbc0a60adaeb51730dd89b8b7880684e66256fca2e1b77097459e3020bcd",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_socks_pantamed_body4.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_socks_pantamed_body5.geom",
+   "sha256": "63487cb1799e6139fcd887613946a2e761fcb23899a6de19528d47e5edd663e6",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_socks_pantamed_body5.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_socks_pantamed_body6.geom",
+   "sha256": "a24b145ab2420ef7e7fd744537c7191e01a05086975414af1a24e8695f82ccc5",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_socks_pantamed_body6.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_socks_pantamed_body7.geom",
+   "sha256": "2aa28f9374685c9ae02785528132d3593b801b9c8646216e66baaafeb5f11de2",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_socks_pantamed_body7.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/geo_socks_pantamed_body8.geom",
+   "sha256": "eaec236b0f2a88bb691eb5c1ec3fe54048777c337ad7eecfa344da91a63673fc",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/geo_socks_pantamed_body8.geom"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_eyelashes_bernard_hopkins_alt.crsf",
+   "sha256": "7f4545f74977bea29780b6dd416fbec2f8df654a0a871d75782ab0e0329a1458",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_eyelashes_bernard_hopkins_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_eyelashes_floyd_patterson.crsf",
+   "sha256": "21184ec308c37ab94549178b0e5bd383e8cc2a2ac3fcac07719e53e8c83ee2cb",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_eyelashes_floyd_patterson.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_eyelashes_jack_dempsey.crsf",
+   "sha256": "38a442f49c8db4611e8d7ff0f9f00ff54cb3541ca33b8bbe2a05c3942874ce1a",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_eyelashes_jack_dempsey.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_eyelashes_jack_johnson.crsf",
+   "sha256": "113ce6627b63c75e2c3375b73b5336c7574aa3abaabb091b4486d54c98381597",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_eyelashes_jack_johnson.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_eyelashes_joe_louis.crsf",
+   "sha256": "9fdea6de0f3295268eaf98ed3aa0b987aa533ca9c089309865eb95f673ecc106",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_eyelashes_joe_louis.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_eyelashes_manny_pacquiao_alt.crsf",
+   "sha256": "933d7f189805b2e199a837d13a1e79dfdf1dd1c05c82d5b5af05959e8af985ab",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_eyelashes_manny_pacquiao_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_eyelashes_manny_pacquiao_alt2.crsf",
+   "sha256": "933d7f189805b2e199a837d13a1e79dfdf1dd1c05c82d5b5af05959e8af985ab",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_eyelashes_manny_pacquiao_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_eyelashes_oscar_delahoya_alt.crsf",
+   "sha256": "0290e1990d95d5f54618432afc09979fc5014b9f0206f8635332e7c79e282b39",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_eyelashes_oscar_delahoya_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_eyelashes_pernell_whitaker_alt.crsf",
+   "sha256": "e1f91d646c59c28f2516e808840a15ff8f0645575d407c1d3d2620af82b60a23",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_eyelashes_pernell_whitaker_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_eyelashes_roberto_duran_alt.crsf",
+   "sha256": "8df71218943e2bb1dc21fb267be0735e1643cf1cee6c3a56fbb1d980b4405278",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_eyelashes_roberto_duran_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_eyelashes_rocky_marciano.crsf",
+   "sha256": "a206f8b28f68ddfa482235a3ce1c512c41a7af01a7106766a5cf95da04c642c7",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_eyelashes_rocky_marciano.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_eyelashes_roy_jones_junior_alt.crsf",
+   "sha256": "fba82bea5f19bdc6e605a9fc73b58c831055fafe23b39992eab5ebfeb0f4d0b1",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_eyelashes_roy_jones_junior_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_eyelashes_thomas_hearns_alt.crsf",
+   "sha256": "a95154a09d24539ce42fbfed573bc4bd3ce561b6eb907aa0547ac3971e57e6aa",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_eyelashes_thomas_hearns_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_haircap_floyd_patterson.crsf",
+   "sha256": "a51173301273362a5f09ea1bd11d527b6680a2f1e1fb037c9333f6bddfd74c26",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_haircap_floyd_patterson.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_haircap_hairstyle_100.crsf",
+   "sha256": "d6310928242f3aaa98fb9bb1bf5776677461c5f83e26808039bb2768a240dbad",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_haircap_hairstyle_100.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_haircap_hairstyle_101.crsf",
+   "sha256": "0ae4493de640dd46369f52797151baa45e0de0b97476a3e730e457a5f7c0bfd1",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_haircap_hairstyle_101.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_haircap_jack_dempsey.crsf",
+   "sha256": "824c6ed1b2c5ed0038cb0b44ec4689f5262b8d84566f0bf40863f45e89f0db17",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_haircap_jack_dempsey.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_haircap_joe_louis.crsf",
+   "sha256": "aa4ded59769a0181decd4994a55a5f6e7bee394d601c15303489021064aff3a0",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_haircap_joe_louis.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_haircap_manny_pacquiao_alt.crsf",
+   "sha256": "a76fb231fdc3cf50f70101b78ba54aa6f5ce9bd853ee585a12915b057cf469b5",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_haircap_manny_pacquiao_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_haircap_manny_pacquiao_alt2.crsf",
+   "sha256": "a76fb231fdc3cf50f70101b78ba54aa6f5ce9bd853ee585a12915b057cf469b5",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_haircap_manny_pacquiao_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_haircap_oscar_delahoya_alt.crsf",
+   "sha256": "5dbf0bc423d71922a3f7579b22b4ac1de5340174103aea2c0260974bed19606c",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_haircap_oscar_delahoya_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_haircap_pernell_whitaker_alt.crsf",
+   "sha256": "f500adc2885ba4bf4bd2c4bd8bd85313cf1536a69d98eff6f00fab3b2f63a71b",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_haircap_pernell_whitaker_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_haircap_roberto_duran_alt.crsf",
+   "sha256": "17c70323c597e9a54d4be288e06bf326df7f8f9e05777d94ca12c6f572596e1f",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_haircap_roberto_duran_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_haircap_rocky_marciano.crsf",
+   "sha256": "7ecf1c3a35c36e7a5bd0cc510eb7561e6a0448a748367cef9cbe2daef28e8949",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_haircap_rocky_marciano.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_haircap_roy_jones_junior_alt.crsf",
+   "sha256": "26675f339653d82a90f855baaea502b50f90fb3ef9d633a1575f520d48f87687",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_haircap_roy_jones_junior_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_haircap_thomas_hearns_alt.crsf",
+   "sha256": "b595b47d37892fddb80e301d7c575c3cb8020ab8d06b5c4a69e40c455f4f2bcc",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_haircap_thomas_hearns_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_haircards_jack_dempsey.crsf",
+   "sha256": "a5ae94353289d8c8ddac574946afcc5f3c7f404b7233be20bcd59e4cfe197ce2",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_haircards_jack_dempsey.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_haircards_manny_pacquiao_alt.crsf",
+   "sha256": "4198ca05523b454b631e3be8d0a61964d9d39385e218b0febc64290dafd51259",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_haircards_manny_pacquiao_alt2.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_haircards_manny_pacquiao_alt2.crsf",
+   "sha256": "4198ca05523b454b631e3be8d0a61964d9d39385e218b0febc64290dafd51259",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_haircards_manny_pacquiao_alt2.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_haircards_roberto_duran_alt.crsf",
+   "sha256": "a61161657c8e570535e8e02ae16193148a433442aec1d8f8cf874dbef96cb580",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_haircards_roberto_duran_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_hairstrands_roberto_duran_alt.crsf",
+   "sha256": "c42745397564b3f1867415fdd061bc2f896e889a876738ca6c4e35df2f81b0ab",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_hairstrands_roberto_duran_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_hairstrands_thomas_hearns_alt.crsf",
+   "sha256": "a84dbd91b4d18046a02eb426074047acb1666756b8552367ed6db48c40467120",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_hairstrands_thomas_hearns_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_head_bernard_hopkins_alt.crsf",
+   "sha256": "6f9c5662e3420cd55b0647748c792d93ffc01eeb20ce6452c8556d8e03c698c3",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_head_bernard_hopkins_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_head_floyd_patterson.crsf",
+   "sha256": "07c650a7b123acb46bcc88b3dadfe778dc528cd2041a40c1d0bcb087757deb02",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_head_floyd_patterson.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_head_jack_dempsey.crsf",
+   "sha256": "d0cb539886190453f92433c088ef6fcda2bfbaba6870d60d10c3f12ec29aa34a",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_head_jack_dempsey.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_head_jack_johnson.crsf",
+   "sha256": "147ac4c9055fe007fc6c0485bb490be3e19e826437a2ad282e2b39c9a8e7a87e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_head_jack_johnson.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_head_joe_louis.crsf",
+   "sha256": "c9c3dcfa054b67f94af8f8c081eaa00ce508a47a091c278da4f96a6f9650e404",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_head_joe_louis.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_head_manny_pacquiao_alt.crsf",
+   "sha256": "b113cba5bcc37c3ed7e41a78582958955bf866bca4214c615b945e8dbc8f7baa",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_head_manny_pacquiao_alt2.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_head_manny_pacquiao_alt2.crsf",
+   "sha256": "b113cba5bcc37c3ed7e41a78582958955bf866bca4214c615b945e8dbc8f7baa",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_head_manny_pacquiao_alt2.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_head_oscar_delahoya_alt.crsf",
+   "sha256": "a061c70835114ebcc1e036776d9a9e8a2203eee4365760ceedf38594ed458962",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_head_oscar_delahoya_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_head_pernell_whitaker_alt.crsf",
+   "sha256": "0acd74fc19384cc971cb08dcfbdecdbcc209d7d7792d3373ac8e58000ebfeb1b",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_head_pernell_whitaker_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_head_roberto_duran_alt.crsf",
+   "sha256": "3b13fc4a85655f86518323ef992e3221716b20e58dd03110dbb061713a12cbea",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_head_roberto_duran_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_head_rocky_marciano.crsf",
+   "sha256": "d8ed58f3e2ab1bd990b0fc2c18848fb574cf5c1451f322e604320a0d418db1e0",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_head_rocky_marciano.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_head_roy_jones_junior_alt.crsf",
+   "sha256": "4ac0e8b638ddf43dd19a0b29c2d8100c4efd5a6ab244090e94fbe2ecbeb91ee5",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_head_roy_jones_junior_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_head_thomas_hearns_alt.crsf",
+   "sha256": "0d759e3de4d7726b0dcc3e7a62bb67f5922cd23fe1fbc2d3ebf170832802a1b8",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_head_thomas_hearns_alt.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_lefteye_bernard_hopkins_alt.crsf",
+   "sha256": "9fa15bd4559e5fa9c37e03a15beb9f43300856a3cd77c277c6b7d83d1ba65d76",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_lefteye_bernard_hopkins.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_lefteye_floyd_patterson.crsf",
+   "sha256": "94a695f88877410b90956ace5d7fda19ee45d1e4f28003513fbb840ab62d29f7",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_lefteye_floyd_patterson.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_lefteye_jack_dempsey.crsf",
+   "sha256": "194cc5c949b0883be5062e1b5bcb9ccf201de5ed7d8c8d874aa6e5143492e7fa",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_lefteye_jack_dempsey.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_lefteye_jack_johnson.crsf",
+   "sha256": "c28ad700543e137016e4f9905e019f91b4ef35ed2b2b8b9b171b327702ea81a7",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_lefteye_jack_johnson.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_lefteye_joe_louis.crsf",
+   "sha256": "9655ca070774a47e403301cbe17bad439727d83d9d13e205f88521202b0852b7",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_lefteye_joe_louis.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_lefteye_manny_pacquiao_alt.crsf",
+   "sha256": "e83d074add5b91b7f41215cc01e2cf4e3111374d521879c2ec719bdd63ebfe40",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_lefteye_manny_pacquiao.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_lefteye_manny_pacquiao_alt2.crsf",
+   "sha256": "e83d074add5b91b7f41215cc01e2cf4e3111374d521879c2ec719bdd63ebfe40",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_lefteye_manny_pacquiao.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_lefteye_oscar_delahoya_alt.crsf",
+   "sha256": "d4513d4af45ae4c13bf87b6d4af522995374602a2428bb5ce3ccf8ea7f7b0e19",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_lefteye_oscar_delahoya.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_lefteye_pernell_whitaker_alt.crsf",
+   "sha256": "82ab3c605fb8579475fea0b307e71646ab3208eac1581be6547141dd0c6dafe6",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_lefteye_pernell_whitaker.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_lefteye_roberto_duran_alt.crsf",
+   "sha256": "8030c10c1ba8b12b19208dfd7d255a20569c5556cbbbe8086e88a5bcbd271fe0",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_lefteye_roberto_duran.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_lefteye_rocky_marciano.crsf",
+   "sha256": "179dc1384523482c4e6576e89c13325411166fd5b809024493963dc69b606502",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_lefteye_rocky_marciano.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_lefteye_roy_jones_junior_alt.crsf",
+   "sha256": "5122b251e479bb591cf2bcc1f460d50b3a935d0ed7ec7c1346d92b5a17c3094f",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_lefteye_roy_jones_junior.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_lefteye_thomas_hearns_alt.crsf",
+   "sha256": "4b568e203c5d86965e1d9f2ecae73c17879d412525adb0cee363fa1f4f48a756",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_lefteye_thomas_hearns.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_mouthguard_bernard_hopkins_alt.crsf",
+   "sha256": "e8477a1db7d2739772b902355b8ff09ef1c89a0e3d312c694e6dca6e2b5ff579",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_mouthguard_generic_11012.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_mouthguard_floyd_patterson.crsf",
+   "sha256": "e8477a1db7d2739772b902355b8ff09ef1c89a0e3d312c694e6dca6e2b5ff579",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_mouthguard_generic_11012.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_mouthguard_jack_dempsey.crsf",
+   "sha256": "e8477a1db7d2739772b902355b8ff09ef1c89a0e3d312c694e6dca6e2b5ff579",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_mouthguard_generic_11012.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_mouthguard_jack_johnson.crsf",
+   "sha256": "e8477a1db7d2739772b902355b8ff09ef1c89a0e3d312c694e6dca6e2b5ff579",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_mouthguard_generic_11012.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_mouthguard_joe_louis.crsf",
+   "sha256": "e8477a1db7d2739772b902355b8ff09ef1c89a0e3d312c694e6dca6e2b5ff579",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_mouthguard_generic_11012.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_mouthguard_manny_pacquiao_alt.crsf",
+   "sha256": "8f5afc52e96765818669a27d2ac3ab529268ee2f91f8d17117d0a0dfd5e6ed12",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_mouthguard_manny_pacquiao.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_mouthguard_manny_pacquiao_alt2.crsf",
+   "sha256": "8f5afc52e96765818669a27d2ac3ab529268ee2f91f8d17117d0a0dfd5e6ed12",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_mouthguard_manny_pacquiao.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_mouthguard_oscar_delahoya_alt.crsf",
+   "sha256": "e8477a1db7d2739772b902355b8ff09ef1c89a0e3d312c694e6dca6e2b5ff579",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_mouthguard_generic_11012.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_mouthguard_rj_junior_alt.crsf",
+   "sha256": "e8477a1db7d2739772b902355b8ff09ef1c89a0e3d312c694e6dca6e2b5ff579",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_mouthguard_generic_11012.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_mouthguard_roberto_duran_alt.crsf",
+   "sha256": "e8477a1db7d2739772b902355b8ff09ef1c89a0e3d312c694e6dca6e2b5ff579",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_mouthguard_generic_11012.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_mouthguard_rocky_marciano.crsf",
+   "sha256": "e8477a1db7d2739772b902355b8ff09ef1c89a0e3d312c694e6dca6e2b5ff579",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_mouthguard_generic_11012.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_mouthguard_thomas_hearns_alt.crsf",
+   "sha256": "e8477a1db7d2739772b902355b8ff09ef1c89a0e3d312c694e6dca6e2b5ff579",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_mouthguard_generic_11012.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_mthgrd_pernell_whitaker_alt.crsf",
+   "sha256": "e8477a1db7d2739772b902355b8ff09ef1c89a0e3d312c694e6dca6e2b5ff579",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_mouthguard_generic_11012.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_pantaloons_body1.crsf",
+   "sha256": "6b840fd3b06135638e550ddea67460117cf7d6df9c4670fcd9e32ecd67b31966",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_pantaloons_body1.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_pantaloons_body2.crsf",
+   "sha256": "d42f6dd7f93c35a3550134485c83222744bd327e4ab6a55d509d4f89942c1bad",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_pantaloons_body2.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_pantaloons_body3.crsf",
+   "sha256": "2aaf6d9c4493643769e87ab9df56fa8236ee228e872e51a929d608c0525def3f",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_pantaloons_body3.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_pantaloons_body4.crsf",
+   "sha256": "c58ca73dfcaf4a17cadd7075d25cf57288dd1e3800ba4b3bd232e98a7810fb50",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_pantaloons_body4.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_pantaloons_body5.crsf",
+   "sha256": "8fe6cddc4f03f46096de3fe46178a5cd7976306c8858b1b08636c66312477917",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_pantaloons_body5.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_pantaloons_body6.crsf",
+   "sha256": "999ad25b36f0471cc81ce07d11a5d2fd299b67f7136887596dbd1df2e9210946",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_pantaloons_body6.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_pantaloons_body7.crsf",
+   "sha256": "999a5964846f019d8883a817d95e42c828182e331973cf0353d8a321b84ae6c5",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_pantaloons_body7.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_pantaloons_body8.crsf",
+   "sha256": "7e83665b4832e49a66400b478230e3424eb380c2ec9857ccf8e12b1b5ba4b7d2",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_pantaloons_body8.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_righteye_bernard_hopkins_alt.crsf",
+   "sha256": "1c00db86475072ba242ae81bb92de2dc45d2f7f70070d5d83627f70c08f189eb",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_righteye_bernard_hopkins.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_righteye_floyd_patterson.crsf",
+   "sha256": "686046dd30489303d51b0312cf957966d3705592f6f9c3ae553b7dbefb40c4fa",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_righteye_floyd_patterson.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_righteye_jack_dempsey.crsf",
+   "sha256": "02f523fa3fc9de6e736c576ebbeec56207f76e4c47e321d8a8490f272c7e9cfe",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_righteye_jack_dempsey.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_righteye_jack_johnson.crsf",
+   "sha256": "9afabaab02a96b063dbc0937e3733621f050446b7a2b1b67bc6794da1ecc6370",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_righteye_jack_johnson.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_righteye_joe_louis.crsf",
+   "sha256": "a2abb9ac883496c529b973fd0b1894918b2d91e62f810151c9b43857a3776d2d",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_righteye_joe_louis.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_righteye_manny_pacquiao_alt.crsf",
+   "sha256": "3aba7f2e0486cdfd15a6b09f4f7cad24a29c54231bf98e941d06f323beb7d746",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_righteye_manny_pacquiao.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_righteye_manny_pacquiao_alt2.crsf",
+   "sha256": "3aba7f2e0486cdfd15a6b09f4f7cad24a29c54231bf98e941d06f323beb7d746",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_righteye_manny_pacquiao.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_righteye_oscar_delahoya_alt.crsf",
+   "sha256": "e7b428e3923d126f8645fb0103a812dc96ec721f50bfa4507e8582b1582730b8",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_righteye_oscar_delahoya.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_righteye_pernell_whitaker_alt.crsf",
+   "sha256": "3db2a3aa70446cd3e4636f8549c8615f0d67a1b13d442373f52eea850472404c",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_righteye_pernell_whitaker.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_righteye_roberto_duran_alt.crsf",
+   "sha256": "ab7c96a35362edd0fe6f3cba5a4d6be69aafe170e00621d028281d758d7baf18",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_righteye_roberto_duran.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_righteye_rocky_marciano.crsf",
+   "sha256": "76f74e416028a1f8326d429874bf47e9daa82d405d82093cb8a4191d1473c8fa",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_righteye_rocky_marciano.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_righteye_roy_jones_junior_alt.crsf",
+   "sha256": "54b76666abefb4f5589a825963f1aabd73f1de2fad44007b2b5398c4f1d3b86a",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_righteye_roy_jones_junior.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_righteye_thomas_hearns_alt.crsf",
+   "sha256": "9eade10f1f98c3dd6e5c9f34bff2d9b63aace1988f80300ea3a827372893b497",
+   "archive": "data/xenon/gameexplorer/char/ge_char.big",
+   "member": "boxer/head/geometry/mesh_righteye_thomas_hearns.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_socks_pantamed_body1.crsf",
+   "sha256": "3ea2913720e5f7383f03435e96aa2aff3127e0db6570097635785623f86e8332",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_socks_pantamed_body1.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_socks_pantamed_body2.crsf",
+   "sha256": "8abf44e8715c3b7fee0c5f09eb153bd4b21f474d7350bfbbb4b073658f797706",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_socks_pantamed_body2.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_socks_pantamed_body3.crsf",
+   "sha256": "9dbd8b5d9ef23c3f051d2f3ea7224b4eab8f515e46e117bf973610cf27573cae",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_socks_pantamed_body3.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_socks_pantamed_body4.crsf",
+   "sha256": "5b247c0e63309c48d90b0216d2865969ebefef7871c6934916dc9c15aa88fbf8",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_socks_pantamed_body4.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_socks_pantamed_body5.crsf",
+   "sha256": "22fa3127b28fceea6d32e423701794190b994b06043ff3041ed7c066fe057485",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_socks_pantamed_body5.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_socks_pantamed_body6.crsf",
+   "sha256": "c9746d0589fcb93cf72e0839ba9cb0e6724bd66176aec180f70e697f760b4765",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_socks_pantamed_body6.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_socks_pantamed_body7.crsf",
+   "sha256": "d1ad05052f429fbed7e029746fd7ba2ce8f785ff53f692abf84d4728404da0a6",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_socks_pantamed_body7.crsf"
+  },
+  {
+   "target": "data/xenon/gameexplorer/char/mesh_socks_pantamed_body8.crsf",
+   "sha256": "f4c021989286a9d6174eead2c80bef8061196d324ccbbfef7e379bca495ae7f6",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/gameexplorer/char/dlc_ge_char.big",
+   "member": "dlcpack_1/boxer/geometry/mesh_socks_pantamed_body8.crsf"
+  },
+  {
+   "target": "data/xenon/gamesettingdata.big",
+   "sha256": "082c08216ca64af833bee0442f0a41f21c52c8a908f24bea10a38edaaafd31b0",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/game/screens/settings/gamesettingdata.big"
+  },
+  {
+   "target": "data/xenon/gamesettings.big",
+   "sha256": "1428ed0d51b7f7ad3a174945bf42268a97ca1d5b456af921963eaff60278d98a",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/game/screens/settings/gamesettings.big"
+  },
+  {
+   "target": "data/xenon/ger_de-meta.xml",
+   "sha256": "bf0da847fb6ba0f96c4b583147716a72536face8f82a810e71d20ffa553ea419",
+   "copy": "data/xenon/loc/ger/database/ger_de-meta.xml"
+  },
+  {
+   "target": "data/xenon/ger_de.db",
+   "sha256": "6db12dd6d9401994697cf6402c2f184a1c9cc3727d4589f72a835a122d0b647c",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/loc/ger/database/ger_de.db"
+  },
+  {
+   "target": "data/xenon/global_patch_ptc.vce",
+   "sha256": "6d282821419a9d428420e778c841d74305e771f6805cb07cbd1309acc4e39b2e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/audio/rwaudiocontroller/global_patch_ptc.vce"
+  },
+  {
+   "target": "data/xenon/lng_lg-meta.xml",
+   "sha256": "4ec4bc6cfc83fd1323d7ad325c0ad8b709f4dcad55df472fa08a585265e9f0d5",
+   "copy": "data/xenon/loc/lng/database/lng_lg-meta.xml"
+  },
+  {
+   "target": "data/xenon/lng_lg.db",
+   "sha256": "4a7873f8fe72908a3b589289fc28a5233b4cccb6b630a2f726217e705c401649",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/loc/lng/database/lng_lg.db"
+  },
+  {
+   "target": "data/xenon/loc/eng/speech/speech_eng_dlc_samples.sbr",
+   "sha256": "13ee8bf8835b9f6f11d6b9a4599d094bdb4452da3002df2471574d747f276d6e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/loc/eng/speech/speech_eng_dlc_samples.sbr"
+  },
+  {
+   "target": "data/xenon/loc/eng/speech/speech_eng_dlc_samples.sbs",
+   "sha256": "71c9602d5982f47f2095da6de1bff276e30739a6430a1ead78066d918b172dd2",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/loc/eng/speech/speech_eng_dlc_samples.sbs"
+  },
+  {
+   "target": "data/xenon/names_nis.ems",
+   "sha256": "de55d5dc561ec0ccf0215cc611e293704cc6626593d004cc32d2309907b7a9d7",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/nis/names_nis.ems"
+  },
+  {
+   "target": "data/xenon/nts/owcleaderboardplayersummaryview.big",
+   "sha256": "ba1caa2166a10eb7e3ca7032f6649ba81b04bf28ba08cdda1b8fcea2d309c24e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/game/custom/owcleaderboardplayersummaryview.big"
+  },
+  {
+   "target": "data/xenon/onlinehub.big",
+   "sha256": "3bed3bea5b87f26698e98acf7b9ece5cf74779312300002cc395e5269758942d",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/game/screens/online/onlinehub.big"
+  },
+  {
+   "target": "data/xenon/owchub.big",
+   "sha256": "0c4f1a3470070afd16edb0ea039f2ea619f864ae4035d0329dbd3f2f00741154",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/game/screens/online/owc/owchub.big"
+  },
+  {
+   "target": "data/xenon/owcleaderboardscreen.big",
+   "sha256": "50026da4776d6c3edc0f9f4da64c6f4f217687d2759e9e550b3a97a788cce49f",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/game/screens/online/stats/owcleaderboardscreen.big"
+  },
+  {
+   "target": "data/xenon/package_dlc_frontend.cba",
+   "sha256": "f71e4f52b782a295cc4beca478fc21f36ae791f6bdd01182c310257043256e27",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_dlc_frontend.cba"
+  },
+  {
+   "target": "data/xenon/package_faceposer_boxer_800.cba",
+   "sha256": "9f429c815649f332a7eca84e3821609b1331fb30f0e3d8a75c86c0ab9470b8ba",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_faceposer_boxer_800.cba"
+  },
+  {
+   "target": "data/xenon/package_faceposer_boxer_801.cba",
+   "sha256": "afe1ef777aa8b96986c27a05ed78ec60ab6eee144098eede48623d16dc0f6b25",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_faceposer_boxer_801.cba"
+  },
+  {
+   "target": "data/xenon/package_faceposer_boxer_802.cba",
+   "sha256": "adc03c78aeedf3e0e16e48f0e04f538862e59aec2993f08ff54d0f0dc62cf201",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_faceposer_boxer_802.cba"
+  },
+  {
+   "target": "data/xenon/package_faceposer_boxer_803.cba",
+   "sha256": "fb346ff8944bc16a6a4ea8c7566e81ad565f4798e9d26a9fefb3f0c6e714b59e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_faceposer_boxer_803.cba"
+  },
+  {
+   "target": "data/xenon/package_faceposer_boxer_804.cba",
+   "sha256": "1491098d00901e0c1bb74389df5131323f90fdcd17dbdd8e927d0898265ce9f6",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_faceposer_boxer_804.cba"
+  },
+  {
+   "target": "data/xenon/package_faceposer_boxer_805.cba",
+   "sha256": "c65252cc11a14c5357e06092381aa5eaa41d9504eb1151f14d9fdcaa528d8d28",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_faceposer_boxer_805.cba"
+  },
+  {
+   "target": "data/xenon/package_faceposer_boxer_806.cba",
+   "sha256": "c618f2ac1111185644e48014a50f84aad7d280bf088da43931bd98c418e4aff4",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_faceposer_boxer_806.cba"
+  },
+  {
+   "target": "data/xenon/package_faceposer_boxer_807.cba",
+   "sha256": "b95a8288ae46d2927609e70986c06e7b3c2452147666c94f10a3d7007190544c",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_faceposer_boxer_807.cba"
+  },
+  {
+   "target": "data/xenon/package_faceposer_boxer_808.cba",
+   "sha256": "8b66219c4590c88c3c69d08f2c98fe269974e012717e74204010d85c035edabe",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_faceposer_boxer_808.cba"
+  },
+  {
+   "target": "data/xenon/package_faceposer_boxer_809.cba",
+   "sha256": "2a4d6b96483ff98d4078f8bc254c8486bc322bdc3bb7c6328de65439c4394485",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_faceposer_boxer_809.cba"
+  },
+  {
+   "target": "data/xenon/package_faceposer_boxer_810.cba",
+   "sha256": "c58ae4ab92b391c492479d2f45e191f540e5a0b588cf671ed46ace7fc55854f7",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_faceposer_boxer_810.cba"
+  },
+  {
+   "target": "data/xenon/package_faceposer_boxer_811.cba",
+   "sha256": "f1d61f1f88deed3241e269d1cc013fb2ddf3e0763da63b9fb7f0ad54783b544f",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_faceposer_boxer_811.cba"
+  },
+  {
+   "target": "data/xenon/package_faceposer_boxer_812.cba",
+   "sha256": "230db8015e1414e647e8aa94a6b15345930dc2b82ef5f673abd72c281acdccb3",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_faceposer_boxer_812.cba"
+  },
+  {
+   "target": "data/xenon/package_proxy_idle_dempsey.cba",
+   "sha256": "36b40f0f6e2f7bddb161383cbe9be4bca320d8ee80b2a93fa991418aebda8aeb",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_proxy_idle_dempsey.cba"
+  },
+  {
+   "target": "data/xenon/package_proxy_idle_johnson.cba",
+   "sha256": "3d65c5789aa851633003122d58e462a4b6d578d4c2a3684bf698859b7babcae7",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_proxy_idle_johnson.cba"
+  },
+  {
+   "target": "data/xenon/package_proxy_idle_louis.cba",
+   "sha256": "e3537f70a08acecfed72ef2871b6254ae9c969ec05b7250e2c99fffb5ce9c53a",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_proxy_idle_louis.cba"
+  },
+  {
+   "target": "data/xenon/package_proxy_idle_marciano.cba",
+   "sha256": "1667698df44d4be6721f165c26545226095b5f9c965b73fe7e1ad0c177ed3d73",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_proxy_idle_marciano.cba"
+  },
+  {
+   "target": "data/xenon/package_proxy_idle_patterson.cba",
+   "sha256": "d8caf98c35969d5f4fee84a1c011ecf483c02f27f9ed88e29e448d7f5006fb55",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/anim/package_proxy_idle_patterson.cba"
+  },
+  {
+   "target": "data/xenon/pausemenu.big",
+   "sha256": "380919676fb35ee10c16ccb31c3a630fb789b1b27d1aa1ff1f2188543ca6f403",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/game/menus/pausemenu.big"
+  },
+  {
+   "target": "data/xenon/quickmatchpopup.big",
+   "sha256": "4681d0df020b484d290c4a5c9b6b2f5c670dfbfa744bbd663758f012e111b01a",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/game/components/onlinecomponents/quickmatchpopup.big"
+  },
+  {
+   "target": "data/xenon/rgrowth/localmedia.big",
+   "sha256": "1cb6577661c7476b7825d37a6ef3c667aa819729d614aebeb15bd7df937e1848",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/game/screens/media/localmedia.big"
+  },
+  {
+   "target": "data/xenon/scripts_nis.emb",
+   "sha256": "edbd2334a931b9aba703c9498528241d98e7ad7b29e064ea7501bafa7e31afc2",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/common/nis/scripts_nis.emb"
+  },
+  {
+   "target": "data/xenon/shaders/alphaoverlay.fxo",
+   "sha256": "5b82313f5600388334c604ad9352a82deb02c5d34e32102ed255054f83cbc8fb",
+   "copy": "data/xenon/shaders/adaptfontshader.fxo"
+  },
+  {
+   "target": "data/xenon/shaders/enviro_basic_glow_gp.fxo",
+   "sha256": "ff54f0b01f1e86e2dca31eed74205608ed0202e720ad3a0abbe9894607042813",
+   "copy": "data/xenon/shaders/enviro_basic_glow.fxo"
+  },
+  {
+   "target": "data/xenon/shaders/enviro_basic_gp.fxo",
+   "sha256": "ea799fc57974a39b37c33a3810d9bca506fd9000c28add3334e7850c90125fdb",
+   "copy": "data/xenon/shaders/enviro_basic.fxo"
+  },
+  {
+   "target": "data/xenon/shaders/enviro_basic_gp_alpha.fxo",
+   "sha256": "6b8c0c23787768a1e329efe719b5b3894f7a87b3f6cfa7b3994c9a68437b1897",
+   "copy": "data/xenon/shaders/enviro_basic_alpha.fxo"
+  },
+  {
+   "target": "data/xenon/shaders/enviro_default_gp.fxo",
+   "sha256": "9da48da8e85ce464868d16d7f50eb66e8bbaf027c99de68a0afab4e629aab91f",
+   "copy": "data/xenon/shaders/enviro_default.fxo"
+  },
+  {
+   "target": "data/xenon/shaders/enviro_gold_gp.fxo",
+   "sha256": "c7b8252ec1e1196982e5429cf2e9c7c2d65335b1a2d9541fda8b9761ef7b4994",
+   "copy": "data/xenon/shaders/enviro_gold.fxo"
+  },
+  {
+   "target": "data/xenon/shaders/enviro_reflective_gp.fxo",
+   "sha256": "7d9ec7d8854d9270bb064a052410f5b1521b7d0013d50e585b38098820d84a5e",
+   "copy": "data/xenon/shaders/enviro_reflective.fxo"
+  },
+  {
+   "target": "data/xenon/shaders/fx_glare_gp.fxo",
+   "sha256": "d488af45a9525a1dc92a3cd5c5a961446d33a32491d1871450a0903d347e6815",
+   "copy": "data/xenon/shaders/fx_glare.fxo"
+  },
+  {
+   "target": "data/xenon/shaders/fx_vbeam_gp.fxo",
+   "sha256": "bc13e14dc4fde37659b2a4fcef50969e62f1122cc9b51c6633747b028b6ecc76",
+   "copy": "data/xenon/shaders/fx_vbeam.fxo"
+  },
+  {
+   "target": "data/xenon/shaders/player_ringgirl_dark_gp.fxo",
+   "sha256": "e3642a82fafa73d71f4a1c0a55ff5ce3604fcc587cd1a6659c1493d8f0490759",
+   "copy": "data/xenon/shaders/player_ringgirl_dark.fxo"
+  },
+  {
+   "target": "data/xenon/shaders/player_ringgirl_medium_gp.fxo",
+   "sha256": "5111be0f136ae0ad62115ad9ed55b6a2650fcbf84d7d219ad3a05fbb9628f832",
+   "copy": "data/xenon/shaders/player_ringgirl_medium.fxo"
+  },
+  {
+   "target": "data/xenon/shaders/player_simple_shadows_gp_alpha.fxo",
+   "sha256": "ff88077006504ad607dc2dcc5d85f5af225f98e28c78a1e0bb413958599136d1",
+   "copy": "data/xenon/shaders/player_simple_shadows_alpha.fxo"
+  },
+  {
+   "target": "data/xenon/shorts_1_5_64_1.big",
+   "sha256": "1320a60f990a5b5a194840d09d9cef8250c8bdcd248fa2fec60400585e577361",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/shorts/shorts_1_5_64_1.big"
+  },
+  {
+   "target": "data/xenon/socks_5_1.big",
+   "sha256": "200d9c21288c56a030ff808b5610ff3e8783fdab3081ed28acc78554a9c1a614",
+   "archive": "databigs/xenon/fe.big",
+   "member": "data/xenon/fe/artassets/socks/socks_4_1.big"
+  },
+  {
+   "target": "data/xenon/socks_5_2.big",
+   "sha256": "2d11a86bf19a866f0fd47081d57eb9bedd4281eaf38334dd35d2a9c56f36e058",
+   "archive": "databigs/xenon/fe.big",
+   "member": "data/xenon/fe/artassets/socks/socks_4_2.big"
+  },
+  {
+   "target": "data/xenon/speech_contextgasscript_css.vce",
+   "sha256": "770e93b7f7dac37faace6c4e70f63b21d81665ef2992a88fc57332c50c5f5d83",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/loc/eng/speech/speech_contextgasscript_css.vce"
+  },
+  {
+   "target": "data/xenon/speech_eng_dlc_samples.sbr",
+   "sha256": "13ee8bf8835b9f6f11d6b9a4599d094bdb4452da3002df2471574d747f276d6e",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/loc/eng/speech/speech_eng_dlc_samples.sbr"
+  },
+  {
+   "target": "data/xenon/speech_eng_dlc_samples.sbs",
+   "sha256": "71c9602d5982f47f2095da6de1bff276e30739a6430a1ead78066d918b172dd2",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/loc/eng/speech/speech_eng_dlc_samples.sbs"
+  },
+  {
+   "target": "data/xenon/speech_eng_moduledef_xml.vce",
+   "sha256": "3ed43d4feca94cf77c080d9c841f489abd8a7a57cc0212c06f7ca3c2ea6c9d4a",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/loc/eng/speech/speech_eng_moduledef_xml.vce"
+  },
+  {
+   "target": "data/xenon/speech_graffitidata.bin",
+   "sha256": "6d25913bdc3bf41d103ea8131ce58fe7d2cbf8f68892ee2c9a43afea584f9fc6",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/loc/eng/speech/speech_graffitidata.bin"
+  },
+  {
+   "target": "data/xenon/speech_keywords.bin",
+   "sha256": "0ac004f9c246e644df64c6ccf0dfc689f91429e37342bb7ec9c053de3e1a7df6",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/loc/eng/speech/speech_keywords.bin"
+  },
+  {
+   "target": "data/xenon/speech_sentences.bin",
+   "sha256": "bfb2ebd304505d51d1986ab50faf5bfcb41c39c7e91ba056aaa55e5472fd2ab3",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/loc/eng/speech/speech_sentences.bin"
+  },
+  {
+   "target": "data/xenon/trainer_graffitidata.bin",
+   "sha256": "7b74caf1881ac076d268986a4ee91c97bdbc3fd1e627286c5223d2c249376983",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/audio/speech/trainer_graffitidata.bin"
+  },
+  {
+   "target": "data/xenon/venue_renders_102.big",
+   "sha256": "84df838f4a2c7fff8dfd727d34dae58331d824ee0d88c20b8cd079e6c570ba13",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/venue_renders/venue_renders_102.big"
+  },
+  {
+   "target": "data/xenon/venue_renders_200.big",
+   "sha256": "265104e692a24db832e3805b4037da753463c1c869f2c63a528df3894119b29d",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/venue_renders/venue_renders_200.big"
+  },
+  {
+   "target": "data/xenon/venue_renders_201.big",
+   "sha256": "86cf032d3a264219282f6665ab9353a63e91ae4f563db00b425a15760cb93032",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/venue_renders/venue_renders_201.big"
+  },
+  {
+   "target": "data/xenon/venue_title_102.big",
+   "sha256": "d289b41969d4f92db346f2b7606671f83393e0bc9c022c3932dcddb3fca6d4ec",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/venue_title/venue_title_102.big"
+  },
+  {
+   "target": "data/xenon/venue_title_200.big",
+   "sha256": "79d68f5bc76dc7a3d6bfeae91bc2ed0537aad8e99814e6c3f1d74f5edfb028cb",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/venue_title/venue_title_200.big"
+  },
+  {
+   "target": "data/xenon/venue_title_201.big",
+   "sha256": "b66c05a1fb97a8c796b446cfd73670ffb1cd8f2dce0564c1b47675c485f2e9f4",
+   "archive": "datadlc/dlc_pack1/dlc/data/xenon/dlc_main.big",
+   "member": "data/xenon/fe/artassets/venue_title/venue_title_201.big"
+  }
+ ]
+}

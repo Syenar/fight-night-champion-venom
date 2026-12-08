@@ -1,0 +1,75 @@
+{
+  "schema": "venom-toolchain-lock/1",
+  "llvm": {
+    "clang23": {
+      "version": "23.1.4",
+      "versionLine": "clang version 23.1.4 (https://github.com/llvm/llvm-project 7a941dfb2877a0b8cf30323fefa85ad019e0b0f5)",
+      "files": {
+        "bin/clang++.exe": "2fcd72a41bbc6bcf8e89c63555c4db7451da53bf47082fb91d6b1c1e990636ad",
+        "bin/clang.exe": "2fcd72a41bbc6bcf8e89c63555c4db7451da53bf47082fb91d6b1c1e990636ad",
+        "bin/lld-link.exe": "92052a2d6dbd722fe31ef1991f1522f3c8200cc78917bf65920f3790148c4c36",
+        "bin/llvm-lib.exe": "e83928cfe8a3ade00656dffa2b435f8a7f160c1733bcf41345633f4e9764e774",
+        "bin/llvm-rc.exe": "085e61fdd2d08cc6f387c2d1a9beaa71de446d9d030c4398a9fdbfaca5fbfc5e",
+        "bin/llvm-mt.exe": "8ba908fb94a98a83a53bf39e171edbcdcf4ece6afcbaebd1395af0f28377a5ae",
+        "bin/llvm-ar.exe": "e83928cfe8a3ade00656dffa2b435f8a7f160c1733bcf41345633f4e9764e774"
+      },
+      "resourceHeaders": {
+        "files": 322,
+        "sha256": "89a41b0d8db6faec73ff5495f3315c5243264160e157484a2312cf9861c8c7c2"
+      }
+    },
+    "clang22": {
+      "version": "22.1.8",
+      "versionLine": "clang version 22.1.8 (https://github.com/llvm/llvm-project ca7933e47d3a3451d81e72ac174dcb5aa28b59d1)",
+      "files": {
+        "bin/clang++.exe": "8bbe086dfb0f9543a41ec470eefffe42fe15a29d40e88d4ba5dd068b0a05c63d",
+        "bin/clang.exe": "8bbe086dfb0f9543a41ec470eefffe42fe15a29d40e88d4ba5dd068b0a05c63d",
+        "bin/lld-link.exe": "dc7154e9c075b109feebc8dce30d2c557187d3eea71866b4963aa2d049afead2",
+        "bin/llvm-lib.exe": "3733b6d47353a29f18b0e543675d83c525655a7cdfa3fb9c06cfc5d4a1a4fdfc",
+        "bin/llvm-rc.exe": "7000e17db1f4a3e005f8ba613c551bc5d289bfec11d9c18b264bca2e78c98c92",
+        "bin/llvm-mt.exe": "1982395d3c2a7a5db116300c82f4d707366c6abb7833dbb3170a743e82b3616e",
+        "bin/llvm-ar.exe": "3733b6d47353a29f18b0e543675d83c525655a7cdfa3fb9c06cfc5d4a1a4fdfc"
+      },
+      "resourceHeaders": {
+        "files": 300,
+        "sha256": "3d07f46717a79dfb48b972e12e770bcb59a0b356068a2e533b16053ca689962b"
+      }
+    }
+  },
+  "msvc": {
+    "toolsVersion": "14.44.35207",
+    "stlVersion": "143",
+    "stlUpdate": "202503L",
+    "include": {
+      "files": 347,
+      "sha256": "2d1da925a7dea8095c76509ada900ff3658ba7bb189ab4b50871dd1323f795f5"
+    },
+    "libX64": {
+      "files": 89,
+      "sha256": "9494ca258fbaac01a6d3ccda57d075e48718b8f21ed458ab1182c1342c338635"
+    }
+  },
+  "windowsSdk": {
+    "version": "10.0.26100.0",
+    "includeUcrt": {
+      "files": 66,
+      "sha256": "94e91613dc5331809b9731716c7e1419b4376eed04791cc7e18bff88ba100f5a"
+    },
+    "includeUm": {
+      "files": 2314,
+      "sha256": "e85503670340e5077fd130f1d1d6068ae4b247350087581c700ed479fdee06c9"
+    },
+    "includeShared": {
+      "files": 313,
+      "sha256": "dccb5427a3e6ecd0dfae6e74add71c38e8f9b41dff721db678ca687c29d78f0a"
+    },
+    "libUcrtX64": {
+      "files": 8,
+      "sha256": "5a22e96a2606f5fa720005e05e9b84d364e7af0699c4557df60ec0b3b327e893"
+    },
+    "libUmX64": {
+      "files": 477,
+      "sha256": "47ed1030743f8da5a77656dc18cab9c3162d580a573d48aac989cebca9fef632"
+    }
+  }
+}

@@ -2141,3 +2141,388 @@ name = "sub_822C6FC0"
 name = "sub_82728DB8"
 [entrypoint.functions."0x82DAFF58"]
 name = "delegate_82DAFF58"
+
+# ux-fix r3 (2026-11-30): (0x823DDFE0 is excluded: the runtime registers its verified host body,
+# VENOM_TU2_GETTER, venom_tu2_recover_823ddfe0, and refuses an existing registration.)
+# Code addresses referenced from vtables / function-pointer tables in the TU2
+# image that the generator did not discover (calls to them were "invalid or unregistered function"
+# crashes on online paths, e.g. 0x82E1A040, 0x82892D98). venom-online/rebase-v0111/ux-fix/codegen-gap.
+[entrypoint.functions."0x822C6FD8"]
+name = "vtable_822C6FD8"
+[entrypoint.functions."0x822C7050"]
+name = "vtable_822C7050"
+[entrypoint.functions."0x822CD548"]
+name = "vtable_822CD548"
+[entrypoint.functions."0x822CD550"]
+name = "vtable_822CD550"
+[entrypoint.functions."0x8230EE38"]
+name = "vtable_8230EE38"
+[entrypoint.functions."0x82431A50"]
+name = "vtable_82431A50"
+[entrypoint.functions."0x824D6308"]
+name = "vtable_824D6308"
+[entrypoint.functions."0x825B6F80"]
+name = "vtable_825B6F80"
+[entrypoint.functions."0x8260DB08"]
+name = "vtable_8260DB08"
+[entrypoint.functions."0x8260E248"]
+name = "vtable_8260E248"
+[entrypoint.functions."0x8260E308"]
+name = "vtable_8260E308"
+[entrypoint.functions."0x8260E338"]
+name = "vtable_8260E338"
+[entrypoint.functions."0x8260E408"]
+name = "vtable_8260E408"
+[entrypoint.functions."0x8260E438"]
+name = "vtable_8260E438"
+[entrypoint.functions."0x8260E4E8"]
+name = "vtable_8260E4E8"
+[entrypoint.functions."0x8260EEA0"]
+name = "vtable_8260EEA0"
+[entrypoint.functions."0x82636B98"]
+name = "vtable_82636B98"
+[entrypoint.functions."0x8264F210"]
+name = "vtable_8264F210"
+[entrypoint.functions."0x8264F240"]
+name = "vtable_8264F240"
+[entrypoint.functions."0x8264F488"]
+name = "vtable_8264F488"
+[entrypoint.functions."0x82655018"]
+name = "vtable_82655018"
+[entrypoint.functions."0x82655140"]
+name = "vtable_82655140"
+[entrypoint.functions."0x82658968"]
+name = "vtable_82658968"
+[entrypoint.functions."0x82660E50"]
+name = "vtable_82660E50"
+[entrypoint.functions."0x8266A2E8"]
+name = "vtable_8266A2E8"
+[entrypoint.functions."0x8267B820"]
+name = "vtable_8267B820"
+[entrypoint.functions."0x8267C5D0"]
+name = "vtable_8267C5D0"
+[entrypoint.functions."0x826867E0"]
+name = "vtable_826867E0"
+[entrypoint.functions."0x8268E498"]
+name = "vtable_8268E498"
+[entrypoint.functions."0x826A17E0"]
+name = "vtable_826A17E0"
+[entrypoint.functions."0x826A1810"]
+name = "vtable_826A1810"
+[entrypoint.functions."0x826A1840"]
+name = "vtable_826A1840"
+[entrypoint.functions."0x826A37C0"]
+name = "vtable_826A37C0"
+[entrypoint.functions."0x82726C68"]
+name = "vtable_82726C68"
+[entrypoint.functions."0x827CD9B8"]
+name = "vtable_827CD9B8"
+[entrypoint.functions."0x828915F0"]
+name = "vtable_828915F0"
+[entrypoint.functions."0x82891618"]
+name = "vtable_82891618"
+[entrypoint.functions."0x82892AD8"]
+name = "vtable_82892AD8"
+[entrypoint.functions."0x82892C88"]
+name = "vtable_82892C88"
+[entrypoint.functions."0x82892D98"]
+name = "vtable_82892D98"
+[entrypoint.functions."0x82892DB8"]
+name = "vtable_82892DB8"
+[entrypoint.functions."0x82892E88"]
+name = "vtable_82892E88"
+[entrypoint.functions."0x82892EA8"]
+name = "vtable_82892EA8"
+[entrypoint.functions."0x82892EC8"]
+name = "vtable_82892EC8"
+[entrypoint.functions."0x82892EE8"]
+name = "vtable_82892EE8"
+[entrypoint.functions."0x82892F08"]
+name = "vtable_82892F08"
+[entrypoint.functions."0x82893200"]
+name = "vtable_82893200"
+[entrypoint.functions."0x82893220"]
+name = "vtable_82893220"
+[entrypoint.functions."0x82893460"]
+name = "vtable_82893460"
+[entrypoint.functions."0x82893A50"]
+name = "vtable_82893A50"
+[entrypoint.functions."0x82893AB0"]
+name = "vtable_82893AB0"
+[entrypoint.functions."0x82893F38"]
+name = "vtable_82893F38"
+[entrypoint.functions."0x82893FD8"]
+name = "vtable_82893FD8"
+[entrypoint.functions."0x828951B8"]
+name = "vtable_828951B8"
+[entrypoint.functions."0x82895208"]
+name = "vtable_82895208"
+[entrypoint.functions."0x828956A0"]
+name = "vtable_828956A0"
+[entrypoint.functions."0x8289A6F8"]
+name = "vtable_8289A6F8"
+[entrypoint.functions."0x8289B150"]
+name = "vtable_8289B150"
+[entrypoint.functions."0x8289B170"]
+name = "vtable_8289B170"
+[entrypoint.functions."0x8289B190"]
+name = "vtable_8289B190"
+[entrypoint.functions."0x8289B1D8"]
+name = "vtable_8289B1D8"
+[entrypoint.functions."0x828A0318"]
+name = "vtable_828A0318"
+[entrypoint.functions."0x828A9E68"]
+name = "vtable_828A9E68"
+[entrypoint.functions."0x828B36C0"]
+name = "vtable_828B36C0"
+[entrypoint.functions."0x82917418"]
+name = "vtable_82917418"
+[entrypoint.functions."0x82917438"]
+name = "vtable_82917438"
+[entrypoint.functions."0x82919660"]
+name = "vtable_82919660"
+[entrypoint.functions."0x8291C2F0"]
+name = "vtable_8291C2F0"
+[entrypoint.functions."0x8291D4F0"]
+name = "vtable_8291D4F0"
+[entrypoint.functions."0x8291D510"]
+name = "vtable_8291D510"
+[entrypoint.functions."0x8291D530"]
+name = "vtable_8291D530"
+[entrypoint.functions."0x8291D550"]
+name = "vtable_8291D550"
+[entrypoint.functions."0x8291D570"]
+name = "vtable_8291D570"
+[entrypoint.functions."0x8291D590"]
+name = "vtable_8291D590"
+[entrypoint.functions."0x8291D5B0"]
+name = "vtable_8291D5B0"
+[entrypoint.functions."0x8291D5D0"]
+name = "vtable_8291D5D0"
+[entrypoint.functions."0x8291D5F0"]
+name = "vtable_8291D5F0"
+[entrypoint.functions."0x8291DDC8"]
+name = "vtable_8291DDC8"
+[entrypoint.functions."0x8291DE48"]
+name = "vtable_8291DE48"
+[entrypoint.functions."0x8291DEF8"]
+name = "vtable_8291DEF8"
+[entrypoint.functions."0x8292B4E0"]
+name = "vtable_8292B4E0"
+[entrypoint.functions."0x8292EDC0"]
+name = "vtable_8292EDC0"
+[entrypoint.functions."0x8292FC40"]
+name = "vtable_8292FC40"
+[entrypoint.functions."0x82930D70"]
+name = "vtable_82930D70"
+[entrypoint.functions."0x82959D40"]
+name = "vtable_82959D40"
+[entrypoint.functions."0x82974938"]
+name = "vtable_82974938"
+[entrypoint.functions."0x82978BE0"]
+name = "vtable_82978BE0"
+[entrypoint.functions."0x82978C00"]
+name = "vtable_82978C00"
+[entrypoint.functions."0x8297A0C0"]
+name = "vtable_8297A0C0"
+[entrypoint.functions."0x829A5AC8"]
+name = "vtable_829A5AC8"
+[entrypoint.functions."0x829AA370"]
+name = "vtable_829AA370"
+[entrypoint.functions."0x829B3E50"]
+name = "vtable_829B3E50"
+[entrypoint.functions."0x829DC1C0"]
+name = "vtable_829DC1C0"
+[entrypoint.functions."0x82A4D098"]
+name = "vtable_82A4D098"
+[entrypoint.functions."0x82AF4AF8"]
+name = "vtable_82AF4AF8"
+[entrypoint.functions."0x82B42938"]
+name = "vtable_82B42938"
+[entrypoint.functions."0x82B599B8"]
+name = "vtable_82B599B8"
+[entrypoint.functions."0x82BD34D0"]
+name = "vtable_82BD34D0"
+[entrypoint.functions."0x82C8B1A0"]
+name = "vtable_82C8B1A0"
+[entrypoint.functions."0x82C8B1B0"]
+name = "vtable_82C8B1B0"
+[entrypoint.functions."0x82C8B488"]
+name = "vtable_82C8B488"
+[entrypoint.functions."0x82C8BA70"]
+name = "vtable_82C8BA70"
+[entrypoint.functions."0x82C90050"]
+name = "vtable_82C90050"
+[entrypoint.functions."0x82CFF758"]
+name = "vtable_82CFF758"
+[entrypoint.functions."0x82D06C50"]
+name = "vtable_82D06C50"
+[entrypoint.functions."0x82D0D800"]
+name = "vtable_82D0D800"
+[entrypoint.functions."0x82DAFEC8"]
+name = "vtable_82DAFEC8"
+[entrypoint.functions."0x82DAFEE0"]
+name = "vtable_82DAFEE0"
+[entrypoint.functions."0x82DAFEF8"]
+name = "vtable_82DAFEF8"
+[entrypoint.functions."0x82DAFF28"]
+name = "vtable_82DAFF28"
+[entrypoint.functions."0x82DAFF70"]
+name = "vtable_82DAFF70"
+[entrypoint.functions."0x82E09D30"]
+name = "vtable_82E09D30"
+[entrypoint.functions."0x82E1A040"]
+name = "vtable_82E1A040"
+[entrypoint.functions."0x82E6CFB8"]
+name = "vtable_82E6CFB8"
+[entrypoint.functions."0x82E6D3D8"]
+name = "vtable_82E6D3D8"
+[entrypoint.functions."0x82E6D6F0"]
+name = "vtable_82E6D6F0"
+[entrypoint.functions."0x82E756B8"]
+name = "vtable_82E756B8"
+[entrypoint.functions."0x82E75F40"]
+name = "vtable_82E75F40"
+[entrypoint.functions."0x82E760F8"]
+name = "vtable_82E760F8"
+[entrypoint.functions."0x82E76D98"]
+name = "vtable_82E76D98"
+[entrypoint.functions."0x82E8BA60"]
+name = "vtable_82E8BA60"
+[entrypoint.functions."0x82E8BDE8"]
+name = "vtable_82E8BDE8"
+[entrypoint.functions."0x82E8BE10"]
+name = "vtable_82E8BE10"
+[entrypoint.functions."0x82E8BE18"]
+name = "vtable_82E8BE18"
+[entrypoint.functions."0x82E9B138"]
+name = "vtable_82E9B138"
+[entrypoint.functions."0x82E9B978"]
+name = "vtable_82E9B978"
+# Same, referenced from the same tables next to one registered entry (second scan).
+[entrypoint.functions."0x8260E3D8"]
+name = "vtable_8260E3D8"
+[entrypoint.functions."0x82892F28"]
+name = "vtable_82892F28"
+[entrypoint.functions."0x828951A8"]
+name = "vtable_828951A8"
+[entrypoint.functions."0x828951F8"]
+name = "vtable_828951F8"
+[entrypoint.functions."0x82DAFF10"]
+name = "vtable_82DAFF10"
+[entrypoint.functions."0x82DAFF40"]
+name = "vtable_82DAFF40"
+# ux-fix r5 (2026-11-30): complete coverage pass (coverage_scan.py): .text addresses referenced from
+# data words or built by lis/addi|ori pairs, validated as function starts (preceded by blr/bctr/b/padding,
+# straight-line code reaching blr/bctr/b) and not inside an existing function body (no existing body
+# changes). In-game crash 0x82682690 (a delegate thunk) is one of them.
+[entrypoint.functions."0x82299740"]
+name = "ref_82299740"
+[entrypoint.functions."0x8229B08C"]
+name = "ref_8229B08C"
+[entrypoint.functions."0x822A3424"]
+name = "ref_822A3424"
+[entrypoint.functions."0x826168E8"]
+name = "ref_826168E8"
+[entrypoint.functions."0x826168F8"]
+name = "ref_826168F8"
+[entrypoint.functions."0x82616908"]
+name = "ref_82616908"
+[entrypoint.functions."0x82616918"]
+name = "ref_82616918"
+[entrypoint.functions."0x82616928"]
+name = "ref_82616928"
+[entrypoint.functions."0x82616938"]
+name = "ref_82616938"
+[entrypoint.functions."0x82616958"]
+name = "ref_82616958"
+[entrypoint.functions."0x82616968"]
+name = "ref_82616968"
+[entrypoint.functions."0x82616978"]
+name = "ref_82616978"
+[entrypoint.functions."0x82616988"]
+name = "ref_82616988"
+[entrypoint.functions."0x82616998"]
+name = "ref_82616998"
+[entrypoint.functions."0x826169B8"]
+name = "ref_826169B8"
+[entrypoint.functions."0x826169C8"]
+name = "ref_826169C8"
+[entrypoint.functions."0x826169D8"]
+name = "ref_826169D8"
+[entrypoint.functions."0x826169E8"]
+name = "ref_826169E8"
+[entrypoint.functions."0x826169F8"]
+name = "ref_826169F8"
+[entrypoint.functions."0x82616A08"]
+name = "ref_82616A08"
+[entrypoint.functions."0x82616A18"]
+name = "ref_82616A18"
+[entrypoint.functions."0x82616A28"]
+name = "ref_82616A28"
+[entrypoint.functions."0x82616A38"]
+name = "ref_82616A38"
+[entrypoint.functions."0x8267C698"]
+name = "ref_8267C698"
+[entrypoint.functions."0x8267C6A8"]
+name = "ref_8267C6A8"
+[entrypoint.functions."0x8267C6B8"]
+name = "ref_8267C6B8"
+[entrypoint.functions."0x8267C6C8"]
+name = "ref_8267C6C8"
+[entrypoint.functions."0x8267C6D8"]
+name = "ref_8267C6D8"
+[entrypoint.functions."0x8267C6E8"]
+name = "ref_8267C6E8"
+[entrypoint.functions."0x8267C6F8"]
+name = "ref_8267C6F8"
+[entrypoint.functions."0x8267C708"]
+name = "ref_8267C708"
+[entrypoint.functions."0x8267C718"]
+name = "ref_8267C718"
+[entrypoint.functions."0x8267C728"]
+name = "ref_8267C728"
+[entrypoint.functions."0x8267C738"]
+name = "ref_8267C738"
+[entrypoint.functions."0x8267C748"]
+name = "ref_8267C748"
+[entrypoint.functions."0x82682690"]
+name = "ref_82682690"
+[entrypoint.functions."0x826826A8"]
+name = "ref_826826A8"
+[entrypoint.functions."0x82728DE0"]
+name = "ref_82728DE0"
+[entrypoint.functions."0x8282C640"]
+name = "ref_8282C640"
+[entrypoint.functions."0x82841ED8"]
+name = "ref_82841ED8"
+[entrypoint.functions."0x82879158"]
+name = "ref_82879158"
+[entrypoint.functions."0x8288C5C0"]
+name = "ref_8288C5C0"
+[entrypoint.functions."0x828951C8"]
+name = "ref_828951C8"
+[entrypoint.functions."0x828951D8"]
+name = "ref_828951D8"
+[entrypoint.functions."0x828951E8"]
+name = "ref_828951E8"
+[entrypoint.functions."0x82A6CF40"]
+name = "ref_82A6CF40"
+[entrypoint.functions."0x82AD6FB0"]
+name = "ref_82AD6FB0"
+[entrypoint.functions."0x82B3DB48"]
+name = "ref_82B3DB48"
+[entrypoint.functions."0x82B3DB60"]
+name = "ref_82B3DB60"
+[entrypoint.functions."0x82C4C32C"]
+name = "ref_82C4C32C"
+[entrypoint.functions."0x82C80A40"]
+name = "ref_82C80A40"
+[entrypoint.functions."0x82C99900"]
+name = "ref_82C99900"
+[entrypoint.functions."0x82C9C4D0"]
+name = "ref_82C9C4D0"
+[entrypoint.functions."0x82E98D80"]
+name = "ref_82E98D80"
+[entrypoint.functions."0x82EAAA78"]
+name = "ref_82EAAA78"

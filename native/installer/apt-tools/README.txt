@@ -9,3 +9,7 @@ in source-lock.json. The installer imports these helpers to generate its
 private XP menu overlay from locally supplied owned data.
 
 Generated archives and game data stay in the caller's private output folder.
+
+aptdis.py is the Apt disassembler that aptpatch_display.py imports. The v0.1.7 SBS
+settings overlay builder (Build-SbsSettingsOverlay.py) uses it too. Its hash is in
+source-lock.json under AdditionalSha256.

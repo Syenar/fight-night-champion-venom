@@ -15,5 +15,9 @@
   },
   "ModifiedFromUpstream": [
     "aptpatch_display.py"
-  ]
+  ],
+  "AdditionalSha256": {
+    "aptdis.py": "8E210335E1FB246A30F3DC6F73667F1CAC83A0C2C3CC91A73FC1B30708FEB027"
+  },
+  "AdditionalNote": "aptdis.py is the Apt disassembler imported by aptpatch_display.py (same display_tab helper set); the SBS settings overlay builder uses it. Its upstream blob was not re-verified for this release."
 }

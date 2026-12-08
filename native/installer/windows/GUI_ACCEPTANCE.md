@@ -17,3 +17,13 @@ After root source review and explicit run authorization, collect the app's `ui-s
 Folder-picker Cancel behavior, manual confirmation Cancel, remembered-input loading, resizing/scrolling and human keyboard/DPI observations are still unverified unless separately observed. Do not promote own-control rectangle/value checks into visible GUI certification. The initial self-test deliberately disables Remember inputs and does not exercise those persistence/dialog branches. Bitmap capture is not implemented.
 
 Preserve the earlier frozen GUI/package evidence and failed build namespaces. Current build/install evidence does not authorize publication or claim complete DLC/gameplay/controller acceptance. FPS is accepted by the user; no further FPS work is required. SBS follows installer publication.
+
+## v0.1.12 simple-mode changes (drop, What you need, checklist, build tools)
+
+| Evidence | What it establishes | What remains unverified |
+| --- | --- | --- |
+| Console regressions (`installer-static-tests.exe`) | `splitInputs`/`joinInputs` with spaces, non-English characters, quotes and duplicates; `launchInputs` (paths passed to the exe, maintenance options untouched); quick arguments (one `--game-folder` per input, `--install-build-tools`); the real `WM_DROPFILES` handler on the program's own window with a hand-built `HDROP` (accepts drops, switches Advanced back to the simple field, stores all paths); the checklist line text | Explorer's drag source, visible layout of the taller introduction and the checklist line, DPI and keyboard behaviour |
+| Launch with a path argument (own process, started and stopped by the test) | The v0.1.11 exe exits at once with code 2 when a path is passed (the original bug); the new exe stays open with its window | The field and checklist text as a person sees it |
+| Backend runs (`Quick-Install-Venom.py`, `Quick-Python.ps1`) | The `CHECKLIST` line the window parses, the check-only run after a drop or Browse, the build-tools consent path with the bootstrapper in download-only mode | Microsoft's own installer UI and its license and UAC prompts (never started in tests) |
+
+The native self-test runs the Advanced review/build flow; simple-mode drop, file check and checklist are not part of its scenario (they are disabled while `--ui-self-test` is active so the scenario stays the exact pinned command).

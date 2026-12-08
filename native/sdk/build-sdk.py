@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tarfile
 
 
@@ -70,6 +71,17 @@ def main():
     parser.add_argument('--ninja', default='ninja')
     parser.add_argument('--jobs', type=int, default=2)
     parser.add_argument(
+        '--deterministic',
+        action='store_true',
+        help=('Venom Online M0.4 deterministic profile (required for online fights): verify the '
+              'pinned LLVM/MSVC/Windows SDK toolchain (venom-toolchain-lock.json) and refuse any '
+              'other, apply the venom-m04 patch layer, and configure with '
+              'VENOM_DETERMINISTIC_PROFILE, SOURCE_DATE_EPOCH and explicit MSVC/SDK roots. '
+              'v0.1.12-online-test: also applies the runtime venom-online patch layer, stages the '
+              'hash-locked online libraries (native/online) into the runtime source and builds the '
+              'pinned libsodium.lib (refused unless it matches the pin).'),
+    )
+    parser.add_argument(
         '--stage-only',
         action='store_true',
         help='Verify and export sources without configuring or compiling.',
@@ -100,11 +112,37 @@ def main():
         require(f'clang version {expected} ' in version, f'Expected LLVM {expected}: {version}')
         require(compiler.with_name('clang.exe').is_file(), f'Missing C compiler beside {compiler}')
         versions[name] = version
+    toolchain = None
+    if arguments.deterministic:
+        sys.path.insert(0, str(PACKAGE))
+        import venom_toolchain  # sibling module: native/sdk/venom_toolchain.py
+
+        toolchain = venom_toolchain.verify(arguments.clang23, arguments.clang22)
+        print(f"deterministic: pinned toolchain verified, identity {toolchain['identity']}", flush=True)
     for stack_name, stack_lock in lock['stacks'].items():
         patch = PACKAGE / stack_lock['patch']
         require(digest(patch) == stack_lock['patchSha256'], f'Patch hash mismatch: {patch}')
+        if arguments.deterministic:
+            m04 = stack_lock['m04']
+            require(digest(PACKAGE / m04['patch']) == m04['patchSha256'],
+                    f"M0.4 patch hash mismatch: {m04['patch']}")
+            if 'online' in stack_lock:
+                online_layer = stack_lock['online']
+                require(digest(PACKAGE / online_layer['patch']) == online_layer['patchSha256'],
+                        f"Venom Online patch hash mismatch: {online_layer['patch']}")
         for name, expected in stack_lock.get('overlayFiles', {}).items():
             require(digest(PACKAGE / stack_name / name) == expected, f'Overlay hash mismatch: {name}')
+    online_root = PACKAGE.parent / 'online'
+    online_lock = None
+    if arguments.deterministic:
+        # v0.1.12-online-test: every online library and libsodium source file is hash-locked.
+        online_lock_path = PACKAGE.parent / lock['onlineSourceLock']
+        require(digest(online_lock_path) == lock['onlineSourceLockSha256'],
+                'Venom Online source lock hash mismatch')
+        online_lock = json.loads(online_lock_path.read_text(encoding='utf-8'))
+        for rel, expected in online_lock['files'].items():
+            require(digest(online_root / rel) == expected, f'Venom Online source hash mismatch: {rel}')
+        print(f"deterministic: {len(online_lock['files'])} Venom Online source files verified", flush=True)
     pins = {'': lock['revision'], **lock['submodules']}
     for submodule_path, revision in pins.items():
         result = subprocess.run(
@@ -119,6 +157,9 @@ def main():
     temp = arguments.output / 'temp'
     temp.mkdir()
     child_environment = dict(os.environ, TEMP=str(temp), TMP=str(temp))
+    if arguments.deterministic:
+        # Fixed configure-time timestamp (REXGLUE_BUILD_TIMESTAMP, UTC) for reproducible output.
+        child_environment['SOURCE_DATE_EPOCH'] = str(lock['m04SourceDateEpoch'])
     commands = []
 
     def execute(command, log_path, working_directory=None):
@@ -217,6 +258,42 @@ def main():
                 digest(source_root / entry['path'], normalized=True) == entry['afterSha256'],
                 f"Patched source hash mismatch: {stack_name}/{entry['path']}",
             )
+        if arguments.deterministic:
+            m04 = stack_lock['m04']
+            for step in ('--check', None):
+                execute(
+                    ['git', '-c', 'core.autocrlf=false', '-C', source_root, 'apply',
+                     *( [step] if step else [] ), PACKAGE / m04['patch']],
+                    stack_root / ('m04-patch-check.log' if step else 'm04-patch-apply.log'),
+                )
+            for entry in m04['files']:
+                require(
+                    digest(source_root / entry['path'], normalized=True) == entry['afterSha256'],
+                    f"M0.4 patched source hash mismatch: {stack_name}/{entry['path']}",
+                )
+            if 'online' in stack_lock:
+                online_layer = stack_lock['online']
+                for step in ('--check', None):
+                    execute(
+                        ['git', '-c', 'core.autocrlf=false', '-C', source_root, 'apply',
+                         *([step] if step else []), PACKAGE / online_layer['patch']],
+                        stack_root / ('online-patch-check.log' if step else 'online-patch-apply.log'),
+                    )
+                for entry in online_layer['files']:
+                    require(
+                        digest(source_root / entry['path'], normalized=True) == entry['afterSha256'],
+                        f"Venom Online patched source hash mismatch: {stack_name}/{entry['path']}",
+                    )
+                # The runtime's kernel CMakeLists reads the libraries from <source>/venom-online.
+                staged = 0
+                for rel, expected in online_lock['files'].items():
+                    if rel.startswith('libsodium-'):
+                        continue
+                    target = source_root / 'venom-online' / rel
+                    durable(target, (online_root / rel).read_bytes())
+                    require(digest(target) == expected, f'Staged online source mismatch: {rel}')
+                    staged += 1
+                print(f'{stack_name}: Venom Online layer applied, {staged} library files staged', flush=True)
         if stack_name == 'gpu':
             overlays = stack_root / 'overlays'
             for name, expected in stack_lock['overlayFiles'].items():
@@ -240,6 +317,10 @@ def main():
         'networkUsed': False,
         'sources': source_directories,
         'compilers': versions,
+        'deterministic': bool(arguments.deterministic),
+        'toolchainIdentity': toolchain['identity'] if toolchain else None,
+        'venomOnline': bool(arguments.deterministic and 'online' in lock['stacks']['runtime']),
+        'onlineSourceLockSha256': lock.get('onlineSourceLockSha256') if arguments.deterministic else None,
         'stagePassed': ['runtime', 'gpu'],
         'buildPassed': [],
         'runtimeTested': False,
@@ -251,6 +332,17 @@ def main():
     cmake = shutil.which(arguments.cmake)
     ninja = shutil.which(arguments.ninja)
     require(cmake and ninja, 'CMake and Ninja must be installed and resolvable')
+    if arguments.deterministic and 'online' in lock['stacks']['runtime']:
+        # v0.1.12-online-test: the pinned libsodium.lib (the kernel CMakeLists checks the pin again).
+        sys.path.insert(0, str(PACKAGE))
+        import venom_libsodium  # sibling module: native/sdk/venom_libsodium.py
+
+        sodium_lib = venom_libsodium.build(online_root / 'libsodium-1.0.22',
+                                           arguments.output / 'runtime' / 'libsodium',
+                                           arguments.clang23.parent, arguments.jobs)
+        require(digest(sodium_lib) == online_lock['libsodiumLibSha256'], 'libsodium.lib differs from the pin')
+        receipt['libsodiumSha256'] = digest(sodium_lib)
+        save(arguments.output / 'sdk-stage-receipt.json', receipt)
     for stack_name in ('runtime', 'gpu'):
         stack_root = arguments.output / stack_name
         compiler = arguments.clang23 if stack_name == 'runtime' else arguments.clang22
@@ -274,6 +366,22 @@ def main():
             '-DREXGLUE_ENABLE_TRACY=ON',
             '-DREXGLUE_ENABLE_PERF_COUNTERS=ON',
         ]
+        if arguments.deterministic:
+            pin = ' '.join(f'"{flag}"' if ' ' in flag else flag for flag in toolchain['pinFlags'])
+            configure = [c for c in configure if not str(c).startswith('-DCMAKE_CXX_FLAGS=')]
+            configure += [
+                f'-DCMAKE_CXX_FLAGS=-mssse3 {pin}',
+                f'-DCMAKE_C_FLAGS={pin}',
+                '-DVENOM_DETERMINISTIC_PROFILE=ON',
+            ]
+            # Path-independent objects and PDBs: relative paths, per-object S_OBJNAME and a
+            # fixed /pdbsourcepath (native/sdk/venom_repro_launcher.py).
+            launcher = ';'.join([Path(sys.executable).as_posix(), '-B',
+                                 (PACKAGE / 'venom_repro_launcher.py').as_posix(),
+                                 stack_root.as_posix()])
+            for lang in ('C', 'CXX'):
+                configure += [f'-DCMAKE_{lang}_COMPILER_LAUNCHER={launcher}',
+                              f'-DCMAKE_{lang}_LINKER_LAUNCHER={launcher}']
         execute(configure, stack_root / 'configure.log')
         print(f'{stack_name}: configure passed', flush=True)
         if arguments.configure_only:

@@ -11,13 +11,43 @@ param(
     [Parameter(Mandatory)][string]$AptToolsRoot,
     [Parameter(Mandatory)][string]$ContentToolRoot,
     [Parameter(Mandatory)][string]$RunRoot,
-    [ValidateSet('30', '60')][int]$FrameRate,
+    [ValidateSet('30', '60', '120', '144')][int]$FrameRate,
+    # Draw resolution scale (--draw_resolution_scale_x/y); 1 passes nothing (v0.1.7 behaviour).
+    [ValidateSet('1', '2', '3')][int]$ResolutionScale = 1,
     [ValidateSet('none','full')][string]$ReadbackResolve,
     [ValidateSet('xinput','sdl')][string]$InputBackend = 'xinput',
     [string]$ControllerMappingFile,
+    # v0.1.7: Windowed (default) or Borderless full screen. Alt+Enter toggles while the game runs.
+    [ValidateSet('Windowed','Borderless')][string]$WindowMode = 'Windowed',
+    # Optional stock (unmodified) fe.big for the SBS settings menu, when the game folder's copy was modded.
+    [string]$StockFeBigPath,
     [switch]$CheckOnly,
     [switch]$PrepareOnly,
-    [switch]$WaitForExit
+    [switch]$WaitForExit,
+    # sbs-preview-r1: command line for the game's RESTART TO APPLY row (written to the run folder
+    # and passed as --venom_relaunch_file), and the PID of the game a restart waits for.
+    [string]$RelaunchCommand,
+    [int]$RelaunchAfterPid,
+    # v0.1.9: update-check result file and the two command lines (check, update) for the game's
+    # UPDATE row (passed as --venom_update_status_file / --venom_update_file).
+    [string]$UpdateStatusFile,
+    [string[]]$UpdateCommands,
+    # v0.1.12-online-test: 1v1 invite test aids (used only while Online is ON).
+    [switch]$OnlineInvite,
+    [ValidatePattern('^[0-9A-Za-z]{16}$')][string]$OnlineJoin,
+    # v0.1.12-online-test (test aid, "two installs on one PC"): start although a Venom game from ANOTHER
+    # install folder is running. Each install has its own user data, caches, runs and logs; Venom
+    # Online's UDP port and the game's loopback sockets move to free ports in the second process.
+    [switch]$SecondInstance,
+    # Test aid (user-approved): an online TEST session that accepts the live pad file (injected input).
+    # Only peers started with it can join each other. Never set by the normal player path.
+    [switch]$OnlineTestInput,
+    # Test aid (ux-fix r39): the linked fight peer's game datagrams carry its virtual IP as the source.
+    [switch]$OnlinePeerSourceVirtualIp,
+    # Test aid (ux-fix r48, only with -OnlineTestInput): drive the menus from boot to the quick-match search
+    # with timed pad steps: -OnlineTestRoute "<steps>", or the install folder's online-test-route.txt.
+    [switch]$OnlineTestQuickMatch,
+    [string]$OnlineTestRoute
 )
 
 $ErrorActionPreference = 'Stop'
@@ -60,6 +90,52 @@ $sourceArchive = Join-Path $game 'data\xenon\fe\game\screens\createboxer\boxergr
 $builder = Join-Path $PSScriptRoot 'build-offline-xp-overlay.py'
 $exe = Join-Path $RuntimeRoot 'venom_fnc_tu2_dlc.exe'
 $overlayHash = 'D7EB8297F20C58E1DC9D5E5699499816E2028FA33CBA90CE39C65A544557DF9F'
+
+# v0.1.7 SBS DISPLAY settings tab. Generated per run from your own stock files and served by the
+# runtime's --venom_settings_ui_root redirect. The runtime redirects the Legends DLC Settings movie
+# (dlc_main.big/dlc.toc of the installed Legends package); the base game's fe.big is not opened
+# through the redirect, so the DISPLAY tab needs the Legends DLC, which this installer imports.
+# Members-only build: no 248 MB fe.big copy per run.
+$settingsBuilder = Join-Path $PSScriptRoot 'Build-SbsSettingsOverlay.py'
+$stockFeBig = if ($StockFeBigPath) { (Resolve-Path -LiteralPath $StockFeBigPath).ProviderPath } else { Join-Path $game 'databigs\xenon\fe.big' }
+$legendsPackage = Join-Path $UserDataRoot '0000000000000000\45410915\00000002\E40F674A98DA244CD018C51ACA9815966328CED345'
+$settingsInputs = [ordered]@{
+    $stockFeBig = 'F584AE369A1E9A80040161324B4DDE67F23D15F234032E17515454775A25CAD0'
+    (Join-Path $legendsPackage 'dlc\data\xenon\dlc_main.big') = '4686EE204BA7AECCBAE8C5B384D76E3281EF84F10BB26F83E27DDC99DB8EAB6C'
+    (Join-Path $legendsPackage 'dlc.toc') = 'D643F4E2434014CD543D979F768AC7C2BB2F4A0BEDCE1FD9E4708348339A6040'
+}
+$settingsOutputs = [ordered]@{
+    # v0.1.9: multi-tab Settings menu: DISPLAY 200 (display + graphics rows, FPS COUNTER), CAMERA 220,
+    # INPUT 230 (adds CONTROLLER LAYOUT), UPDATE 240 (UPDATE GAME press row), the key marker, plus the sbs-preview-r1 focus/exit notification wrappers.
+    # v0.1.12-online-test: plus the ONLINE tab (category 300) and the GYM tabs (Venom Online M4/M5);
+    # ux-fix: ONLINE row 307 INVITE A FRIEND (1V1), JOIN WITH CODE labels for 1v1 codes, RESOLUTION
+    # label "1X (LOCKED: ONLINE IS ON)";
+    # v0.1.13 (normal release): UPDATE GAME reads UP TO DATE (V0.1.13) again (the test build showed
+    # TEST BUILD (V0.1.12) - NO UPDATES).
+    # v0.1.16: UPDATE GAME labels UP TO DATE, PREPARING UPDATE..., RESTART TO UPDATE - PRESS A (in-game update).
+    'base\gamesettingdata.big'    = '143AC3986744D289A136E9CAFF327F0E7F0254DA1ECC9D3FD4A40F3D3F6830D1'
+    # sbs-preview-r1: press-start screen with VENOM under the logo (served by the runtime redirect).
+    'base\03_pressstart.big'      = '68D6618A791CD6DC41AE4F2596EF131272AA8E3674B405EDDAC05A6384D0DAB6'
+    'legends\gamesettingdata.big' = '7A42029963B94367AB1BDC146723E645B4C07898B45C85CB8DA421C78252FDC0'
+    'legends\dlc_main.big'        = 'B3F614660EC4D4613F174376490AAA4735290F2811081E5CDE1295FEDE429022'
+    'legends\dlc.toc'             = '708B2BB381567FB400672BB29CFE0058BB5060D7C3FC1B49814A650E4FFABBAB'
+}
+# v0.1.9: PlayStation / keyboard button pictures (INPUT > BUTTON PICTURES). Generated into
+# <settings-ui>\prompts from your own stock glyph movies when that setting is not Xbox; the runtime
+# reads them there (venom_button_prompts_root default). The keyboard key caps follow keyboard.txt.
+# Pins: digest of the sorted 'style/name.big sha256' lines of each style (keyboard: default map only).
+$promptsBuilder = Join-Path $PSScriptRoot 'Build-ButtonPrompts.py'
+$promptsPins = @{
+    playstation = 'F3F5C6AED04C62F1B075A92930EF2962E387BF2B44754611331C8BB905ABF373'
+    keyboard    = '544C99533CE2C927AFFFF803ACE0BE2646A118D82158E68BEA73E7E1BF58BC6C'
+}
+function Test-SbsSettingsInputs {
+    foreach ($item in $settingsInputs.GetEnumerator()) {
+        if (!(Test-Path -LiteralPath $item.Key -PathType Leaf)) { return "missing $($item.Key)" }
+        if ((Get-FileHash -LiteralPath $item.Key -Algorithm SHA256).Hash -ne $item.Value) { return "not the stock file: $($item.Key)" }
+    }
+    return $null
+}
 
 $ContentToolRoot = (Resolve-Path -LiteralPath $ContentToolRoot).Path
 $contentTool = Join-Path $ContentToolRoot 'fnc_content.exe'
@@ -111,7 +187,7 @@ foreach ($item in $expected.GetEnumerator()) {
         throw "Unexpected hash for exact TU2 input: $($item.Key)"
     }
 }
-foreach ($tool in @($builder, (Join-Path $aptTools 'aptpatch_display.py'), (Join-Path $aptTools 'refpack_enc.py'), (Join-Path $aptTools 'refpack.py'))) {
+foreach ($tool in @($builder, $settingsBuilder, (Join-Path $aptTools 'aptpatch_display.py'), (Join-Path $aptTools 'refpack_enc.py'), (Join-Path $aptTools 'refpack.py'), (Join-Path $aptTools 'ebbig.py'), (Join-Path $aptTools 'aptdis.py'))) {
     if (!(Test-Path -LiteralPath $tool -PathType Leaf)) {
         throw "Missing XP archive build input: $tool"
     }
@@ -130,6 +206,22 @@ function Copy-ControllerMappingFileToRun {
     if (!(Test-Path -LiteralPath $destination -PathType Leaf)) { throw 'The private SDL mapping copy was not created.' }
     return $destination
 }
+# v0.1.12-online-test: the ONLINE tab's next-start switch, saved by the game in venom-settings.
+function Test-VenomOnlineOn {
+    $file = Join-Path $UserDataRoot 'venom-settings'
+    if (!(Test-Path -LiteralPath $file -PathType Leaf)) { return $false }
+    $on = $false
+    foreach ($line in Get-Content -LiteralPath $file) {
+        if ($line -match '^\s*venom_online=(true|false)\s*$') { $on = $Matches[1] -eq 'true' }
+    }
+    return $on
+}
+# The SDK build receipt of this install (<output>\sdk\sdk-build-receipt.json next to <output>\title).
+function Get-VenomSdkReceipt {
+    $candidate = Join-Path (Split-Path -Parent (Split-Path -Parent $RuntimeReceipt)) 'sdk\sdk-build-receipt.json'
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) { return (Resolve-Path -LiteralPath $candidate).ProviderPath }
+    return $null
+}
 function New-TU2LaunchArgumentList {
     [CmdletBinding()]
     param(
@@ -142,7 +234,13 @@ function New-TU2LaunchArgumentList {
         [Parameter(Mandatory)][ValidateSet('xinput','sdl')][string]$InputBackend,
         [string]$ControllerMappingFile,
         [int]$FrameRate,
-        [string]$ReadbackResolve
+        [int]$ResolutionScale = 1,
+        [string]$ReadbackResolve,
+        [string]$SettingsUiRoot,
+        [ValidateSet('Windowed','Borderless')][string]$WindowMode = 'Windowed',
+        [string]$RelaunchFile,
+        [string]$UpdateStatusFile,
+        [string]$UpdateFile
     )
     $arguments = @(
         "--game_data_root=$GameRoot",
@@ -157,7 +255,7 @@ function New-TU2LaunchArgumentList {
         '--log_level=info',
         '--gpu_plugin=xenos',
         '--mount_cache=true',
-        '--fullscreen=false',
+        "--fullscreen=$(($WindowMode -eq 'Borderless').ToString().ToLowerInvariant())",
         '--vsync=false',
         '--license_mask=4294967295',
         '--fnc_dlc_unlock=true',
@@ -167,18 +265,94 @@ function New-TU2LaunchArgumentList {
         "--input_backend=$InputBackend",
         '--mnk_mode=true',
         '--venom_writable_guest_cache=true',
-        '--allow_game_relative_writes=false'
+        '--allow_game_relative_writes=false',
+        # v0.1.7: in-game SBS 3D settings (DISPLAY tab, venom-sbs-profile in the user data) and the
+        # presenter hold that keeps the last frame instead of a black flash on brief inactive frames.
+        '--venom_native_sbs_settings=true',
+        '--venom_hold_guest_output_on_inactive=true'
     )
+    if ($SettingsUiRoot) {
+        if (![System.IO.Path]::IsPathFullyQualified($SettingsUiRoot)) { throw 'The settings overlay path must be absolute.' }
+        $arguments += "--venom_settings_ui_root=$SettingsUiRoot"
+    }
     if ($ControllerMappingFile) {
         if (![System.IO.Path]::IsPathFullyQualified($ControllerMappingFile)) { throw 'The staged SDL mapping path must be absolute.' }
         $arguments += "--hid_mappings_file=$ControllerMappingFile"
     }
     if ($FrameRate) { $arguments += "--fnc_frame_rate=$FrameRate" }
+    # fps-resolution-r2: draw resolution scale (the SBS depth path supports 2x/3x).
+    # ux-fix: Venom Online runs at 1x (a launch-only setting, Venom Online design 3.1). The player's
+    # own scale stays in venom-display-settings and applies again once Online is off.
+    if ($ResolutionScale -gt 1 -and !(Test-VenomOnlineOn)) {
+        $arguments += "--draw_resolution_scale_x=$ResolutionScale", "--draw_resolution_scale_y=$ResolutionScale"
+    }
     if ($ReadbackResolve) { $arguments += "--readback_resolve=$ReadbackResolve" }
+    if ($RelaunchFile) { $arguments += "--venom_relaunch_file=$RelaunchFile" }
+    if ($UpdateStatusFile) { $arguments += "--venom_update_status_file=$UpdateStatusFile" }
+    if ($UpdateFile) { $arguments += "--venom_update_file=$UpdateFile" }
+    # v0.1.9: CAMERA and INPUT rows (camera, keyboard mode, button pictures, vibration, controller layout and bindings), saved by the game in
+    # venom-settings (flag=value). Only these flags and plain values are passed back.
+    $savedSettings = Join-Path $UserDataRoot 'venom-settings'
+    if (Test-Path -LiteralPath $savedSettings -PathType Leaf) {
+        $allowed = @(
+            'venom_camera_mode','venom_camera_first_person',
+            'venom_camera_cycle_button','venom_keyboard','venom_button_prompts','venom_vibration',
+            'venom_controller_layout','venom_pad_a','venom_pad_b','venom_pad_x','venom_pad_y',
+            'venom_pad_lb','venom_pad_rb','venom_pad_lt','venom_pad_rt','venom_pad_l3','venom_pad_r3')
+        foreach ($line in Get-Content -LiteralPath $savedSettings) {
+            if ($line -match '^\s*(venom_[a-z0-9_]+)=(true|false|-?[0-9]{1,2})\s*$' -and $allowed -contains $Matches[1]) {
+                $arguments += "--$($Matches[1])=$($Matches[2])"
+            }
+        }
+    }
+    # v0.1.12-online-test (Venom Online design 3.1): the ONLINE tab's switch applies at the next start.
+    # The game writes venom_online=true to venom-settings only after the first-time notice is accepted;
+    # the launcher then starts the game online (the runtime never persists the flag itself). Off, the
+    # default, passes nothing and every online call behaves as in v0.1.11.
+    if (Test-VenomOnlineOn) {
+        $arguments += '--venom_online=true'
+        # The simulation identity reads the title and SDK build receipts (code and GPU plugin parts).
+        $arguments += "--venom_online_build_receipt=$((Resolve-Path -LiteralPath $RuntimeReceipt).ProviderPath)"
+        $sdkReceipt = Get-VenomSdkReceipt
+        if ($sdkReceipt) { $arguments += "--venom_online_sdk_receipt=$sdkReceipt" }
+        if ($OnlineInvite) { $arguments += '--venom_online_invite_open=true' }
+        if ($OnlineTestInput) {
+            $arguments += '--venom_online_test_input=true'
+            Write-Output 'ONLINE TEST INPUT ON - test sessions only (injected pad input allowed; only other test sessions can join).'
+        }
+        if ($OnlineJoin) { $arguments += "--venom_online_invite_join=$($OnlineJoin.ToUpperInvariant())" }
+        if ($OnlinePeerSourceVirtualIp) { $arguments += '--venom_online_peer_source=1' }
+        # ux-fix r48 (test aid): timed pad steps from boot to the quick-match search.
+        if ($OnlineTestQuickMatch) {
+            if (!$OnlineTestInput) {
+                Write-Warning '-OnlineTestQuickMatch needs -OnlineTestInput; ignored.'
+            } else {
+                $route = $OnlineTestRoute
+                $routeFile = Join-Path (Split-Path -Parent $PSScriptRoot) 'online-test-route.txt'
+                if ([string]::IsNullOrWhiteSpace($route) -and (Test-Path -LiteralPath $routeFile -PathType Leaf)) {
+                    $route = ((Get-Content -LiteralPath $routeFile) | Where-Object { $_ -notmatch '^\s*#' }) -join ' '
+                }
+                $route = ($route -replace '[^0-9A-Za-z ,;]', ' ').Trim()
+                if ([string]::IsNullOrWhiteSpace($route)) {
+                    Write-Warning "-OnlineTestQuickMatch: no route (give -OnlineTestRoute or fill $routeFile); menus are not driven."
+                } else {
+                    $arguments += "--venom_online_test_route=$route"
+                    Write-Output "ONLINE TEST QUICK MATCH route: $route"
+                }
+            }
+        }
+    } elseif ($OnlineInvite -or $OnlineJoin) {
+        Write-Warning 'Online is OFF: -OnlineInvite / -OnlineJoin are ignored. Turn it on in Settings > ONLINE and start again.'
+    }
     return $arguments
 }
 if ($CheckOnly) {
     Write-Output 'Exact TU2 launch inputs verified. The XP and Legends speech overlays are generated on launch.'
+    if (Test-VenomOnlineOn) { Write-Output 'Venom Online: ON (the game starts online at resolution scale 1x; turn it off in Settings > ONLINE, applies at the next start).' }
+    else { Write-Output 'Venom Online: OFF (turn it on in Settings > ONLINE; applies at the next start).' }
+    $settingsProblem = Test-SbsSettingsInputs
+    if ($settingsProblem) { Write-Output "SBS DISPLAY settings tab: not available ($settingsProblem)." }
+    else { Write-Output 'SBS DISPLAY settings tab: stock inputs verified; the overlay is generated on launch.' }
     return
 }
 
@@ -209,6 +383,72 @@ function Initialize-TU2RunAssets {
         }
     }
 
+    $settingsRoot = $null
+    $settingsProblem = Test-SbsSettingsInputs
+    if ($settingsProblem) {
+        Write-Host "SBS DISPLAY settings tab skipped: $settingsProblem"
+    } else {
+        $settingsRoot = Join-Path $run 'settings-ui'
+        $settingsArgs = @('-I', '-B', $settingsBuilder, '--apt-tools', $aptTools, '--stock-fe', $stockFeBig,
+            '--stock-dlc-main', (Join-Path $legendsPackage 'dlc\data\xenon\dlc_main.big'),
+            '--stock-dlc-toc', (Join-Path $legendsPackage 'dlc.toc'), '--out', $settingsRoot, '--members-only')
+        & $python @settingsArgs | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw 'The SBS settings overlay could not be generated.' }
+        foreach ($item in $settingsOutputs.GetEnumerator()) {
+            $path = Join-Path $settingsRoot $item.Key
+            if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $item.Value) {
+                throw "Generated SBS settings overlay differs from the verified build: $($item.Key)"
+            }
+        }
+    }
+
+    # v0.1.9: button pictures for INPUT > BUTTON PICTURES = PLAYSTATION / KEYBOARD (restart to apply).
+    $promptsStyle = 0
+    $savedSettingsFile = Join-Path $UserDataRoot 'venom-settings'
+    if (Test-Path -LiteralPath $savedSettingsFile -PathType Leaf) {
+        foreach ($line in Get-Content -LiteralPath $savedSettingsFile) {
+            if ($line -match '^\s*venom_button_prompts=([0-2])\s*$') { $promptsStyle = [int]$Matches[1] }
+        }
+    }
+    if ($promptsStyle -gt 0) {
+        $promptArt = Join-Path $game 'data\xenon\fe\external\ion_sports07\platform\proxy\art'
+        $promptsProblem = $null
+        if (!$settingsRoot) { $promptsProblem = 'the Settings menu files were not generated' }
+        elseif (!(Test-Path -LiteralPath $promptArt -PathType Container)) { $promptsProblem = "missing $promptArt" }
+        elseif (!(Test-Path -LiteralPath $promptsBuilder -PathType Leaf) -or !(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'xenos_dxt.py') -PathType Leaf)) { $promptsProblem = 'the button picture builder is missing' }
+        else {
+            $promptsRoot = Join-Path $settingsRoot 'prompts'
+            $promptArgs = @('-I', '-B', $promptsBuilder, '--apt-tools', $aptTools, '--art', $promptArt, '--out', $promptsRoot, '--no-preview')
+            $keyboardFile = Join-Path $UserDataRoot 'keyboard.txt'
+            if (Test-Path -LiteralPath $keyboardFile -PathType Leaf) { $promptArgs += @('--keyboard', $keyboardFile) }
+            & $python @promptArgs | Out-Host
+            $promptsReceipt = Join-Path $promptsRoot 'button-prompts.json'
+            if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $promptsReceipt -PathType Leaf)) { $promptsProblem = 'the button pictures could not be generated' }
+            else {
+                $receipt = Get-Content -LiteralPath $promptsReceipt -Raw | ConvertFrom-Json -AsHashtable
+                foreach ($style in @('playstation', 'keyboard')) {
+                    if ($style -eq 'keyboard' -and !$receipt.KeyboardMapIsDefault) { continue }
+                    [string[]]$keys = @($receipt.Outputs.Keys | Where-Object { $_.StartsWith("$style/") })
+                    [Array]::Sort($keys, [StringComparer]::Ordinal)
+                    $lines = ($keys | ForEach-Object { "$_ $($receipt.Outputs[$_].Sha256)`n" }) -join ''
+                    $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($lines)))
+                    if ($keys.Count -ne 44 -or $digest -ne $promptsPins[$style]) { $promptsProblem = "the $style pictures differ from the verified build" }
+                }
+                foreach ($style in @('playstation', 'keyboard')) {
+                    foreach ($item in $receipt.Outputs.GetEnumerator()) {
+                        if (!$item.Key.StartsWith("$style/")) { continue }
+                        $file = Join-Path $promptsRoot $item.Key
+                        if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $item.Value.Sha256) {
+                            $promptsProblem = "generated file differs from its receipt: $($item.Key)"
+                        }
+                    }
+                }
+            }
+            if ($promptsProblem) { Remove-Item -LiteralPath $promptsRoot -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+        if ($promptsProblem) { Write-Host "Button pictures skipped: $promptsProblem. The game shows Xbox buttons." }
+        else { Write-Host "Button pictures: $(@('', 'PlayStation', 'keyboard')[$promptsStyle]) (generated from your stock files)." }
+    }
     $mappingCopy = $null
     if ($resolvedControllerMappingFile) {
         $mappingCopy = Copy-ControllerMappingFileToRun -SourcePath $resolvedControllerMappingFile -RunRoot $run
@@ -217,6 +457,7 @@ function Initialize-TU2RunAssets {
         Run = $run
         XpRoot = $overlay
         SpeechRoot = $speechOverlay
+        SettingsUiRoot = $settingsRoot
         ControllerMappingFile = $mappingCopy
     }
 }
@@ -227,23 +468,83 @@ if ($PrepareOnly) {
     return
 }
 
+# sbs-preview-r1: a RESTART TO APPLY relaunch first waits for the previous game to end.
+if ($RelaunchAfterPid) {
+    $previous = Get-Process -Id $RelaunchAfterPid -ErrorAction SilentlyContinue
+    if ($previous) {
+        Write-Output "Restart: waiting for game PID $RelaunchAfterPid to end."
+        if (!$previous.WaitForExit(120000)) { throw "The previous game process (PID $RelaunchAfterPid) did not end." }
+    }
+    Write-Output "Restart: previous game ended; launching again."
+}
 $launchLock = [System.Threading.Mutex]::new($false, 'Local\FightNightChampionVenom-TU2-Launch')
 $locked = $false
 try {
     try {
-        $locked = $launchLock.WaitOne(0)
+        $locked = $launchLock.WaitOne($(if ($RelaunchAfterPid) { 30000 } else { 0 }))
     } catch [System.Threading.AbandonedMutexException] {
         $locked = $true
     }
     if (!$locked) { throw 'A native launch is already in progress.' }
-    $old = @(Get-Process -Name 'venom*','xenia*','rexglue*' -ErrorAction SilentlyContinue |
-        Where-Object { $_.ProcessName -ne 'VenomInstaller' })
-    if ($old.Count) { throw "Close the previous game process before launching TU2 (PID $($old.Id -join ', '))." }
+    # -SecondInstance: other installs' game processes are allowed; one from this install is not.
+    $runtimeFolder = [IO.Path]::GetFullPath($RuntimeRoot).TrimEnd('\') + '\'
+    function Get-OtherGameProcess {
+        $all = @(Get-Process -Name 'venom*','xenia*','rexglue*' -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProcessName -ne 'VenomInstaller' -and $_.Id -ne $PID })
+        if (!$SecondInstance) { return $all }
+        $same = @($all | Where-Object { $_.Path -and ([IO.Path]::GetFullPath($_.Path)).StartsWith($runtimeFolder, [StringComparison]::OrdinalIgnoreCase) })
+        $unknown = @($all | Where-Object { !$_.Path })
+        return @($same) + @($unknown)
+    }
+    $old = @(Get-OtherGameProcess)
+    if ($SecondInstance) {
+        $others = @(Get-Process -Name 'venom*' -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -ne 'VenomInstaller' -and $old.Id -notcontains $_.Id })
+        if ($others.Count) { Write-Output "Second instance: another install's game is running (PID $($others.Id -join ', ')); starting this one too." }
+        # Two installs with one Venom Online identity cannot invite or match each other (a save
+        # upgrade carries identity.key from the previous install, by design).
+        $myId = Join-Path $UserDataRoot 'venom-online\identity.pub'
+        foreach ($o in $others) {
+            if (!$o.Path) { continue }
+            $otherId = Join-Path (Split-Path -Parent (Split-Path -Parent $o.Path)) 'user-data\venom-online\identity.pub'
+            if ((Test-Path -LiteralPath $myId -PathType Leaf) -and (Test-Path -LiteralPath $otherId -PathType Leaf) -and
+                ((Get-Content -LiteralPath $myId -Raw).Trim() -eq (Get-Content -LiteralPath $otherId -Raw).Trim())) {
+                throw ("-SecondInstance: this install has the same Venom Online identity as the running game (PID $($o.Id)). " +
+                       "For a two-install test, move this install's user-data\venom-online\identity.* and installation.* away; a new identity is made at the next start.")
+            }
+        }
+    }
+    # v0.1.9: a RESTART TO APPLY / update relaunch waits (up to 2 minutes) for any other game
+    # process to close instead of failing at once.
+    if ($old.Count -and $RelaunchAfterPid) {
+        Write-Output "Restart: waiting for other game process(es) to close (PID $($old.Id -join ', '))."
+        $deadline = [DateTime]::UtcNow.AddSeconds(120)
+        while ($old.Count -and [DateTime]::UtcNow -lt $deadline) {
+            Start-Sleep -Seconds 2
+            $old = @(Get-OtherGameProcess)
+        }
+    }
+    if ($old.Count) {
+        if ($SecondInstance) { throw "-SecondInstance: a Venom game from this same install is running (PID $($old.Id -join ', ')). Use a second install folder for the second game." }
+        throw "Close the previous game process before launching TU2 (PID $($old.Id -join ', '))."
+    }
 
+    if ((Test-VenomOnlineOn) -and $ResolutionScale -gt 1) {
+        Write-Output "Venom Online is ON: resolution scale 1x for this start (your saved ${ResolutionScale}x applies again when Online is off)."
+    }
     $prepared = Initialize-TU2RunAssets
     $run = $prepared.Run
     $overlay = $prepared.XpRoot
     $speechOverlay = $prepared.SpeechRoot
+    $relaunchFile = $null
+    if ($RelaunchCommand) {
+        $relaunchFile = Join-Path $run 'venom-relaunch.txt'
+        [IO.File]::WriteAllText($relaunchFile, $RelaunchCommand + "`n", [Text.UTF8Encoding]::new($false))
+    }
+    $updateFile = $null
+    if ($UpdateCommands -and $UpdateCommands.Count -eq 2) {
+        $updateFile = Join-Path $run 'venom-update.txt'
+        [IO.File]::WriteAllText($updateFile, ($UpdateCommands -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
+    }
 
     $psi = [System.Diagnostics.ProcessStartInfo]::new($exe)
     $psi.UseShellExecute = $false
@@ -258,7 +559,13 @@ try {
         -InputBackend $InputBackend `
         -ControllerMappingFile $prepared.ControllerMappingFile `
         -FrameRate $FrameRate `
-        -ReadbackResolve $ReadbackResolve
+        -ResolutionScale $ResolutionScale `
+        -ReadbackResolve $ReadbackResolve `
+        -SettingsUiRoot $prepared.SettingsUiRoot `
+        -WindowMode $WindowMode `
+        -RelaunchFile $relaunchFile `
+        -UpdateStatusFile $UpdateStatusFile `
+        -UpdateFile $updateFile
     foreach ($argument in $arguments) { $psi.ArgumentList.Add($argument) }
 
     $process = [System.Diagnostics.Process]::Start($psi)
@@ -269,7 +576,10 @@ try {
     }
     if ($WaitForExit) {
         $process.WaitForExit()
-        if ($process.ExitCode -ne 0) { throw "Native TU2 exited with code $($process.ExitCode)." }
+        # 75 = RESTART TO APPLY: the game started a relaunch before it ended.
+        if ($process.ExitCode -eq 75) { Write-Output 'Native TU2 ended for a restart (exit code 75).' }
+        elseif ($process.ExitCode -eq 76) { Write-Output 'Native TU2 ended for an update (exit code 76).' }
+        elseif ($process.ExitCode -ne 0) { throw "Native TU2 exited with code $($process.ExitCode)." }
     }
 } finally {
     if ($locked) { $launchLock.ReleaseMutex() }

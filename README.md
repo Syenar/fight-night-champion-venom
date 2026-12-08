@@ -12,6 +12,19 @@ The Windows installer builds the game locally from owned files. The preview reac
 
 Physical controller compatibility, texture bugs, photo import and true side-by-side 3D remain in development.
 
+## Venom Online (v0.1.13 and later)
+
+Venom Online adds 1v1 fights between Venom players without EA servers. It is **off by default**; turn it on in **Settings > ONLINE** and restart the game.
+
+- **Fights:** Play a Friend (invite code or same network), Ranked Quick Match and World Championship. Each fight runs on both PCs and the result is signed by both.
+- **Gyms:** create a gym, find one with SEARCH GYMS, ask to join, and play gym spars. There is no central server: the owner's PC keeps the gym's signed record, members keep copies, and hosting passes to a backup if the owner disappears.
+- **Friends (v0.1.18):** hold BACK for 1 second to open FRIENDS. Add friends from recent opponents, gym members or friend codes (with a six-word check), see who is online and send FIGHT requests that the other player accepts or declines. FRIENDS ONLY and trusted gyms are optional.
+- **Updates:** the game checks for new releases and can update in place, keeping saves and settings.
+
+Tested so far with two copies on one PC: Play a Friend, Ranked Quick Match, friend FIGHT requests, gym join and gym spars, each played to a signed decision. Not yet proven: play between two PCs over the internet (finding gyms over the internet has been unreliable), gym seasons in the game, and hosting handover in the game. When online, other players can see your IP address; see the release notes for privacy and firewall details.
+
+The online source is in [native/online](native/online) (gym, network, crypto and fight-sync libraries, plus libsodium 1.0.22) and the game-side layer is [native/sdk/runtime/venom-online.patch](native/sdk/runtime/venom-online.patch). Release notes for each version are in [native/installer](native/installer).
+
 The earlier [November 17 created-boxer milestone](native/GITHUB_MILESTONE_20261117.md) records the user-confirmed LAST versus George Foreman result and its exact scope.
 
 ## Build and install the native game
@@ -23,7 +36,7 @@ The earlier [November 17 created-boxer milestone](native/GITHUB_MILESTONE_202611
 
 Setup can automatically copy profiles and saves from a verified previous install in the same **Venom Builds** folder. Use **Advanced** to select a previous install in a different location or specify the SDK and media paths manually. [Windows installer guide](native/installer/windows/README.md)
 
-Older installer builds are kept on the [old-builds branch](https://github.com/Syenar/fight-night-champion-venom/tree/old-builds), and each version's source is available from its git tag.
+Older installer builds are kept on the [old-builds branch](https://github.com/Syenar/fight-night-champion-venom/tree/old-builds), and each version's source is in its release's source-only ZIP. From v0.1.18 the source is also on this branch and its git tag.
 
 The source-only ZIP supports the manual command-line build, including the pinned SDK and LLVM versions. Keep game data and build output outside version control. [Native installer source workflow](native/installer/README.md)
 

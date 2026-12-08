@@ -11,7 +11,9 @@ param(
     [Parameter(Mandatory)][string]$UserDataRoot,
     [Parameter(Mandatory)][string]$RuntimeReceipt,
     [Parameter(Mandatory)][string]$ContentToolReceipt,
-    [Parameter(Mandatory)][string]$PythonExecutable
+    [Parameter(Mandatory)][string]$PythonExecutable,
+    # v0.1.9: release tag recorded in venom-install.json (verify/update use it).
+    [string]$VenomVersion = 'unknown'
 )
 $ErrorActionPreference = 'Stop'
 $resolved = @{}
@@ -53,7 +55,9 @@ Install-VenomOwnedDlc -Source $dlcSource -UserDataRoot $resolved.UserDataRoot -F
 $stage = Join-Path $parent ('.venom-setup-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
 $installedHashes = [ordered]@{}
-foreach ($name in @('Start-Installed-TU2.ps1','Start-Local-TU2.ps1','build-offline-xp-overlay.py','Owned-Dlc.ps1','owned-dlc-manifest.json')) {
+# v0.1.9: the launcher folder also carries verify/repair/update (venom_maintenance.py), the
+# GitHub update check (venom_updater.py), the save inventory helper and the release marker.
+foreach ($name in @('Start-Installed-TU2.ps1','Start-Local-TU2.ps1','build-offline-xp-overlay.py','Build-SbsSettingsOverlay.py','Build-ButtonPrompts.py','xenos_dxt.py','Owned-Dlc.ps1','owned-dlc-manifest.json','venom_maintenance.py','venom_updater.py','save_upgrade.py','venom-release.json')) {
     $source = Join-Path $PSScriptRoot $name
     $copy = Join-Path $stage $name
     Copy-Item -LiteralPath $source -Destination $copy
@@ -65,6 +69,7 @@ foreach ($name in @('Start-Installed-TU2.ps1','Start-Local-TU2.ps1','build-offli
 }
 $manifest = [ordered]@{
     Format = 1
+    VenomVersion = $VenomVersion
     Paths = $resolved
     InstalledFiles = $installedHashes
     InstalledReceiptHashes = @{

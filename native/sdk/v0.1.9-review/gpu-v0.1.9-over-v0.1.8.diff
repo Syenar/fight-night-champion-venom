@@ -1,0 +1,1611 @@
+diff --git a/src/graphics/d3d12/command_processor.cpp b/src/graphics/d3d12/command_processor.cpp
+index 1e01f1f..d2907fa 100644
+--- a/src/graphics/d3d12/command_processor.cpp
++++ b/src/graphics/d3d12/command_processor.cpp
+@@ -203,6 +203,31 @@ REXCVAR_DEFINE_INT32(venom_sbs_ranked_draw_ordinal, 1, "GPU/D3D12",
+ REXCVAR_DEFINE_BOOL(venom_sbs_wait_for_ranked_arm_file, false, "GPU/D3D12",
+                     "Wait for the capture folder's ranked-arm.txt before sampling");
+ 
++// --- v019-graphics (venom_graphics_options.inc) -------------------------------------------------
++REXCVAR_DEFINE_BOOL(venom_fps_counter, false, "Venom/Graphics",
++                    "Show a frame-rate counter (both SBS eye halves, zero parallax); F1 toggles it");
++REXCVAR_DEFINE_INT32(venom_fps_counter_corner, 0, "Venom/Graphics",
++                     "FPS counter corner: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right")
++    .range(0, 3);
++REXCVAR_DEFINE_BOOL(venom_fps_in_title, false, "Venom/Graphics",
++                    "Append the measured frame rate to the window title");
++REXCVAR_DEFINE_INT32(venom_antialiasing, 0, "Venom/Graphics",
++                     "Post anti-aliasing (live): 0 off (swap_post_effect), 1 FXAA, 2 FXAA high")
++    .range(0, 2);
++REXCVAR_DEFINE_INT32(venom_texture_filtering, -1, "Venom/Graphics",
++                     "Texture filtering (live): -1 runtime default (anisotropic_override), 0 game "
++                     "default, 2/4/8/16 anisotropic")
++    .range(-1, 16);
++REXCVAR_DEFINE_STRING(venom_live_cvar_file, "", "Venom/Research",
++                      "Research: text file of name=value lines applied live whenever it changes");
++REXCVAR_DEFINE_INT32(venom_draw_census, 0, "Venom/Research",
++                     "Research: 1 = log the (VS, PS) hash table of the next frame's draws");
++REXCVAR_DEFINE_BOOL(venom_gpu_time_swap, false, "Venom/Research",
++                    "Research: log GPU time of the swap gamma/AA pass and of the SBS + counter passes");
++REXCVAR_DEFINE_STRING(venom_draw_skip, "", "Venom/Research",
++                      "Research: comma list of VS hashes or VS:PS hash pairs (hex) whose draws are dropped");
++// --- end v019-graphics ---------------------------------------------------------------------------
++
+ #include <chrono>
+ #include <cmath>
+ #include <initializer_list>
+@@ -218,6 +243,16 @@ REXCVAR_DEFINE_BOOL(venom_sbs_wait_for_ranked_arm_file, false, "GPU/D3D12",
+ #include "shaders/venom_depth_parallax_col_cs.h"
+ #include "shaders/venom_depth_ui_mask_cs.h"
+ #include "shaders/venom_sbs_preview_resample_cs.h"
++#include "shaders/venom_fps_overlay_cs.h"  // v019-graphics
++#include <atomic>
++#include <charconv>
++#include <map>
++#include <cwchar>
++#include <filesystem>
++#include <fstream>
++#include <mutex>
++#include <thread>
++#include <rex/ui/keybinds.h>
+ #ifndef VENOM_SBS_DEPTH_PHASE
+ #define VENOM_SBS_DEPTH_PHASE 2
+ #endif
+@@ -1712,6 +1747,7 @@ void LogDepthStereoPresent(const DepthStereoPresent& present, bool applied, uint
+ 
+ 
+ #include "venom_sbs_preview.inc"
++#include "venom_graphics_options.inc"  // v019-graphics
+ 
+ struct DepthReplayTables {
+   uint64_t submission = 0;
+@@ -4332,6 +4368,15 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+   vertex_buffers_in_sync_[0] = 0;
+   vertex_buffers_in_sync_[1] = 0;
+ 
++  // v019-graphics: frame-rate measurement, F1 hotkey, title thread, live cvar file and the live
++  // anti-aliasing selection (this is the command processor thread, which owns the actual effect).
++  vgo::CountSwap();
++  vgo::EnsureHotkey();
++  vgo::EnsureTitleThread();
++  vgo::PollLiveCvarFile(frame_current_);
++  vgo::FilterSwap(frame_current_);
++  swap_post_effect_actual_ = vgo::ResolveSwapPostEffect(GetDesiredSwapPostEffect());
++
+   if (!graphics_system_)
+     return;
+   ui::Presenter* presenter = graphics_system_->presenter();
+@@ -4538,6 +4583,7 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+         &trace_guest_output_resource,
+        guest_output_height](ui::Presenter::GuestOutputRefreshContext& context) -> bool {
+         trace_refresh_callback_invoked = true;
++        vgo::GpuTimeBegin(*this, frame_current_);  // v019-graphics research timer (t0)
+         const ui::d3d12::D3D12Provider& provider = GetD3D12Provider();
+         ID3D12Device* device = provider.GetDevice();
+ 
+@@ -4793,6 +4839,7 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+                                 apply_gamma_dest_initial_state);
+         }
+ 
++        vgo::GpuTimeStamp(*this, 1);  // v019-graphics research timer (t1: gamma + AA done)
+         if (depth_present.depth_ready) {
+           RecordDepthStereoDumpColor(*this, guest_output_resource, guest_output_width,
+                                      guest_output_height, frame_current_);
+@@ -4973,6 +5020,12 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+           PushTransitionBarrier(flat_sbs_right, D3D12_RESOURCE_STATE_COPY_SOURCE,
+                                 D3D12_RESOURCE_STATE_COPY_DEST);
+         }
++        // v019-graphics: FPS counter over the finished (mono or SBS) guest output.
++        vgo::RecordFpsOverlay(*this, guest_output_resource,
++                              (pair_present || flat_sbs_right) ? 2u : 1u, guest_output_width,
++                              guest_output_height, frame_current_);
++        SubmitBarriers();
++        vgo::GpuTimeStamp(*this, 2);  // v019-graphics research timer (t2: SBS + counter done)
+         // Need to submit all the commands before giving the image back to the
+         // presenter so it can submit its own commands for displaying it to the
+         // queue.
+@@ -5130,6 +5183,10 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+     trace_admission("resolve");
+     return IssueCopy();
+   }
++  // v019-graphics: draw census / research skip list (crowd search).
++  if (vgo::FilterDraw(trace_vs_hash, trace_ps_hash, index_count, trace_tex)) {
++    return true;
++  }
+ 
+   bool surface_pitch_is_zero = regs.Get<reg::RB_SURFACE_INFO>().surface_pitch == 0;
+ 
+diff --git a/src/graphics/d3d12/texture_cache.cpp b/src/graphics/d3d12/texture_cache.cpp
+index 1fba7b8..6a3a097 100644
+--- a/src/graphics/d3d12/texture_cache.cpp
++++ b/src/graphics/d3d12/texture_cache.cpp
+@@ -33,6 +33,22 @@
+ #include <rex/ui/d3d12/d3d12_upload_buffer_pool.h>
+ #include <rex/ui/d3d12/d3d12_util.h>
+ 
++// v019-graphics: venom_texture_filtering (defined in command_processor.cpp) maps onto the
++// anisotropic_override levels; -1 keeps anisotropic_override.
++REXCVAR_DECLARE(int32_t, venom_texture_filtering);
++namespace {
++int32_t VenomEffectiveAnisotropicOverride(int32_t anisotropic_override) {
++  const int32_t filtering = REXCVAR_GET(venom_texture_filtering);
++  if (filtering < 0) return anisotropic_override;  // runtime default
++  if (filtering == 0) return -1;                   // game default (fetch constant)
++  if (filtering >= 16) return 5;
++  if (filtering >= 8) return 4;
++  if (filtering >= 4) return 3;
++  if (filtering >= 2) return 2;
++  return 1;
++}
++}  // namespace
++
+ namespace rex::graphics::d3d12 {
+ 
+ namespace {
+@@ -1061,7 +1077,8 @@ D3D12TextureCache::SamplerParameters D3D12TextureCache::GetSamplerParameters(
+   xenos::AnisoFilter aniso_filter = binding.aniso_filter == xenos::AnisoFilter::kUseFetchConst
+                                         ? fetch.aniso_filter
+                                         : binding.aniso_filter;
+-  int32_t anisotropic_override = REXCVAR_GET(anisotropic_override);
++  int32_t anisotropic_override =
++      VenomEffectiveAnisotropicOverride(REXCVAR_GET(anisotropic_override));  // v019-graphics
+   if (anisotropic_override > -1 && anisotropic_override < 6 && has_mips && !mip_base_map &&
+       min_mag_linear && mip_filter_bilinear_or_trilinear) {
+     aniso_filter = xenos::AnisoFilter(anisotropic_override);
+diff --git a/src/graphics/d3d12/venom_graphics_options.inc b/src/graphics/d3d12/venom_graphics_options.inc
+new file mode 100644
+index 0000000..a303b5a
+--- /dev/null
++++ b/src/graphics/d3d12/venom_graphics_options.inc
+@@ -0,0 +1,464 @@
++// ---------------------------------------------------------------------------------------------
++// v019-graphics: FPS counter, FPS in the window title, F1 hotkey, live anti-aliasing selection
++// and the research live-cvar file. Included into command_processor.cpp inside
++// rex::graphics::d3d12::{anonymous} after venom_sbs_preview.inc (uses
++// CreateDepthStereoRootSignature). The cvars are defined at global scope in command_processor.cpp
++// (v019-graphics block).
++//
++// FPS counter: the measured rate is the number of IssueSwap calls (guest frames presented) per
++// second over 0.5 s windows. The counter is drawn by a compute pass into the final guest output
++// after the SBS composition (flat duplicate, depth DIBR, slider preview or eye pair), once per eye
++// at the same eye-local position, i.e. at zero parallax and in eye pixels (a half-SBS display
++// stretches each half back to full width, so the glyphs keep their shape there).
++// ---------------------------------------------------------------------------------------------
++namespace vgo {
++
++struct FpsState {
++  std::chrono::steady_clock::time_point window_start{};
++  uint32_t window_frames = 0;
++  uint32_t windows_since_log = 0;
++  std::atomic<int> fps_x10{-1};  // last measured rate * 10, -1 before the first window
++  bool overlay_init_attempted = false;
++  Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature;
++  Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline;
++  uint32_t overlay_logs = 0;
++  // Live anti-aliasing.
++  int logged_aa = -100;
++  // Live cvar file (research).
++  uint64_t live_file_checked_frame = 0;
++  std::filesystem::file_time_type live_file_time{};
++  std::string live_file_path;
++};
++FpsState& Fps() {
++  static FpsState state;
++  return state;
++}
++
++void CountSwap() {
++  FpsState& s = Fps();
++  const auto now = std::chrono::steady_clock::now();
++  if (s.window_frames == 0 && s.window_start == std::chrono::steady_clock::time_point{}) {
++    s.window_start = now;
++  }
++  ++s.window_frames;
++  const double elapsed = std::chrono::duration<double>(now - s.window_start).count();
++  if (elapsed >= 0.5) {
++    // window_frames counts swaps in (window_start, now]; the first swap of a window opened it.
++    const double fps = double(s.window_frames - 1) / elapsed;
++    s.fps_x10.store(int(std::lround(std::clamp(fps, 0.0, 9999.0) * 10.0)));
++    s.window_start = now;
++    s.window_frames = 1;
++    // One log line every 5 s while the counter or the title readout is on (measurements).
++    if ((REXCVAR_GET(venom_fps_counter) || REXCVAR_GET(venom_fps_in_title)) &&
++        ++s.windows_since_log >= 10) {
++      s.windows_since_log = 0;
++      REXGPU_INFO("VENOM_FPS fps={:.1f} aa={} filtering={}", fps, REXCVAR_GET(venom_antialiasing),
++                  REXCVAR_GET(venom_texture_filtering));
++    }
++  }
++}
++
++// --- F1 hotkey (runtime keybind registry; ReXApp::OnKeyDown -> rex::ui::ProcessKeyEvent). ---
++void EnsureHotkey() {
++  static std::once_flag once;
++  std::call_once(once, [] {
++    rex::ui::RegisterBind("bind_fps_counter", "F1", "Toggle the FPS counter (venom_fps_counter)", [] {
++      const bool next = !REXCVAR_GET(venom_fps_counter);
++      const bool ok = rex::cvar::SetFlagByName("venom_fps_counter", next ? "true" : "false");
++      REXGPU_INFO("VENOM_FPS_COUNTER toggled={} trigger=hotkey saved={}", next, ok);
++    });
++    REXGPU_INFO("VENOM_FPS_COUNTER hotkey registered bind=bind_fps_counter key={}",
++                rex::cvar::GetFlagByName("bind_fps_counter"));
++  });
++}
++
++// --- FPS in the window title (helper thread; never blocks the GPU or UI thread). ---
++BOOL CALLBACK FindMainWindow(HWND hwnd, LPARAM out) {
++  DWORD pid = 0;
++  GetWindowThreadProcessId(hwnd, &pid);
++  if (pid != GetCurrentProcessId()) return TRUE;
++  wchar_t cls[32] = {};
++  if (!GetClassNameW(hwnd, cls, 32) || std::wcscmp(cls, L"SDL_app") != 0) return TRUE;
++  if (GetWindow(hwnd, GW_OWNER) != nullptr) return TRUE;
++  *reinterpret_cast<HWND*>(out) = hwnd;
++  return FALSE;
++}
++
++void TitleLoop() {
++  std::wstring base;
++  bool modified = false;
++  for (;;) {
++    std::this_thread::sleep_for(std::chrono::milliseconds(500));
++    const bool want = REXCVAR_GET(venom_fps_in_title);
++    if (!want && !modified) continue;
++    HWND hwnd = nullptr;
++    EnumWindows(&FindMainWindow, reinterpret_cast<LPARAM>(&hwnd));
++    if (!hwnd) continue;
++    constexpr UINT kFlags = SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT;
++    if (!modified) {
++      wchar_t text[512] = {};
++      DWORD_PTR length = 0;
++      if (!SendMessageTimeoutW(hwnd, WM_GETTEXT, 512, reinterpret_cast<LPARAM>(text), kFlags, 200,
++                               &length)) {
++        continue;
++      }
++      base.assign(text, size_t(std::min<DWORD_PTR>(length, 511)));
++    }
++    std::wstring title = base;
++    if (want) {
++      const int x10 = Fps().fps_x10.load();
++      wchar_t suffix[64];
++      if (x10 >= 0) {
++        swprintf(suffix, 64, L" | %d FPS", (x10 + 5) / 10);
++      } else {
++        swprintf(suffix, 64, L" | -- FPS");
++      }
++      title += suffix;
++    }
++    DWORD_PTR result = 0;
++    if (SendMessageTimeoutW(hwnd, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(title.c_str()), kFlags,
++                            200, &result)) {
++      modified = want;
++    }
++  }
++}
++
++void EnsureTitleThread() {
++  if (!REXCVAR_GET(venom_fps_in_title)) return;
++  static std::once_flag once;
++  std::call_once(once, [] {
++    std::thread(&TitleLoop).detach();
++    REXGPU_INFO("VENOM_FPS_TITLE thread started");
++  });
++}
++
++// --- Live anti-aliasing: venom_antialiasing 1 = FXAA, 2 = FXAA extreme (high quality);
++// 0 = the swap_post_effect cvar (default none). Read every swap, so it changes live. ---
++CommandProcessor::SwapPostEffect ResolveSwapPostEffect(CommandProcessor::SwapPostEffect desired) {
++  const int aa = REXCVAR_GET(venom_antialiasing);
++  CommandProcessor::SwapPostEffect effect = desired;
++  if (aa == 1) effect = CommandProcessor::SwapPostEffect::kFxaa;
++  if (aa >= 2) effect = CommandProcessor::SwapPostEffect::kFxaaExtreme;
++  FpsState& s = Fps();
++  const int code = aa * 16 + int(effect);
++  if (code != s.logged_aa) {
++    s.logged_aa = code;
++    REXGPU_INFO("VENOM_ANTIALIASING venom_antialiasing={} effect={}", aa,
++                effect == CommandProcessor::SwapPostEffect::kFxaaExtreme ? "fxaa_extreme"
++                : effect == CommandProcessor::SwapPostEffect::kFxaa      ? "fxaa"
++                                                                         : "none");
++  }
++  return effect;
++}
++
++// --- Research: venom_live_cvar_file = path of a text file with name=value lines; applied
++// through rex::cvar::SetFlagByName (runtime source) whenever the file changes (checked every
++// 30 swaps). Used by the v019 test driver to flip live settings without keyboard focus. ---
++void PollLiveCvarFile(uint64_t frame) {
++  FpsState& s = Fps();
++  const std::string path = REXCVAR_GET(venom_live_cvar_file);
++  if (path.empty() || frame < s.live_file_checked_frame + 30) return;
++  s.live_file_checked_frame = frame;
++  std::error_code ec;
++  const auto time = std::filesystem::last_write_time(std::filesystem::path(path), ec);
++  if (ec || (path == s.live_file_path && time == s.live_file_time)) return;
++  s.live_file_path = path;
++  s.live_file_time = time;
++  std::ifstream in(std::filesystem::path(path), std::ios::binary);
++  std::string line;
++  while (std::getline(in, line)) {
++    std::erase(line, '\r');
++    const size_t eq = line.find('=');
++    if (line.empty() || line[0] == '#' || eq == std::string::npos || eq == 0) continue;
++    const std::string name = line.substr(0, eq);
++    const std::string value = line.substr(eq + 1);
++    const bool ok = rex::cvar::SetFlagByName(name, value);
++    REXGPU_INFO("VENOM_LIVE_CVAR name={} value={} applied={} frame={}", name, value, ok, frame);
++  }
++}
++
++// --- Research: draw census and draw skip list (crowd search). ---
++// venom_draw_census = 1: during the next swap interval, every non-copy draw's (vertex shader,
++// pixel shader) hash pair is counted (draws, indices, a sample fetch-0 texture size); the table is
++// logged at the swap as VENOM_DRAW_CENSUS lines and the cvar resets to 0.
++// venom_draw_skip = comma list of 16-digit hex vertex-shader hashes or vs:ps pairs; matching
++// draws are dropped (research only; not used by any setting).
++struct CensusEntry {
++  uint64_t draws = 0;
++  uint64_t indices = 0;
++  uint32_t tex_w = 0, tex_h = 0, tex_format = 0;
++  uint32_t first_ordinal = 0;
++};
++struct DrawFilterState {
++  bool census_active = false;
++  uint64_t census_frame = 0;
++  uint32_t census_ordinal = 0;
++  std::map<std::pair<uint64_t, uint64_t>, CensusEntry> census;
++  std::string skip_text;
++  std::vector<std::pair<uint64_t, uint64_t>> skip;  // ps 0 = any
++  uint64_t skipped = 0;
++};
++DrawFilterState& Filter() {
++  static DrawFilterState state;
++  return state;
++}
++
++void ParseSkipList(DrawFilterState& f, const std::string& text) {
++  f.skip_text = text;
++  f.skip.clear();
++  size_t start = 0;
++  while (start <= text.size()) {
++    size_t end = text.find(',', start);
++    if (end == std::string::npos) end = text.size();
++    std::string item = text.substr(start, end - start);
++    std::erase(item, ' ');
++    if (!item.empty()) {
++      const size_t colon = item.find(':');
++      uint64_t vs = 0, ps = 0;
++      const std::string vs_text = item.substr(0, colon);
++      std::from_chars(vs_text.data(), vs_text.data() + vs_text.size(), vs, 16);
++      if (colon != std::string::npos) {
++        const std::string ps_text = item.substr(colon + 1);
++        std::from_chars(ps_text.data(), ps_text.data() + ps_text.size(), ps, 16);
++      }
++      if (vs) f.skip.emplace_back(vs, ps);
++    }
++    start = end + 1;
++  }
++  REXGPU_INFO("VENOM_DRAW_SKIP list='{}' entries={}", text, f.skip.size());
++}
++
++// Called for every non-copy draw. Returns true when the draw must be dropped.
++bool FilterDraw(uint64_t vs, uint64_t ps, uint32_t index_count, const xenos::xe_gpu_texture_fetch_t& tex) {
++  DrawFilterState& f = Filter();
++  if (f.census_active) {
++    CensusEntry& e = f.census[{vs, ps}];
++    if (!e.draws) {
++      e.tex_w = uint32_t(tex.size_2d.width) + 1;
++      e.tex_h = uint32_t(tex.size_2d.height) + 1;
++      e.tex_format = uint32_t(tex.format);
++      e.first_ordinal = f.census_ordinal;
++    }
++    ++e.draws;
++    e.indices += index_count;
++    ++f.census_ordinal;
++  }
++  if (f.skip.empty()) return false;
++  for (const auto& [svs, sps] : f.skip) {
++    if (svs == vs && (!sps || sps == ps)) {
++      ++f.skipped;
++      return true;
++    }
++  }
++  return false;
++}
++
++// Called at every swap.
++void FilterSwap(uint64_t frame) {
++  DrawFilterState& f = Filter();
++  const std::string skip_text = REXCVAR_GET(venom_draw_skip);
++  if (skip_text != f.skip_text) ParseSkipList(f, skip_text);
++  if (f.census_active) {
++    f.census_active = false;
++    REXGPU_INFO("VENOM_DRAW_CENSUS_BEGIN frame={} pairs={} draws={}", f.census_frame,
++                f.census.size(), f.census_ordinal);
++    for (const auto& [key, e] : f.census) {
++      REXGPU_INFO("VENOM_DRAW_CENSUS vs={:016X} ps={:016X} draws={} indices={} first={} tex={}x{} "
++                  "fmt={}",
++                  key.first, key.second, e.draws, e.indices, e.first_ordinal, e.tex_w, e.tex_h,
++                  e.tex_format);
++    }
++    REXGPU_INFO("VENOM_DRAW_CENSUS_END frame={}", f.census_frame);
++    f.census.clear();
++  }
++  if (REXCVAR_GET(venom_draw_census)) {
++    rex::cvar::SetFlagByName("venom_draw_census", "0");
++    f.census_active = true;
++    f.census_frame = frame;
++    f.census_ordinal = 0;
++  }
++  if (f.skipped && (frame % 600) == 0) {
++    REXGPU_INFO("VENOM_DRAW_SKIP skipped_total={} frame={}", f.skipped, frame);
++  }
++}
++
++// --- Research: venom_gpu_time_swap = GPU timestamps in the swap callback: t0 before the gamma
++// pass, t1 after the anti-aliasing pass (gamma + FXAA), t2 at the end (SBS composition + FPS
++// counter). Averaged over 120 swaps, logged as VENOM_GPU_TIME (ms). ---
++struct GpuTimer {
++  static constexpr uint32_t kSlots = 8, kStamps = 3;
++  bool init_attempted = false;
++  Microsoft::WRL::ComPtr<ID3D12QueryHeap> heap;
++  Microsoft::WRL::ComPtr<ID3D12Resource> readback;
++  uint64_t slot_submission[kSlots] = {};
++  bool slot_pending[kSlots] = {};
++  uint64_t frequency = 0;
++  double sum_post = 0, sum_rest = 0;
++  uint32_t samples = 0;
++  uint32_t current_slot = 0;
++  bool recording = false;
++};
++GpuTimer& Timer() {
++  static GpuTimer timer;
++  return timer;
++}
++
++// At the start of the swap callback: read finished slots, open this frame's slot, stamp t0.
++void GpuTimeBegin(D3D12CommandProcessor& processor, uint64_t frame) {
++  GpuTimer& t = Timer();
++  t.recording = false;
++  if (!REXCVAR_GET(venom_gpu_time_swap)) return;
++  ID3D12Device* device = processor.GetD3D12Provider().GetDevice();
++  if (!t.init_attempted) {
++    t.init_attempted = true;
++    D3D12_QUERY_HEAP_DESC desc{};
++    desc.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
++    desc.Count = GpuTimer::kSlots * GpuTimer::kStamps;
++    device->CreateQueryHeap(&desc, IID_PPV_ARGS(&t.heap));
++    D3D12_RESOURCE_DESC buffer{};
++    buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
++    buffer.Width = GpuTimer::kSlots * GpuTimer::kStamps * 8;
++    buffer.Height = 1;
++    buffer.DepthOrArraySize = 1;
++    buffer.MipLevels = 1;
++    buffer.SampleDesc.Count = 1;
++    buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
++    device->CreateCommittedResource(&ui::d3d12::util::kHeapPropertiesReadback, D3D12_HEAP_FLAG_NONE,
++                                    &buffer, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
++                                    IID_PPV_ARGS(&t.readback));
++    processor.GetD3D12Provider().GetDirectQueue()->GetTimestampFrequency(&t.frequency);
++    REXGPU_INFO("VENOM_GPU_TIME init heap={} readback={} frequency={}", bool(t.heap),
++                bool(t.readback), t.frequency);
++  }
++  if (!t.heap || !t.readback || !t.frequency) return;
++  const uint64_t completed = processor.GetCompletedSubmission();
++  for (uint32_t s = 0; s < GpuTimer::kSlots; ++s) {
++    if (!t.slot_pending[s] || t.slot_submission[s] > completed) continue;
++    t.slot_pending[s] = false;
++    uint64_t* data = nullptr;
++    const D3D12_RANGE range{s * GpuTimer::kStamps * 8, (s + 1) * GpuTimer::kStamps * 8};
++    if (SUCCEEDED(t.readback->Map(0, &range, reinterpret_cast<void**>(&data)))) {
++      const uint64_t* q = data + s * GpuTimer::kStamps;
++      if (q[1] >= q[0] && q[2] >= q[1]) {
++        t.sum_post += double(q[1] - q[0]) * 1000.0 / double(t.frequency);
++        t.sum_rest += double(q[2] - q[1]) * 1000.0 / double(t.frequency);
++        ++t.samples;
++      }
++      const D3D12_RANGE none{0, 0};
++      t.readback->Unmap(0, &none);
++    }
++  }
++  if (t.samples >= 120) {
++    REXGPU_INFO("VENOM_GPU_TIME gamma_aa_ms={:.4f} sbs_overlay_ms={:.4f} samples={} aa={} frame={}",
++                t.sum_post / t.samples, t.sum_rest / t.samples, t.samples,
++                REXCVAR_GET(venom_antialiasing), frame);
++    t.sum_post = t.sum_rest = 0;
++    t.samples = 0;
++  }
++  t.current_slot = uint32_t(frame % GpuTimer::kSlots);
++  if (t.slot_pending[t.current_slot]) return;  // still in flight: skip this frame
++  t.recording = true;
++  processor.GetDeferredCommandList().D3DEndQuery(t.heap.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
++                                                 t.current_slot * GpuTimer::kStamps);
++}
++
++void GpuTimeStamp(D3D12CommandProcessor& processor, uint32_t index) {
++  GpuTimer& t = Timer();
++  if (!t.recording) return;
++  processor.GetDeferredCommandList().D3DEndQuery(t.heap.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
++                                                 t.current_slot * GpuTimer::kStamps + index);
++  if (index + 1 == GpuTimer::kStamps) {
++    processor.GetDeferredCommandList().D3DResolveQueryData(
++        t.heap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, t.current_slot * GpuTimer::kStamps,
++        GpuTimer::kStamps, t.readback.Get(), t.current_slot * GpuTimer::kStamps * 8);
++    t.slot_pending[t.current_slot] = true;
++    t.slot_submission[t.current_slot] = processor.GetCurrentSubmission();
++    t.recording = false;
++  }
++}
++
++bool EnsureOverlayGpu(D3D12CommandProcessor& processor) {
++  FpsState& s = Fps();
++  if (!s.overlay_init_attempted) {
++    s.overlay_init_attempted = true;
++    using Table = std::pair<D3D12_DESCRIPTOR_RANGE_TYPE, UINT>;
++    s.root_signature.Attach(CreateDepthStereoRootSignature(
++        processor.GetD3D12Provider(), 8, {Table{D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 0}}));
++    if (s.root_signature) {
++      s.pipeline.Attach(ui::d3d12::util::CreateComputePipeline(
++          processor.GetD3D12Provider().GetDevice(), venom_fps_overlay_cs,
++          sizeof(venom_fps_overlay_cs), s.root_signature.Get()));
++    }
++    REXGPU_INFO("VENOM_FPS_COUNTER init pipeline={}", bool(s.pipeline));
++  }
++  return bool(s.pipeline);
++}
++
++// Records the counter into guest_output (state kGuestOutputInternalState before and after).
++// eyes = 2 for a double-width (SBS) output, eye_width = width of one eye.
++void RecordFpsOverlay(D3D12CommandProcessor& processor, ID3D12Resource* guest_output,
++                      uint32_t eyes, uint32_t eye_width, uint32_t height, uint64_t frame) {
++  if (!REXCVAR_GET(venom_fps_counter) || !guest_output || !eye_width || !height) return;
++  if (!EnsureOverlayGpu(processor)) return;
++  FpsState& s = Fps();
++  // Text: "<n> FPS" (rounded), "-- FPS" before the first measurement.
++  uint8_t glyphs[8] = {};
++  uint32_t count = 0;
++  const int x10 = s.fps_x10.load();
++  if (x10 < 0) {
++    glyphs[count++] = 15;
++    glyphs[count++] = 15;
++  } else {
++    const std::string digits = std::to_string(std::min((x10 + 5) / 10, 9999));
++    for (char c : digits) glyphs[count++] = uint8_t(c - '0');
++  }
++  glyphs[count++] = 13;
++  glyphs[count++] = 10;
++  glyphs[count++] = 11;
++  glyphs[count++] = 12;
++  const uint32_t pixel = std::max<uint32_t>(1, height / 360);
++  const uint32_t box_w = (count * 6 + 1) * pixel, box_h = 9 * pixel;
++  const uint32_t margin_x = eye_width * 3 / 100, margin_y = height * 4 / 100;
++  const int corner = std::clamp(REXCVAR_GET(venom_fps_counter_corner), 0, 3);
++  const uint32_t x = (corner & 1) ? (eye_width > box_w + margin_x ? eye_width - box_w - margin_x : 0)
++                                  : margin_x;
++  const uint32_t y = (corner & 2) ? (height > box_h + margin_y ? height - box_h - margin_y : 0)
++                                  : margin_y;
++  ui::d3d12::util::DescriptorCpuGpuHandlePair view;
++  if (!processor.RequestOneUseSingleViewDescriptors(1, &view)) return;
++  D3D12_UNORDERED_ACCESS_VIEW_DESC uav{};
++  uav.Format = ui::d3d12::D3D12Presenter::kGuestOutputFormat;
++  uav.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
++  processor.GetD3D12Provider().GetDevice()->CreateUnorderedAccessView(guest_output, nullptr, &uav,
++                                                                      view.first);
++  uint32_t constants[8];
++  constants[0] = x;
++  constants[1] = y;
++  constants[2] = pixel;
++  constants[3] = eye_width;
++  constants[4] = count;
++  constants[5] = uint32_t(glyphs[0]) | uint32_t(glyphs[1]) << 8 | uint32_t(glyphs[2]) << 16 |
++                 uint32_t(glyphs[3]) << 24;
++  constants[6] = uint32_t(glyphs[4]) | uint32_t(glyphs[5]) << 8 | uint32_t(glyphs[6]) << 16 |
++                 uint32_t(glyphs[7]) << 24;
++  constants[7] = std::min<uint32_t>(eye_width * eyes, 0xFFFF) | std::min<uint32_t>(height, 0xFFFF) << 16;
++  processor.PushTransitionBarrier(guest_output, ui::d3d12::D3D12Presenter::kGuestOutputInternalState,
++                                  D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
++  processor.SubmitBarriers();
++  DeferredCommandList& command_list = processor.GetDeferredCommandList();
++  command_list.D3DSetComputeRootSignature(s.root_signature.Get());
++  command_list.D3DSetComputeRoot32BitConstants(0, 8, constants, 0);
++  command_list.D3DSetComputeRootDescriptorTable(1, view.second);
++  processor.SetExternalPipeline(s.pipeline.Get());
++  command_list.D3DDispatch((box_w + 7) / 8, (box_h + 7) / 8, eyes);
++  processor.PushTransitionBarrier(guest_output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
++                                  ui::d3d12::D3D12Presenter::kGuestOutputInternalState);
++  if (s.overlay_logs < 4) {
++    ++s.overlay_logs;
++    REXGPU_INFO("VENOM_FPS_COUNTER drawn eyes={} eye_width={} height={} x={} y={} pixel={} fps_x10={} "
++                "frame={}",
++                eyes, eye_width, height, x, y, pixel, x10, frame);
++  }
++}
++
++}  // namespace vgo
+diff --git a/src/graphics/d3d12/shaders/venom_fps_overlay_cs.hlsl b/src/graphics/d3d12/shaders/venom_fps_overlay_cs.hlsl
+new file mode 100644
+index 0000000..52b449b
+--- /dev/null
++++ b/src/graphics/d3d12/shaders/venom_fps_overlay_cs.hlsl
+@@ -0,0 +1,67 @@
++// Venom v019-graphics: FPS counter overlay.
++// Draws a small opaque box with up to 8 glyphs (5x7 bitmap font, scaled by `pixel`) into the
++// final guest output, once per eye: z = eye index, eye e at x offset e * eye_width. Drawn after
++// the SBS composition, at the same eye-local position in both halves (zero parallax). Write-only
++// (no typed UAV loads of the R10G10B10A2 guest output).
++// Glyph indices: 0-9 digits, 10 'F', 11 'P', 12 'S', 13 space, 14 '.', 15 '-'.
++
++cbuffer VenomFpsOverlayConstants : register(b0) {
++  uint2 origin;       // top-left of the box in eye pixels
++  uint pixel;         // glyph pixel size in output pixels (>= 1)
++  uint eye_width;     // x offset of the next eye
++  uint char_count;    // glyphs in use (<= 8)
++  uint glyphs_lo;     // glyphs 0-3, 8 bits each (glyph 0 in the low byte)
++  uint glyphs_hi;     // glyphs 4-7
++  uint output_size;   // output width | height << 16 (clip)
++};
++
++RWTexture2D<unorm float4> dest : register(u0);
++
++// 7 rows of 5 bits per glyph, bit 4 = leftmost column.
++static const uint kFont[16 * 7] = {
++  0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E,  // 0
++  0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E,  // 1
++  0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F,  // 2
++  0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E,  // 3
++  0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02,  // 4
++  0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E,  // 5
++  0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E,  // 6
++  0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08,  // 7
++  0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E,  // 8
++  0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C,  // 9
++  0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10,  // F
++  0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10,  // P
++  0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E,  // S
++  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  // space
++  0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C,  // .
++  0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00,  // -
++};
++
++[numthreads(8, 8, 1)]
++void main(uint3 id : SV_DispatchThreadID) {
++  uint p = max(pixel, 1u);
++  // Box in glyph pixels: 1 px border, 6 px per glyph cell (5 + 1 spacing), 7 + 2 rows.
++  uint box_w = (char_count * 6u + 1u) * p;
++  uint box_h = 9u * p;
++  if (id.x >= box_w || id.y >= box_h) {
++    return;
++  }
++  uint2 out_xy = uint2(origin.x + id.z * eye_width + id.x, origin.y + id.y);
++  if (out_xy.x >= (output_size & 0xFFFFu) || out_xy.y >= (output_size >> 16)) {
++    return;
++  }
++  uint gx = id.x / p;  // glyph-pixel coordinates inside the box
++  uint gy = id.y / p;
++  bool lit = false;
++  if (gx >= 1u && gy >= 1u && gy <= 7u) {
++    uint cell = (gx - 1u) / 6u;
++    uint col = (gx - 1u) % 6u;
++    if (cell < char_count && col < 5u) {
++      uint packed = cell < 4u ? glyphs_lo : glyphs_hi;
++      uint glyph = (packed >> ((cell & 3u) * 8u)) & 15u;
++      uint row = kFont[glyph * 7u + (gy - 1u)];
++      lit = ((row >> (4u - col)) & 1u) != 0u;
++    }
++  }
++  dest[out_xy] = lit ? float4(1.0f, 0.92f, 0.25f, 1.0f) : float4(0.0f, 0.0f, 0.0f, 1.0f);
++}
+diff --git a/src/graphics/d3d12/shaders/venom_fps_overlay_cs.h b/src/graphics/d3d12/shaders/venom_fps_overlay_cs.h
+new file mode 100644
+index 0000000..85fb860
+--- /dev/null
++++ b/src/graphics/d3d12/shaders/venom_fps_overlay_cs.h
+@@ -0,0 +1,908 @@
++#if 0
++//
++// Generated by Microsoft (R) HLSL Shader Compiler 10.1
++//
++//
++// Buffer Definitions: 
++//
++// cbuffer VenomFpsOverlayConstants
++// {
++//
++//   uint2 origin;                      // Offset:    0 Size:     8
++//   uint pixel;                        // Offset:    8 Size:     4
++//   uint eye_width;                    // Offset:   12 Size:     4
++//   uint char_count;                   // Offset:   16 Size:     4
++//   uint glyphs_lo;                    // Offset:   20 Size:     4
++//   uint glyphs_hi;                    // Offset:   24 Size:     4
++//   uint output_size;                  // Offset:   28 Size:     4
++//
++// }
++//
++//
++// Resource Bindings:
++//
++// Name                                 Type  Format         Dim      ID      HLSL Bind  Count
++// ------------------------------ ---------- ------- ----------- ------- -------------- ------
++// dest                                  UAV  unorm4          2d      U0             u0      1 
++// VenomFpsOverlayConstants          cbuffer      NA          NA     CB0            cb0      1 
++//
++//
++//
++// Input signature:
++//
++// Name                 Index   Mask Register SysValue  Format   Used
++// -------------------- ----- ------ -------- -------- ------- ------
++// no Input
++//
++// Output signature:
++//
++// Name                 Index   Mask Register SysValue  Format   Used
++// -------------------- ----- ------ -------- -------- ------- ------
++// no Output
++cs_5_1
++dcl_globalFlags refactoringAllowed
++dcl_immediateConstantBuffer { { 14, 0, 0, 0},
++                              { 17, 0, 0, 0},
++                              { 19, 0, 0, 0},
++                              { 21, 0, 0, 0},
++                              { 25, 0, 0, 0},
++                              { 17, 0, 0, 0},
++                              { 14, 0, 0, 0},
++                              { 4, 0, 0, 0},
++                              { 12, 0, 0, 0},
++                              { 4, 0, 0, 0},
++                              { 4, 0, 0, 0},
++                              { 4, 0, 0, 0},
++                              { 4, 0, 0, 0},
++                              { 14, 0, 0, 0},
++                              { 14, 0, 0, 0},
++                              { 17, 0, 0, 0},
++                              { 1, 0, 0, 0},
++                              { 2, 0, 0, 0},
++                              { 4, 0, 0, 0},
++                              { 8, 0, 0, 0},
++                              { 31, 0, 0, 0},
++                              { 31, 0, 0, 0},
++                              { 2, 0, 0, 0},
++                              { 4, 0, 0, 0},
++                              { 2, 0, 0, 0},
++                              { 1, 0, 0, 0},
++                              { 17, 0, 0, 0},
++                              { 14, 0, 0, 0},
++                              { 2, 0, 0, 0},
++                              { 6, 0, 0, 0},
++                              { 10, 0, 0, 0},
++                              { 18, 0, 0, 0},
++                              { 31, 0, 0, 0},
++                              { 2, 0, 0, 0},
++                              { 2, 0, 0, 0},
++                              { 31, 0, 0, 0},
++                              { 16, 0, 0, 0},
++                              { 30, 0, 0, 0},
++                              { 1, 0, 0, 0},
++                              { 1, 0, 0, 0},
++                              { 17, 0, 0, 0},
++                              { 14, 0, 0, 0},
++                              { 6, 0, 0, 0},
++                              { 8, 0, 0, 0},
++                              { 16, 0, 0, 0},
++                              { 30, 0, 0, 0},
++                              { 17, 0, 0, 0},
++                              { 17, 0, 0, 0},
++                              { 14, 0, 0, 0},
++                              { 31, 0, 0, 0},
++                              { 1, 0, 0, 0},
++                              { 2, 0, 0, 0},
++                              { 4, 0, 0, 0},
++                              { 8, 0, 0, 0},
++                              { 8, 0, 0, 0},
++                              { 8, 0, 0, 0},
++                              { 14, 0, 0, 0},
++                              { 17, 0, 0, 0},
++                              { 17, 0, 0, 0},
++                              { 14, 0, 0, 0},
++                              { 17, 0, 0, 0},
++                              { 17, 0, 0, 0},
++                              { 14, 0, 0, 0},
++                              { 14, 0, 0, 0},
++                              { 17, 0, 0, 0},
++                              { 17, 0, 0, 0},
++                              { 15, 0, 0, 0},
++                              { 1, 0, 0, 0},
++                              { 2, 0, 0, 0},
++                              { 12, 0, 0, 0},
++                              { 31, 0, 0, 0},
++                              { 16, 0, 0, 0},
++                              { 16, 0, 0, 0},
++                              { 30, 0, 0, 0},
++                              { 16, 0, 0, 0},
++                              { 16, 0, 0, 0},
++                              { 16, 0, 0, 0},
++                              { 30, 0, 0, 0},
++                              { 17, 0, 0, 0},
++                              { 17, 0, 0, 0},
++                              { 30, 0, 0, 0},
++                              { 16, 0, 0, 0},
++                              { 16, 0, 0, 0},
++                              { 16, 0, 0, 0},
++                              { 15, 0, 0, 0},
++                              { 16, 0, 0, 0},
++                              { 16, 0, 0, 0},
++                              { 14, 0, 0, 0},
++                              { 1, 0, 0, 0},
++                              { 1, 0, 0, 0},
++                              { 30, 0, 0, 0},
++                              { 0, 0, 0, 0},
++                              { 0, 0, 0, 0},
++                              { 0, 0, 0, 0},
++                              { 0, 0, 0, 0},
++                              { 0, 0, 0, 0},
++                              { 0, 0, 0, 0},
++                              { 0, 0, 0, 0},
++                              { 0, 0, 0, 0},
++                              { 0, 0, 0, 0},
++                              { 0, 0, 0, 0},
++                              { 0, 0, 0, 0},
++                              { 0, 0, 0, 0},
++                              { 12, 0, 0, 0},
++                              { 12, 0, 0, 0},
++                              { 0, 0, 0, 0},
++                              { 0, 0, 0, 0},
++                              { 0, 0, 0, 0},
++                              { 31, 0, 0, 0},
++                              { 0, 0, 0, 0},
++                              { 0, 0, 0, 0},
++                              { 0, 0, 0, 0} }
++dcl_constantbuffer CB0[0:0][2], immediateIndexed, space=0
++dcl_uav_typed_texture2d (unorm,unorm,unorm,unorm) U0[0:0], space=0
++dcl_input vThreadID.xyz
++dcl_temps 3
++dcl_thread_group 8, 8, 1
++umax r0.x, CB0[0][0].z, l(1)
++imad r0.y, CB0[0][1].x, l(6), l(1)
++imul null, r0.y, r0.x, r0.y
++imul null, r0.z, r0.x, l(9)
++uge r0.yz, vThreadID.xxyx, r0.yyzy
++or r0.y, r0.z, r0.y
++if_nz r0.y
++  ret 
++endif 
++imad r0.y, vThreadID.z, CB0[0][0].w, CB0[0][0].x
++iadd r1.x, r0.y, vThreadID.x
++iadd r1.yzw, vThreadID.yyyy, CB0[0][0].yyyy
++and r0.y, CB0[0][1].w, l(0x0000ffff)
++ushr r0.z, CB0[0][1].w, l(16)
++uge r0.yz, r1.xxwx, r0.yyzy
++or r0.y, r0.z, r0.y
++if_nz r0.y
++  ret 
++endif 
++udiv r0.xy, null, vThreadID.xyxx, r0.xxxx
++uge r0.zw, r0.xxxy, l(0, 0, 1, 1)
++and r0.z, r0.w, r0.z
++uge r0.w, l(7), r0.y
++and r0.z, r0.w, r0.z
++if_nz r0.z
++  iadd r0.x, r0.x, l(-1)
++  udiv r0.x, r2.x, r0.x, l(6)
++  ult r0.z, r0.x, CB0[0][1].x
++  ult r0.w, r2.x, l(5)
++  and r0.z, r0.w, r0.z
++  if_nz r0.z
++    ult r0.z, r0.x, l(4)
++    movc r0.z, r0.z, CB0[0][1].y, CB0[0][1].z
++    bfi r0.x, l(2), l(3), r0.x, l(0)
++    ushr r0.x, r0.z, r0.x
++    and r0.x, r0.x, l(15)
++    imad r0.x, r0.x, l(7), r0.y
++    iadd r0.x, r0.x, l(-1)
++    iadd r0.y, -r2.x, l(4)
++    ushr r0.x, icb[r0.x + 0].x, r0.y
++    and r0.x, r0.x, l(1)
++    ine r0.x, r0.x, l(0)
++  else 
++    mov r0.x, l(0)
++  endif 
++else 
++  mov r0.x, l(0)
++endif 
++movc r0.xyzw, r0.xxxx, l(1.000000,0.920000,0.250000,1.000000), l(0,0,0,1.000000)
++store_uav_typed U0[0].xyzw, r1.xyzw, r0.xyzw
++ret 
++// Approximately 51 instruction slots used
++#endif
++
++const BYTE venom_fps_overlay_cs[] =
++{
++     68,  88,  66,  67,  58, 129, 
++     37, 208, 225,  63,  65, 213, 
++    165, 255,  25,  74, 227,  15, 
++    178, 143,   1,   0,   0,   0, 
++     48,  16,   0,   0,   5,   0, 
++      0,   0,  52,   0,   0,   0, 
++    220,   2,   0,   0, 236,   2, 
++      0,   0, 252,   2,   0,   0, 
++    148,  15,   0,   0,  82,  68, 
++     69,  70, 160,   2,   0,   0, 
++      1,   0,   0,   0, 172,   0, 
++      0,   0,   2,   0,   0,   0, 
++     60,   0,   0,   0,   1,   5, 
++     83,  67,   0, 133,   0,   0, 
++    117,   2,   0,   0,  19,  19, 
++     68,  37,  60,   0,   0,   0, 
++     24,   0,   0,   0,  40,   0, 
++      0,   0,  40,   0,   0,   0, 
++     36,   0,   0,   0,  12,   0, 
++      0,   0,   0,   0,   0,   0, 
++    140,   0,   0,   0,   4,   0, 
++      0,   0,   1,   0,   0,   0, 
++      4,   0,   0,   0, 255, 255, 
++    255, 255,   0,   0,   0,   0, 
++      1,   0,   0,   0,  12,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0, 145,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   1,   0, 
++      0,   0,   1,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0, 100, 101, 115, 116, 
++      0,  86, 101, 110, 111, 109, 
++     70, 112, 115,  79, 118, 101, 
++    114, 108,  97, 121,  67, 111, 
++    110, 115, 116,  97, 110, 116, 
++    115,   0, 171, 171, 145,   0, 
++      0,   0,   7,   0,   0,   0, 
++    196,   0,   0,   0,  32,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0, 220,   1, 
++      0,   0,   0,   0,   0,   0, 
++      8,   0,   0,   0,   2,   0, 
++      0,   0, 236,   1,   0,   0, 
++      0,   0,   0,   0, 255, 255, 
++    255, 255,   0,   0,   0,   0, 
++    255, 255, 255, 255,   0,   0, 
++      0,   0,  16,   2,   0,   0, 
++      8,   0,   0,   0,   4,   0, 
++      0,   0,   2,   0,   0,   0, 
++     28,   2,   0,   0,   0,   0, 
++      0,   0, 255, 255, 255, 255, 
++      0,   0,   0,   0, 255, 255, 
++    255, 255,   0,   0,   0,   0, 
++     64,   2,   0,   0,  12,   0, 
++      0,   0,   4,   0,   0,   0, 
++      2,   0,   0,   0,  28,   2, 
++      0,   0,   0,   0,   0,   0, 
++    255, 255, 255, 255,   0,   0, 
++      0,   0, 255, 255, 255, 255, 
++      0,   0,   0,   0,  74,   2, 
++      0,   0,  16,   0,   0,   0, 
++      4,   0,   0,   0,   2,   0, 
++      0,   0,  28,   2,   0,   0, 
++      0,   0,   0,   0, 255, 255, 
++    255, 255,   0,   0,   0,   0, 
++    255, 255, 255, 255,   0,   0, 
++      0,   0,  85,   2,   0,   0, 
++     20,   0,   0,   0,   4,   0, 
++      0,   0,   2,   0,   0,   0, 
++     28,   2,   0,   0,   0,   0, 
++      0,   0, 255, 255, 255, 255, 
++      0,   0,   0,   0, 255, 255, 
++    255, 255,   0,   0,   0,   0, 
++     95,   2,   0,   0,  24,   0, 
++      0,   0,   4,   0,   0,   0, 
++      2,   0,   0,   0,  28,   2, 
++      0,   0,   0,   0,   0,   0, 
++    255, 255, 255, 255,   0,   0, 
++      0,   0, 255, 255, 255, 255, 
++      0,   0,   0,   0, 105,   2, 
++      0,   0,  28,   0,   0,   0, 
++      4,   0,   0,   0,   2,   0, 
++      0,   0,  28,   2,   0,   0, 
++      0,   0,   0,   0, 255, 255, 
++    255, 255,   0,   0,   0,   0, 
++    255, 255, 255, 255,   0,   0, 
++      0,   0, 111, 114, 105, 103, 
++    105, 110,   0, 117, 105, 110, 
++    116,  50,   0, 171, 171, 171, 
++      1,   0,  19,   0,   1,   0, 
++      2,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0, 227,   1,   0,   0, 
++    112, 105, 120, 101, 108,   0, 
++    100, 119, 111, 114, 100,   0, 
++      0,   0,  19,   0,   1,   0, 
++      1,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  22,   2,   0,   0, 
++    101, 121, 101,  95, 119, 105, 
++    100, 116, 104,   0,  99, 104, 
++     97, 114,  95,  99, 111, 117, 
++    110, 116,   0, 103, 108, 121, 
++    112, 104, 115,  95, 108, 111, 
++      0, 103, 108, 121, 112, 104, 
++    115,  95, 104, 105,   0, 111, 
++    117, 116, 112, 117, 116,  95, 
++    115, 105, 122, 101,   0,  77, 
++    105,  99, 114, 111, 115, 111, 
++    102, 116,  32,  40,  82,  41, 
++     32,  72,  76,  83,  76,  32, 
++     83, 104,  97, 100, 101, 114, 
++     32,  67, 111, 109, 112, 105, 
++    108, 101, 114,  32,  49,  48, 
++     46,  49,   0, 171, 171, 171, 
++     73,  83,  71,  78,   8,   0, 
++      0,   0,   0,   0,   0,   0, 
++      8,   0,   0,   0,  79,  83, 
++     71,  78,   8,   0,   0,   0, 
++      0,   0,   0,   0,   8,   0, 
++      0,   0,  83,  72,  69,  88, 
++    144,  12,   0,   0,  81,   0, 
++      5,   0,  36,   3,   0,   0, 
++    106,   8,   0,   1,  53,  24, 
++      0,   0, 194,   1,   0,   0, 
++     14,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  17,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  19,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     21,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  25,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  17,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     14,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   4,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  12,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      4,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   4,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   4,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      4,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  14,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  14,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     17,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   1,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   2,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      4,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   8,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  31,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     31,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   2,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   4,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      2,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   1,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  17,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     14,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   2,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   6,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     10,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  18,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  31,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      2,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   2,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  31,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     16,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  30,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   1,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      1,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  17,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  14,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      6,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   8,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  16,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     30,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  17,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  17,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     14,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  31,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   1,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      2,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   4,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   8,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      8,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   8,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  14,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     17,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  17,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  14,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     17,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  17,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  14,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     14,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  17,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  17,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     15,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   1,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   2,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     12,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  31,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  16,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     16,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  30,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  16,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     16,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  16,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  30,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     17,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  17,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  30,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     16,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  16,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  16,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     15,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  16,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  16,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     14,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   1,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   1,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     30,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  12,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  12,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++     31,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  89,   0, 
++      0,   7,  70, 142,  48,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      2,   0,   0,   0,   0,   0, 
++      0,   0, 156,  24,   0,   7, 
++     70, 238,  49,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  17,  17, 
++      0,   0,   0,   0,   0,   0, 
++     95,   0,   0,   2, 114,   0, 
++      2,   0, 104,   0,   0,   2, 
++      3,   0,   0,   0, 155,   0, 
++      0,   4,   8,   0,   0,   0, 
++      8,   0,   0,   0,   1,   0, 
++      0,   0,  83,   0,   0,   9, 
++     18,   0,  16,   0,   0,   0, 
++      0,   0,  42, 128,  48,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      1,  64,   0,   0,   1,   0, 
++      0,   0,  35,   0,   0,  11, 
++     34,   0,  16,   0,   0,   0, 
++      0,   0,  10, 128,  48,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   1,   0,   0,   0, 
++      1,  64,   0,   0,   6,   0, 
++      0,   0,   1,  64,   0,   0, 
++      1,   0,   0,   0,  38,   0, 
++      0,   8,   0, 208,   0,   0, 
++     34,   0,  16,   0,   0,   0, 
++      0,   0,  10,   0,  16,   0, 
++      0,   0,   0,   0,  26,   0, 
++     16,   0,   0,   0,   0,   0, 
++     38,   0,   0,   8,   0, 208, 
++      0,   0,  66,   0,  16,   0, 
++      0,   0,   0,   0,  10,   0, 
++     16,   0,   0,   0,   0,   0, 
++      1,  64,   0,   0,   9,   0, 
++      0,   0,  80,   0,   0,   6, 
++     98,   0,  16,   0,   0,   0, 
++      0,   0,   6,   1,   2,   0, 
++     86,   6,  16,   0,   0,   0, 
++      0,   0,  60,   0,   0,   7, 
++     34,   0,  16,   0,   0,   0, 
++      0,   0,  42,   0,  16,   0, 
++      0,   0,   0,   0,  26,   0, 
++     16,   0,   0,   0,   0,   0, 
++     31,   0,   4,   3,  26,   0, 
++     16,   0,   0,   0,   0,   0, 
++     62,   0,   0,   1,  21,   0, 
++      0,   1,  35,   0,   0,  12, 
++     34,   0,  16,   0,   0,   0, 
++      0,   0,  42,   0,   2,   0, 
++     58, 128,  48,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,  10, 128, 
++     48,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  30,   0,   0,   6, 
++     18,   0,  16,   0,   1,   0, 
++      0,   0,  26,   0,  16,   0, 
++      0,   0,   0,   0,  10,   0, 
++      2,   0,  30,   0,   0,   8, 
++    226,   0,  16,   0,   1,   0, 
++      0,   0,  86,   5,   2,   0, 
++     86, 133,  48,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   1,   0, 
++      0,   9,  34,   0,  16,   0, 
++      0,   0,   0,   0,  58, 128, 
++     48,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   1,   0, 
++      0,   0,   1,  64,   0,   0, 
++    255, 255,   0,   0,  85,   0, 
++      0,   9,  66,   0,  16,   0, 
++      0,   0,   0,   0,  58, 128, 
++     48,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   1,   0, 
++      0,   0,   1,  64,   0,   0, 
++     16,   0,   0,   0,  80,   0, 
++      0,   7,  98,   0,  16,   0, 
++      0,   0,   0,   0,   6,   3, 
++     16,   0,   1,   0,   0,   0, 
++     86,   6,  16,   0,   0,   0, 
++      0,   0,  60,   0,   0,   7, 
++     34,   0,  16,   0,   0,   0, 
++      0,   0,  42,   0,  16,   0, 
++      0,   0,   0,   0,  26,   0, 
++     16,   0,   0,   0,   0,   0, 
++     31,   0,   4,   3,  26,   0, 
++     16,   0,   0,   0,   0,   0, 
++     62,   0,   0,   1,  21,   0, 
++      0,   1,  78,   0,   0,   7, 
++     50,   0,  16,   0,   0,   0, 
++      0,   0,   0, 208,   0,   0, 
++     70,   0,   2,   0,   6,   0, 
++     16,   0,   0,   0,   0,   0, 
++     80,   0,   0,  10, 194,   0, 
++     16,   0,   0,   0,   0,   0, 
++      6,   4,  16,   0,   0,   0, 
++      0,   0,   2,  64,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   1,   0,   0,   0, 
++      1,   0,   0,   0,   1,   0, 
++      0,   7,  66,   0,  16,   0, 
++      0,   0,   0,   0,  58,   0, 
++     16,   0,   0,   0,   0,   0, 
++     42,   0,  16,   0,   0,   0, 
++      0,   0,  80,   0,   0,   7, 
++    130,   0,  16,   0,   0,   0, 
++      0,   0,   1,  64,   0,   0, 
++      7,   0,   0,   0,  26,   0, 
++     16,   0,   0,   0,   0,   0, 
++      1,   0,   0,   7,  66,   0, 
++     16,   0,   0,   0,   0,   0, 
++     58,   0,  16,   0,   0,   0, 
++      0,   0,  42,   0,  16,   0, 
++      0,   0,   0,   0,  31,   0, 
++      4,   3,  42,   0,  16,   0, 
++      0,   0,   0,   0,  30,   0, 
++      0,   7,  18,   0,  16,   0, 
++      0,   0,   0,   0,  10,   0, 
++     16,   0,   0,   0,   0,   0, 
++      1,  64,   0,   0, 255, 255, 
++    255, 255,  78,   0,   0,   9, 
++     18,   0,  16,   0,   0,   0, 
++      0,   0,  18,   0,  16,   0, 
++      2,   0,   0,   0,  10,   0, 
++     16,   0,   0,   0,   0,   0, 
++      1,  64,   0,   0,   6,   0, 
++      0,   0,  79,   0,   0,   9, 
++     66,   0,  16,   0,   0,   0, 
++      0,   0,  10,   0,  16,   0, 
++      0,   0,   0,   0,  10, 128, 
++     48,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   1,   0, 
++      0,   0,  79,   0,   0,   7, 
++    130,   0,  16,   0,   0,   0, 
++      0,   0,  10,   0,  16,   0, 
++      2,   0,   0,   0,   1,  64, 
++      0,   0,   5,   0,   0,   0, 
++      1,   0,   0,   7,  66,   0, 
++     16,   0,   0,   0,   0,   0, 
++     58,   0,  16,   0,   0,   0, 
++      0,   0,  42,   0,  16,   0, 
++      0,   0,   0,   0,  31,   0, 
++      4,   3,  42,   0,  16,   0, 
++      0,   0,   0,   0,  79,   0, 
++      0,   7,  66,   0,  16,   0, 
++      0,   0,   0,   0,  10,   0, 
++     16,   0,   0,   0,   0,   0, 
++      1,  64,   0,   0,   4,   0, 
++      0,   0,  55,   0,   0,  13, 
++     66,   0,  16,   0,   0,   0, 
++      0,   0,  42,   0,  16,   0, 
++      0,   0,   0,   0,  26, 128, 
++     48,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   1,   0, 
++      0,   0,  42, 128,  48,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   1,   0,   0,   0, 
++    140,   0,   0,  11,  18,   0, 
++     16,   0,   0,   0,   0,   0, 
++      1,  64,   0,   0,   2,   0, 
++      0,   0,   1,  64,   0,   0, 
++      3,   0,   0,   0,  10,   0, 
++     16,   0,   0,   0,   0,   0, 
++      1,  64,   0,   0,   0,   0, 
++      0,   0,  85,   0,   0,   7, 
++     18,   0,  16,   0,   0,   0, 
++      0,   0,  42,   0,  16,   0, 
++      0,   0,   0,   0,  10,   0, 
++     16,   0,   0,   0,   0,   0, 
++      1,   0,   0,   7,  18,   0, 
++     16,   0,   0,   0,   0,   0, 
++     10,   0,  16,   0,   0,   0, 
++      0,   0,   1,  64,   0,   0, 
++     15,   0,   0,   0,  35,   0, 
++      0,   9,  18,   0,  16,   0, 
++      0,   0,   0,   0,  10,   0, 
++     16,   0,   0,   0,   0,   0, 
++      1,  64,   0,   0,   7,   0, 
++      0,   0,  26,   0,  16,   0, 
++      0,   0,   0,   0,  30,   0, 
++      0,   7,  18,   0,  16,   0, 
++      0,   0,   0,   0,  10,   0, 
++     16,   0,   0,   0,   0,   0, 
++      1,  64,   0,   0, 255, 255, 
++    255, 255,  30,   0,   0,   8, 
++     34,   0,  16,   0,   0,   0, 
++      0,   0,  10,   0,  16, 128, 
++     65,   0,   0,   0,   2,   0, 
++      0,   0,   1,  64,   0,   0, 
++      4,   0,   0,   0,  85,   0, 
++      0,   8,  18,   0,  16,   0, 
++      0,   0,   0,   0,  10, 144, 
++    144,   0,  10,   0,  16,   0, 
++      0,   0,   0,   0,  26,   0, 
++     16,   0,   0,   0,   0,   0, 
++      1,   0,   0,   7,  18,   0, 
++     16,   0,   0,   0,   0,   0, 
++     10,   0,  16,   0,   0,   0, 
++      0,   0,   1,  64,   0,   0, 
++      1,   0,   0,   0,  39,   0, 
++      0,   7,  18,   0,  16,   0, 
++      0,   0,   0,   0,  10,   0, 
++     16,   0,   0,   0,   0,   0, 
++      1,  64,   0,   0,   0,   0, 
++      0,   0,  18,   0,   0,   1, 
++     54,   0,   0,   5,  18,   0, 
++     16,   0,   0,   0,   0,   0, 
++      1,  64,   0,   0,   0,   0, 
++      0,   0,  21,   0,   0,   1, 
++     18,   0,   0,   1,  54,   0, 
++      0,   5,  18,   0,  16,   0, 
++      0,   0,   0,   0,   1,  64, 
++      0,   0,   0,   0,   0,   0, 
++     21,   0,   0,   1,  55,   0, 
++      0,  15, 242,   0,  16,   0, 
++      0,   0,   0,   0,   6,   0, 
++     16,   0,   0,   0,   0,   0, 
++      2,  64,   0,   0,   0,   0, 
++    128,  63,  31, 133, 107,  63, 
++      0,   0, 128,  62,   0,   0, 
++    128,  63,   2,  64,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0, 128,  63, 164,   0, 
++      0,   8, 242, 224,  33,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,  70,  14,  16,   0, 
++      1,   0,   0,   0,  70,  14, 
++     16,   0,   0,   0,   0,   0, 
++     62,   0,   0,   1,  83,  84, 
++     65,  84, 148,   0,   0,   0, 
++     51,   0,   0,   0,   3,   0, 
++      0,   0, 112,   0,   0,   0, 
++      1,   0,   0,   0,   0,   0, 
++      0,   0,  11,   0,   0,   0, 
++     20,   0,   0,   0,   5,   0, 
++      0,   0,   4,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   2,   0, 
++      0,   0,   2,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      0,   0,   0,   0,   0,   0, 
++      1,   0,   0,   0
++};

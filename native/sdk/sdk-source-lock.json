@@ -29,7 +29,7 @@
   "stacks": {
     "runtime": {
       "patch": "runtime/sdk.patch",
-      "patchSha256": "9510b6f80890e633c949b2e98c1843ef8dc29f3a4a9cad57d4ed8b8d51a600fd",
+      "patchSha256": "7caf62d22a62d298e4961637d3b4dd375a9ef644c1a78518dfd1331b27fad295",
       "files": [
         {
           "path": "CMakeLists.txt",
@@ -136,7 +136,7 @@
         {
           "path": "src/filesystem/virtual_file_system.cpp",
           "beforeSha256": "461fd8f5d9b0077847ac477a6f106556bae4c4af0a3c7f70c4467946966a2d51",
-          "afterSha256": "9d4831081276b46094c521cff5abc60cf32b374c88aa30029803e44ca01c04e5",
+          "afterSha256": "49c81f801c0123ee850100ac91b8f8d0a19ab86bd754017e4378c0726437cf09",
           "newFile": false
         },
         {
@@ -178,13 +178,13 @@
         {
           "path": "src/input/input_system.cpp",
           "beforeSha256": "a2101f593abff808585a78de1aa1c25e41521fd4ed9be45f2102a6c968d033dc",
-          "afterSha256": "f939898d5ba75d5efd4a02e16060ce2fa4421e27c7662cc953b2458e69583088",
+          "afterSha256": "92ad677bf66f8e0c9bc9941456dced1684a195ea8060b33719efc5f1a6797d00",
           "newFile": false
         },
         {
           "path": "src/input/mnk/mnk_input_driver.cpp",
           "beforeSha256": "3d1f0fb599817771dc583d790fd15630b54c51e068308e8b9260dfc31c6f9939",
-          "afterSha256": "00bab682802f9c43f64832fc3cb2384d568cbbab130d444debdb88979bdb5f39",
+          "afterSha256": "b36d29d6adaa5ca5556be5dced822ec9e7a25c691a240a8ee4fcd6b2435abe5c",
           "newFile": false
         },
         {
@@ -244,7 +244,7 @@
         {
           "path": "src/system/runtime.cpp",
           "beforeSha256": "f55bd64cf055f7ad288c282883e94feec8fb53631a6807654f7a516ec7ab4af7",
-          "afterSha256": "6af12b3a26a8d9897119b2226af7881ba7fba004ca8ba5027ba993806a03f16b",
+          "afterSha256": "22ed328337c6ace9164c295c6cd4701d9a200e3ea531c61ae9f6ed625408ed11",
           "newFile": false
         },
         {
@@ -268,7 +268,7 @@
         {
           "path": "src/ui/d3d12/d3d12_presenter.cpp",
           "beforeSha256": "1763e91f87470754c3943e0e2443a59fa8848f816ee8f4937d08c0d3174dd502",
-          "afterSha256": "4b6091851a98f101bc3108a853f0f45500c4f58298b4a09848f3ce5c039c3148",
+          "afterSha256": "22e4589323648b413fe67be1d6296f2df9105b45100d7b342f978f954b4d6dd7",
           "newFile": false
         },
         {
@@ -280,7 +280,7 @@
         {
           "path": "src/ui/presenter.cpp",
           "beforeSha256": "59fbdfbbe8eea7d589976bf1fd019d786cc7f1bbed154c6a6a16e18adbdad8d4",
-          "afterSha256": "75acef4792936d393e47f18c9e3e130601731c4c73c8ca66dd814f6cdfbf7e88",
+          "afterSha256": "c499ab7fb63ca084cb63aee53a3070b940617fc76670df97bf9fefd054dfbf47",
           "newFile": false
         },
         {
@@ -324,9 +324,15 @@
           "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
           "afterSha256": "ae982ad1d5ddbf638a44c9aba64690f1c13dd97090c65c9d58fc90266b001d55",
           "newFile": true
+        },
+        {
+          "path": "include/rex/input/mnk/mnk_input_driver.h",
+          "beforeSha256": "b91ac65d89760bdfb1a59d83a5dd2e5c1f1eb3f7d8ea93a514c68c49075fcf9c",
+          "afterSha256": "b98200f1d21e23d55b602477128b1b9487bed6aec470ee958785e129a16dd93d",
+          "newFile": false
         }
       ],
-      "verification": "PASS git apply --check, apply, all normalized after hashes match",
+      "verification": "PASS git apply --check, apply, all normalized after hashes match (v0.1.9: v0.1.8 runtime patch plus v019-controls input_system.cpp (vibration switch, controller bindings venom_pad_*), mnk_input_driver.cpp/.h, virtual_file_system.cpp button-prompt redirects and v019-graphics d3d12_presenter.cpp venom_vsync)",
       "thirdPartyDependencyFilesVerified": 1172,
       "thirdPartyModifiedSources": [],
       "symlinksToMaterialize": [
@@ -337,11 +343,374 @@
         "thirdparty/libmspack/cabextract/mspack/readbits.h",
         "thirdparty/libmspack/cabextract/mspack/readhuff.h",
         "thirdparty/libmspack/cabextract/mspack/system.h"
-      ]
+      ],
+      "m04": {
+        "patch": "runtime/venom-m04.patch",
+        "patchSha256": "ee6726c3bcc98e382587c68a9e77e1400c32dab2c5b35de7e6296be220146401",
+        "files": [
+          {
+            "path": "CMakeLists.txt",
+            "afterSha256": "0c5c1d64a3a64f30e68eed7d5977614f338221c74fa3780b11ebe4fd93fada09",
+            "newFile": false
+          },
+          {
+            "path": "include/rex/ppc/context.h",
+            "afterSha256": "b1ee79b39b2db43f29ae6f04304aa19336ab62fc259ce8282f2863be64529213",
+            "newFile": false
+          },
+          {
+            "path": "include/rex/ppc/vector_fma.h",
+            "afterSha256": "e319f05a8d5e299eb3060f57cf775ba6e8a3e7569c707d480fd4d4062a1303e9",
+            "newFile": false
+          },
+          {
+            "path": "include/rex/ppc/venom_fp.h",
+            "afterSha256": "2a67eeaea0a7dfcf5079b142a7550e92e069689b3d575b376d18aa4e1a709675",
+            "newFile": true
+          },
+          {
+            "path": "include/rex/ppc/venom_fp_tables.inc",
+            "afterSha256": "6e587d8b9974fb61aa9a9c30054b5ba62caa9967e8df0e0e429a40ae2e7e5729",
+            "newFile": true
+          },
+          {
+            "path": "include/rex/system/format.h",
+            "afterSha256": "e2efbc67ad1182cc1b8e7e04186f7f9aacddf98a5f186faf39272ff26e6479b1",
+            "newFile": false
+          },
+          {
+            "path": "include/rex/system/venom_format.h",
+            "afterSha256": "62d02dfa0ec50d6d87859a4013c3cdcfd16005d06678cdb995e4cb6d3ad4621f",
+            "newFile": true
+          },
+          {
+            "path": "src/codegen/builders/floating_point.cpp",
+            "afterSha256": "84314626e764be7412655e3590a91ff7c945442014b103364e4217ca54d94262",
+            "newFile": false
+          },
+          {
+            "path": "src/codegen/builders/vector.cpp",
+            "afterSha256": "12947ccacd01f8b7a20d4c7ce76699194de9e70eef2a119909d6d29f8fed5d53",
+            "newFile": false
+          },
+          {
+            "path": "src/graphics/pipeline/shader/interpreter.cpp",
+            "afterSha256": "0406bc1e4875780cb40a19e43bba1bcfd463ac4526c9071020883be520c99960",
+            "newFile": false
+          },
+          {
+            "path": "src/kernel/crt/threading.cpp",
+            "afterSha256": "889609bc72e62a1203e1c2a0ea668e3494cce1b7aa282df721e4c58d59af3dd8",
+            "newFile": false
+          },
+          {
+            "path": "src/kernel/xboxkrnl/xboxkrnl_rtl.cpp",
+            "afterSha256": "a36d4dbdf45749c7b9528786bc3e10df70aa91f0263b90ce6dcedb2f1922c66e",
+            "newFile": false
+          },
+          {
+            "path": "src/system/function_dispatcher.cpp",
+            "afterSha256": "9c1a8dd52b202ed03036286751a4593531062e870d2a244d80e48b64e9bd238d",
+            "newFile": false
+          },
+          {
+            "path": "src/system/xthread.cpp",
+            "afterSha256": "9ddc385dcb48415aa2365db109deb07bf14a3b31de60c42daee5a0e18a790671",
+            "newFile": false
+          }
+        ]
+      },
+      "online": {
+        "patch": "runtime/venom-online.patch",
+        "patchSha256": "838a1dc4b21157c3891c823daa6f4447c2b1a5a1d7b2f6145ae0f25f359dd7e4",
+        "files": [
+          {
+            "path": "src/core/cvar.cpp",
+            "afterSha256": "f7b5fbe9bfb7ca31fbf3cd4697fa94038a4d08c039872bf993b25b0dc6526267",
+            "newFile": false
+          },
+          {
+            "path": "src/core/filesystem_win.cpp",
+            "afterSha256": "7f236d3a30719c260f5f65a5003692c3a00cdf999dd5797ab386cd14de74c5c7",
+            "newFile": false
+          },
+          {
+            "path": "src/core/logging.cpp",
+            "afterSha256": "1983e9591fbc28ce2a56760bf5e3525bda259d100f650962e49a25b36a9cbb35",
+            "newFile": false
+          },
+          {
+            "path": "src/core/mapped_memory_win.cpp",
+            "afterSha256": "11833b8c3adf9a13cccfe1e16deda93ca2008d27f8eb61a77358d8f1d1925e89",
+            "newFile": false
+          },
+          {
+            "path": "src/core/venom_log_privacy.h",
+            "afterSha256": "dce4507d72bf16e2cd88ecd72691f398bce00e5cc1c27cd1c6c76267acd36ed5",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/CMakeLists.txt",
+            "afterSha256": "a57700917543812cd0b1986dae6f93bdc68ba8ab7c45880d0187732e2cfc1b26",
+            "newFile": false
+          },
+          {
+            "path": "src/kernel/xam/apps/xgi_app.cpp",
+            "afterSha256": "3c16793c41288a72cf930459e9198c86b9911e3eeee15cf12ffa4b8f36e8d818",
+            "newFile": false
+          },
+          {
+            "path": "src/kernel/xam/apps/xlivebase_app.cpp",
+            "afterSha256": "0ea5f396ab43cd0fb208fa8568cd28c92428b3429decb583ab3134812695e567",
+            "newFile": false
+          },
+          {
+            "path": "src/kernel/xam/venom_blaze_gm.cpp",
+            "afterSha256": "2bc97ffdbbfb1361bc5bf1909aa46db6be6bc7c7ccc7fd0456b53462f4ef791e",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_blaze_gm.h",
+            "afterSha256": "d182d65a20aec4c71c4697bf5b1e871df2499b1f2394563890f7f88984b0be02",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_blaze_gyms.cpp",
+            "afterSha256": "b18390942444d4a1d0773a43316ee0988bfe3326a28d394e7747418c6b404426",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_blaze_gyms.h",
+            "afterSha256": "ce58c6f77868e203bd84d7546f47cc6dc1ddffd92a47c9cfc874792c19322ae5",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_blaze_heat2.cpp",
+            "afterSha256": "5205d557c929033b5798d1fc23ff56fbd2ec45548923aa9a7d2563f069c689e2",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_blaze_heat2.h",
+            "afterSha256": "1b0c4a9c0cea6c2929df578d35f5d3ff7de60478513e37a8a6dc5abda21e0107",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_blaze_server.cpp",
+            "afterSha256": "f090396192c9fee5e69e4fcabce7018e83e41e0f032cf5b0a57b1044ad90568f",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_blaze_server.h",
+            "afterSha256": "a70a4b089e17fc5f65710fcdc227b837ad6cec78521e18242aa15193a4f44e3f",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_gym_abi.h",
+            "afterSha256": "dc9d291d37daf598ce7b31e2ae86cb36a1a91a7c579b218ff7759ebe49b0ad4e",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_gym_bridge.cpp",
+            "afterSha256": "a8e5befca9014bef7eb2041878b880e39051b74e785d62b939ac39eb46800a1e",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_gym_bridge_internal.h",
+            "afterSha256": "93148deda57ad3cb731431d2d50e534e52009ab2e018c5502a16a91a22d68e30",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_gym_m5.cpp",
+            "afterSha256": "8c18028bf1d17df761fb2c8e5ca288044805496fdc632b22b6e5ed1370f6a503",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_gym_m5_abi.h",
+            "afterSha256": "6c59bffc6264dd0b6c8cdfc5d61faca412121574831b139243ef01399cbf71fa",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_gym_net.cpp",
+            "afterSha256": "9a5d0712a4fbf5e70eb07c4fb88ba14e74285579f4b2abc8da9022777935fa31",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_gym_net.h",
+            "afterSha256": "38ea9bcf7aab4957ee3e48128bf9064a04f470514bc9633aa9438849041522e0",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_gym_netlink.cpp",
+            "afterSha256": "a0f41a164f14a53bfc0e9da5cfc7cd5a2ab5c7d3bdd96ca44d779b8df10a6d76",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_gym_netlink_abi.h",
+            "afterSha256": "da913648369897e6f9214d58dcd4470977d83e43cd3d2afb787630ecadb8d5e1",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online.cpp",
+            "afterSha256": "83db7690eead8317faae9c6123321f3078bcb32d2cc6edb8a3eecbeb5ebf2173",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online.h",
+            "afterSha256": "2d9c93ed9114db77a4daf00d76ef5094a7d331c806e19f4f56524c34a65df57f",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_blaze.cpp",
+            "afterSha256": "2206064d212f2dc422c77acfd58ef110d049a769eec37d2e399ec782db448fec",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_crypto.cpp",
+            "afterSha256": "c4269c293a14d9b0e1f111e1085d7cbeebc06852ade27cf1d34d837496eb4995",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_crypto.h",
+            "afterSha256": "6bd262a1eab30c787099436a1f4d35f571bd8174d821f7f16a23fd417c27a25f",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_cvar_table.inc",
+            "afterSha256": "698b9a7c92abe5a9003332962b0b4aa18f1f9851a5a17fa712c300127aa559f9",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_gyms.cpp",
+            "afterSha256": "4be393491844cf2d48a037b22f40fb39cde24f8c087f75158ae0528bce85cb46",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_hooks.h",
+            "afterSha256": "dc5929fe7a0dfa25c3580760002bf6119ced6d60fa53baada142091934d519bb",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_m3_core.cpp",
+            "afterSha256": "a55e1513cad2c957b59d671095a77c314a428400f69c4e3e3883c3e95120dbdf",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_m3_core.h",
+            "afterSha256": "e0853ae07a686a447a6e1dd0111fad327751615f831bf02dcdfecd4b2e11e035",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_m5.cpp",
+            "afterSha256": "7fb1e66c7454b4a301f8f29d85c636a4d8416cb3ed5d1cdc2d8cb552f60ad900",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_net.cpp",
+            "afterSha256": "369f3885b06c02fc477dcdeefeb5742e372345acb26d766b550768f2b9aed797",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_net.h",
+            "afterSha256": "8027326c2b241a103e474aea862b7cfa2e33ed5a251cd48dd1892c35a2460417",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_peer.cpp",
+            "afterSha256": "827842f9bcf4eb64edce01f86af1bf828dc1fed02155f7e3efb5c8699d00a8b9",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_peer.h",
+            "afterSha256": "14721a2f62687eb28a959cd07e15c047ff866d10db09c0aa2598da45df415234",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_simid.cpp",
+            "afterSha256": "7e112a90338a6a607a35400784c87511e8b9160be04df1d6862e1bca55136930",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_simid.h",
+            "afterSha256": "8ece4817b9dda9604d1b447ac9480eb6c9a1b5c85d4e7cfc828556a721787f58",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_trace.cpp",
+            "afterSha256": "dc2cfbf1df6eac378d7c0683995997113f8f0332128f812573bf1da4c2b6343b",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_trace.h",
+            "afterSha256": "97d412d35682c528e24a29813d9924674fcc538d366f57eab7174123843a875c",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/venom_online_vudp.cpp",
+            "afterSha256": "5bbaebad88f850940ad12228b4dca7dcc5c2044d76f84e2af127c9c492553da8",
+            "newFile": true
+          },
+          {
+            "path": "src/kernel/xam/xam_input.cpp",
+            "afterSha256": "e314f7b034bbb3e7645b610cd991261e95e3d8ea923016e106247845d0f27842",
+            "newFile": false
+          },
+          {
+            "path": "src/kernel/xam/xam_misc.cpp",
+            "afterSha256": "6a6b22c2923b12f6e9e1d824ddbd19dec32b9d1258825619ea49131e49c3db40",
+            "newFile": false
+          },
+          {
+            "path": "src/kernel/xam/xam_msg.cpp",
+            "afterSha256": "8dd23bb599416c6418324f478989c84cb115b2fe8d140c236717ed29749a0b7b",
+            "newFile": false
+          },
+          {
+            "path": "src/kernel/xam/xam_net.cpp",
+            "afterSha256": "5a7f9c65d7331b389509bc90ec3f2215418a4b146d79feeb54e09a5ac4eab745",
+            "newFile": false
+          },
+          {
+            "path": "src/kernel/xam/xam_notify.cpp",
+            "afterSha256": "8085b7b7cc821481129af663ca2b5571eb2c7da9340adadefa91710f37ebe181",
+            "newFile": false
+          },
+          {
+            "path": "src/kernel/xam/xam_ui.cpp",
+            "afterSha256": "be7b15618711e08195a5062d6be4192aec4b6279bf27844663262ffbc97ac19c",
+            "newFile": false
+          },
+          {
+            "path": "src/kernel/xam/xam_user.cpp",
+            "afterSha256": "de023775b29fdaf966588398176570c2f221062eec36215dcba03a11258b75a5",
+            "newFile": false
+          },
+          {
+            "path": "src/system/CMakeLists.txt",
+            "afterSha256": "a29d1ae1a3f1f0b6bfcbb54cb7b2ea57071ca8efdfffe52d983203a92b865ac8",
+            "newFile": false
+          },
+          {
+            "path": "src/system/function_dispatcher.cpp",
+            "afterSha256": "03a8ecfdfe98a50bab1025dec88291954a313dae39e79e59d4ed2d7d42e15e96",
+            "newFile": false
+          },
+          {
+            "path": "src/system/mmio_handler.cpp",
+            "afterSha256": "04cf1a296d42ea773ddb77ad5e927ff17a6f5b37ff05e46a090fb60ec70101ef",
+            "newFile": false
+          },
+          {
+            "path": "src/ui/imgui_drawer.cpp",
+            "afterSha256": "1306ab85fb9f043e30212fa87c025b2476049136da8321cddbd11e6397184c4b",
+            "newFile": false
+          }
+        ],
+        "verification": "v0.1.12-online-test: cumulative Venom Online M0-M5 runtime changes (venom-online/m5, reconstructed against its fps-resolution-r2 base and ported onto v0.1.11 + M0.4; venom-online/rebase-v0111/REBASE_NOTES.md). Applied after venom-m04.patch by build-sdk.py --deterministic only."
+      }
     },
     "gpu": {
       "patch": "gpu/sdk.patch",
-      "patchSha256": "82761c539d5f8db24b4a8fbd827e156d7f82586e71ece683c876c46b9f6b0c1c",
+      "patchSha256": "8ea062cc59792f2301191288c8b94bfb19afc549790a9f1815fcf0ae1c9fa217",
       "files": [
         {
           "path": "CMakeLists.txt",
@@ -394,25 +763,25 @@
         {
           "path": "src/graphics/d3d12/command_processor.cpp",
           "beforeSha256": "aeb26127de7b9dd0b797d6430187540e9b7ef970f2171e80a1819165318bdc58",
-          "afterSha256": "38c0c90fee9204c348204df14d1fac3152249b2f5eaff587c4da3d159315e9d9",
+          "afterSha256": "0b498b767f61c7861fb7a620ed9979df50c4401d51177089a4172a78247da690",
           "newFile": false
         },
         {
           "path": "src/graphics/d3d12/deferred_command_list.cpp",
           "beforeSha256": "ffdf7fb66ec8171557d1e4195147de556bdda342acc7c3ed7eb81279494a3e30",
-          "afterSha256": "daf925bff66bfb0b0b6d35a35d486b1188a23a9e86295a17c3fb16862d5e743a",
+          "afterSha256": "b835d80ae51b043022fbdb9ab88434d54cfd4bd74f11d7e69128e321c43dda86",
           "newFile": false
         },
         {
           "path": "src/graphics/d3d12/render_target_cache.cpp",
           "beforeSha256": "7bc68f0891b9ec0a108a3e1b34e980619245d28ab86f201846b40230760b1dd0",
-          "afterSha256": "c0d86a1bc01dd4dbec8494aadb8b4c8ced0df723611aa95652baa9712257b043",
+          "afterSha256": "0326c7cf80322aec11ca98662a2531b23f3babad693409a1720f976258bdf316",
           "newFile": false
         },
         {
           "path": "src/graphics/d3d12/texture_cache.cpp",
           "beforeSha256": "72ebe63457e42e1e11354e386635431a4be48a8239b0188bf6e82aaf4b114470",
-          "afterSha256": "750e91acfc909bceb2ad399d2600270a74a6f087ba9efda56800f7d8df9c2dc2",
+          "afterSha256": "7ba6ed5c8c2f0c8213fde438dfee15e76f010146cc94c6f072b99e1280258e07",
           "newFile": false
         },
         {
@@ -430,7 +799,7 @@
         {
           "path": "src/graphics/pipeline/render_target/cache.cpp",
           "beforeSha256": "cf6539a76788b32262359bd0aa9da80503b641b2e4cecdec4a0e2dccc1e8052e",
-          "afterSha256": "e9880a96d21722d9ad78e1f9dbf18723fb98528293249617be784663aae7774d",
+          "afterSha256": "238113304027a3385f41a1bc867f42c2bd5bcd8dba0495e458db22084b20f60b",
           "newFile": false
         },
         {
@@ -466,7 +835,7 @@
         {
           "path": "src/system/runtime.cpp",
           "beforeSha256": "f55bd64cf055f7ad288c282883e94feec8fb53631a6807654f7a516ec7ab4af7",
-          "afterSha256": "1adcbf2f44aa2388d28267a1f8a99415841f4c96376b9a04e681008349a013d8",
+          "afterSha256": "937ed841558d469ab05defac6a0eec67de7594b3a637e81edc98c4b0fdd6475d",
           "newFile": false
         },
         {
@@ -498,9 +867,150 @@
           "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
           "afterSha256": "436990c9271677ffab0052b0be9a646ddb55c287e2cfc1b1570ca50f1dca9889",
           "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/depth_conversion_probe.h",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "0cf5e7fd72d9028979cb21044da198fda0a7a051ac74e75268452593605faa1b",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/dred_barrier_join.h",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "aef9fa82fd094e2b3af7723710fda1b810e219fea2921c7c9614ca983682e072",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/sbs_depth_projection.h",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "6f633f8769c7928c8da9aa74943cd27fd8d8476246871d9195b47a06c7a6e020",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/partial_depth_source.h",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "4f77a06648262e0faf0717f12984add0431febe9584e5e10b4dc7ffcaa2353e3",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/venom_sbs_depth_stereo.h",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "afcb24aa3789eaad7a49e3b4c20f51f5f7ab1b91162a94399e0e964bb55c931c",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/venom_sbs_ui_mask.h",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "83401d9ecf93b81f926cf659149671409d3fe297db7029e318e038792373448f",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/shaders/venom_depth_decode_cs.h",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "d701d49a69bd6668c3efd40cb46fccf482a0b6ed29367b6e9f2ea19322619168",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/shaders/venom_depth_decode_cs.hlsl",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "0f84cff137b6c7ee466eef2a8e9dc93cf9337cba018bbb5f5346030e2e2bb5fa",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/shaders/venom_depth_range_cs.h",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "b6fdbcee708b9e34522fd54f314e7d2218fec3a8a4ad7bab808ca01b1e53310c",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/shaders/venom_depth_range_cs.hlsl",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "496d2e61ee91845abd70a6991f2550ee0717ef3f7cf2a116f01a6802441ab8fd",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/shaders/venom_depth_dibr_cs.h",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "874e1f852101be0e59c18adc10584ec23bc51ea048f8215d5cfb9a8365aaee7b",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/shaders/venom_depth_dibr_cs.hlsl",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "6dcd69095573a51abff4b707675b6dc076736165a5e9b40e8a4ac2b446fad3dd",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/shaders/venom_depth_parallax_row_cs.h",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "2e1b21ccefde26c1b372d3e5f728820c5fd273f8739e0b766c6ce08b9a363b2d",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/shaders/venom_depth_parallax_row_cs.hlsl",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "bce7139c78c901b1c1ff9acb8255d676d7c2b3625384a9d0729bf6432a241623",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/shaders/venom_depth_parallax_col_cs.h",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "781ed688e5e375a0ca1b07db107f0731b37a13a40f70832add93fe7f6bfeec69",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/shaders/venom_depth_parallax_col_cs.hlsl",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "650b4b1f7c889a24a9f1671a1c51717ad34af04faff718d57cfe3324655fdb90",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/shaders/venom_depth_ui_mask_cs.h",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "325e49ab7fd50a1154f32d82d79db3d550ef6bb8f2cfdaaab7b15bc1d19cdaaf",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/shaders/venom_depth_ui_mask_cs.hlsl",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "3aa6a736dc6a1eec9b03f15b06bffed407f6eb629b51c9125d364a33b8b68f10",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/venom_sbs_preview.inc",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "7b4d8f926c4f05bbc5b7f75cf2cd189a17d09ee2b53d9812db4fe961c7dc15cb",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/shaders/venom_sbs_preview_resample_cs.hlsl",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "3bc1c362ba4457c28cfd8a93d5a171ccb4f08e8c4bded8b77d8b0ac00fbc967f",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/shaders/venom_sbs_preview_resample_cs.h",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "bf06a2b7db6be5f009dda0bd52c09d87011a4044cb845a2ef54305364a5e7d23",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/venom_graphics_options.inc",
+          "afterSha256": "8ada44d0b76e57a74dd6476754b0fcd44bb5c21b7729b234b15c41c4eddd6a85",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/shaders/venom_fps_overlay_cs.hlsl",
+          "afterSha256": "5a3b393b4ec0edba4fdf317acfb480e0fa17b9a58a2417bd7e6a8db3fe870452",
+          "newFile": true
+        },
+        {
+          "path": "src/graphics/d3d12/shaders/venom_fps_overlay_cs.h",
+          "afterSha256": "103111427926d89c8776bfdc4505fbba1a1890a66da531a05755d9f53fa7b634",
+          "newFile": true
         }
       ],
-      "verification": "PASS git apply --check, apply, all normalized after hashes match",
+      "verification": "v0.1.11: v0.1.10 GPU patch + v0111-preview frozen paused-fight frame for the 3D slider preview (command_processor.cpp, venom_sbs_preview.inc); sections regenerated from pinned Git objects",
       "thirdPartyDependencyFilesVerified": 1147,
       "thirdPartyModifiedSources": [],
       "symlinksToMaterialize": [
@@ -513,7 +1023,7 @@
         "thirdparty/libmspack/cabextract/mspack/system.h"
       ],
       "overlayFiles": {
-        "venom-gpu-overlays.cmake": "22ecc20654b14d7d417c83bbc1b8269001a9937181dfaa72bf9b49a274084a85",
+        "venom-gpu-overlays.cmake": "e17dfb45f275aeb44d79664ac1b038950b45065aff994775ae3b31aeeccc7013",
         "include-overlay-0/sbs736_matched_eye_resources.h": "d082a6599ae914a920c956678f6c244de2b7d0056dd05fca39267f90db98b511",
         "include-overlay-0/sbs737_matched_deferred_eye_boundary.h": "7442a67f9a718682f19e5386811a94f854428834cc32ca45115c1cdc801a7910",
         "include-overlay-0/sbs739_diagnostic_eye_boundary.h": "e81a71538dd200c4b1b467099b9cba5e9651bc2caf61b7a8a734faba75886e51",
@@ -525,7 +1035,7 @@
         "include-overlay-0/sbs792_gameplay_eye_color_readback.h": "6268c4951ff9378cbde59149635291baf771610166366bead663899b717413ca",
         "include-overlay-0/sbs793_prepared_game_draw_gate.h": "954762dbe70c34a20a6f08bd73a83a0c2f04fb479479579e636f45ed6172fd55",
         "include-overlay-0/sbs794_gameplay_pair_owner.h": "164081eff5c24135362368f300bc66787c568215ab2ab1a60e498cb6a0727a2f",
-        "include-overlay-0/sbs876_capture_output_path.h": "3439174678d81063340a3af499d434d4c3e9edd739d48b3ff8931485cf44554d",
+        "include-overlay-0/sbs876_capture_output_path.h": "7a3fc695cd61a49bfc2b5992906ed69268713c9637e8a254fd03bb663ff7943e",
         "include-overlay-0/rex/graphics/d3d12/command_processor.h": "4da701be89aa0c53673d62ea3f335762f98f83b51b2f47d1162097a280f86870",
         "include-overlay-0/rex/graphics/d3d12/deferred_command_list.h": "f8d2007bf454bce674573a23971034b45903a824ae0651a62afa25aa9a8c53b0",
         "include-overlay-0/rex/graphics/d3d12/render_target_cache.h": "d72ab5e362a6c4f087c4a4296b4f8989b0060e57ed5b5d7df259b76894547b63",
@@ -545,7 +1055,7 @@
         "per-file-include-0/sbs792_gameplay_eye_color_readback.h": "6268c4951ff9378cbde59149635291baf771610166366bead663899b717413ca",
         "per-file-include-0/sbs793_prepared_game_draw_gate.h": "954762dbe70c34a20a6f08bd73a83a0c2f04fb479479579e636f45ed6172fd55",
         "per-file-include-0/sbs794_gameplay_pair_owner.h": "164081eff5c24135362368f300bc66787c568215ab2ab1a60e498cb6a0727a2f",
-        "per-file-include-0/sbs876_capture_output_path.h": "3439174678d81063340a3af499d434d4c3e9edd739d48b3ff8931485cf44554d",
+        "per-file-include-0/sbs876_capture_output_path.h": "7a3fc695cd61a49bfc2b5992906ed69268713c9637e8a254fd03bb663ff7943e",
         "per-file-include-0/rex/graphics/d3d12/command_processor.h": "4da701be89aa0c53673d62ea3f335762f98f83b51b2f47d1162097a280f86870",
         "per-file-include-0/rex/graphics/d3d12/deferred_command_list.h": "f8d2007bf454bce674573a23971034b45903a824ae0651a62afa25aa9a8c53b0",
         "per-file-include-0/rex/graphics/d3d12/render_target_cache.h": "d72ab5e362a6c4f087c4a4296b4f8989b0060e57ed5b5d7df259b76894547b63",
@@ -560,7 +1070,46 @@
         "per-file-include-2/eye_pass_boundary.h": "98461a449bf590ed7de9b5dd99efc34bdb3a797a2b078cab4f785f89fc18f347",
         "per-file-include-2/eye_resource_allocator.h": "d90e4a6cb537883a29592b867c2ed33536168c116063fc068e4a4d4a10e653b0",
         "per-file-include-2/sbs_eye_frame_input.h": "0ed1827d1a59f3125f67f95cf67b223f85f1bad741f263399b6e836151ace8f2"
+      },
+      "m04": {
+        "patch": "gpu/venom-m04.patch",
+        "patchSha256": "ef57f9d4518e2fc4c80f24474e987b00f693d48bf2b2731998bdc8c8b4a1eebb",
+        "files": [
+          {
+            "path": "CMakeLists.txt",
+            "afterSha256": "0c5c1d64a3a64f30e68eed7d5977614f338221c74fa3780b11ebe4fd93fada09",
+            "newFile": false
+          },
+          {
+            "path": "include/rex/ppc/context.h",
+            "afterSha256": "0afb5165cbd70dd2822f4c33e85e86d161515e52067daeba56d6766d752ef03c",
+            "newFile": false
+          },
+          {
+            "path": "include/rex/ppc/vector_fma.h",
+            "afterSha256": "e319f05a8d5e299eb3060f57cf775ba6e8a3e7569c707d480fd4d4062a1303e9",
+            "newFile": false
+          },
+          {
+            "path": "include/rex/ppc/venom_fp.h",
+            "afterSha256": "2a67eeaea0a7dfcf5079b142a7550e92e069689b3d575b376d18aa4e1a709675",
+            "newFile": true
+          },
+          {
+            "path": "include/rex/ppc/venom_fp_tables.inc",
+            "afterSha256": "6e587d8b9974fb61aa9a9c30054b5ba62caa9967e8df0e0e429a40ae2e7e5729",
+            "newFile": true
+          },
+          {
+            "path": "src/graphics/pipeline/shader/interpreter.cpp",
+            "afterSha256": "0406bc1e4875780cb40a19e43bba1bcfd463ac4526c9071020883be520c99960",
+            "newFile": false
+          }
+        ]
       }
     }
-  }
+  },
+  "m04SourceDateEpoch": 1795910400,
+  "onlineSourceLock": "online/online-source-lock.json",
+  "onlineSourceLockSha256": "0954a4519d04e81b0c0b54002ef49856fda6e83f82fc3a05b37d6fefd46a7774"
 }

@@ -11,7 +11,30 @@ import subprocess
 import sys
 import datetime
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # embeddable Python: no script dir
 from save_upgrade import prepare_saves
+
+
+def auto_jobs():
+    """v0.1.17: compile in parallel on most of the PC: one job per CPU thread, at most one per
+    2 GB of memory (a large title unit needs about 1.5 GB), never fewer than 2."""
+    threads = os.cpu_count() or 2
+    try:
+        import ctypes
+
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [('dwLength', ctypes.c_ulong), ('dwMemoryLoad', ctypes.c_ulong),
+                        ('ullTotalPhys', ctypes.c_ulonglong), ('ullAvailPhys', ctypes.c_ulonglong),
+                        ('ullTotalPageFile', ctypes.c_ulonglong), ('ullAvailPageFile', ctypes.c_ulonglong),
+                        ('ullTotalVirtual', ctypes.c_ulonglong), ('ullAvailVirtual', ctypes.c_ulonglong),
+                        ('ullAvailExtendedVirtual', ctypes.c_ulonglong)]
+        status = MemoryStatus()
+        status.dwLength = ctypes.sizeof(MemoryStatus)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            threads = min(threads, int(status.ullTotalPhys // (2 * 1024 ** 3)))
+    except (AttributeError, OSError):
+        pass
+    return max(2, min(threads, 32))
 
 
 PACKAGE = Path(__file__).resolve().parent
@@ -48,6 +71,56 @@ def save(path, value):
 
 def load(path):
     return json.loads(path.read_text(encoding='utf-8-sig'))
+
+
+def expect_codegen(path, expected_sha256, online):
+    """Venom M0.4: online builds compare the generator output by its normalized identity
+    (native/title/venom_m04_codegen.py): the qualified material modulo the M0.4 FP forms."""
+    if not online:
+        return expect(path, expected_sha256)
+    sys.path.insert(0, str(NATIVE / 'title'))
+    from venom_m04_codegen import normalized_sha256
+    actual = normalized_sha256(path.read_bytes())
+    require(actual == expected_sha256.lower(), f'M0.4 normalized hash mismatch: {path}: {actual}')
+    return actual
+
+
+def qualify_codegen(generated, expected_sources, online):
+    """Qualify the generator output against the 431 pinned materials.
+
+    Offline (v0.1.10 behaviour): every material must match its pinned hash.
+    Online (Venom M0.4): the generator emits the deterministic FP forms, which are longer, and
+    TU partitioning is by emitted size, so a function can move between recomp TUs (observed:
+    delegate_82DAFF58, recomp.193 -> recomp.179). Every non-recomp material must match by its
+    normalised hash (venom_m04_codegen.normalize). The 212 recomp TUs must all exist and
+    together contain exactly the qualified multiset of normalised function definitions
+    (native/title/codegen-function-set.json). codegen.partition.json records the partition
+    itself and is excluded from the per-file check for the same reason.
+    """
+    if not online:
+        for name, expected_hash in expected_sources.items():
+            expect(generated / name, expected_hash)
+        return
+    sys.path.insert(0, str(NATIVE / 'title'))
+    from venom_m04_codegen import RECOMP_RE, function_set, normalized_sha256
+    recomp = []
+    for name, expected_hash in expected_sources.items():
+        path = generated / name
+        require(path.is_file(), f'Missing generator material: {path}')
+        if RECOMP_RE.match(name):
+            recomp.append(path.read_bytes())
+            continue
+        if name == 'codegen.partition.json':
+            continue
+        actual = normalized_sha256(path.read_bytes())
+        require(actual == expected_hash.lower(), f'M0.4 normalized hash mismatch: {path}: {actual}')
+    record = load(NATIVE / 'title/codegen-function-set.json')
+    require(len(recomp) == record['recompTranslationUnits'], 'Recomp TU count differs')
+    actual = function_set(recomp)
+    require(
+        actual['functions'] == record['functions'] and actual['sha256'] == record['functionSetSha256'],
+        f"M0.4 recomp function set differs: {actual}",
+    )
 
 
 def expect(path, expected_sha256):
@@ -128,6 +201,17 @@ def verify_runtime_imports(abi, expected_by_consumer, consumer):
     )
 
 
+def release_version():
+    """v0.1.9: release tag of this package (release ZIP manifest, else venom-release.json)."""
+    for path, key in ((NATIVE.parent / 'PACKAGE-MANIFEST.json', 'releaseVersion'),
+                      (PACKAGE / 'venom-release.json', 'version')):
+        if path.is_file():
+            value = load(path).get(key)
+            if isinstance(value, str) and re.fullmatch(r'v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?', value):
+                return value
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name, helptext in [
@@ -171,10 +255,32 @@ def main():
         type=Path,
         help='Optional earlier Venom output folder. A single existing install beside the new output is detected automatically.',
     )
+    parser.add_argument(
+        '--update-in-place',
+        action='store_true',
+        help=('v0.1.9: rebuild/reinstall inside an existing Venom output. venom_maintenance.py moves '
+              'stale stages, the launcher and the old receipts into venom-backups first; user-data '
+              'and runs stay where they are.'),
+    )
     parser.add_argument('--cmake', default='cmake')
     parser.add_argument('--ninja', default='ninja')
     parser.add_argument('--powershell', default='pwsh')
-    parser.add_argument('--jobs', type=int, default=2)
+    parser.add_argument('--jobs', type=int, default=None,
+                        help='Parallel compile jobs (default: automatic, from CPU threads and memory).')
+    parser.add_argument(
+        '--reuse-title-from',
+        type=Path,
+        help=('v0.1.17: the earlier title folder of this install (moved aside by venom_maintenance.py). '
+              'Unchanged title objects are copied from it instead of recompiled.'),
+    )
+    parser.add_argument(
+        '--online',
+        action='store_true',
+        help=('Venom Online M0.4: build with the deterministic profile required for online '
+              'fights. Refuses any toolchain other than native/sdk/venom-toolchain-lock.json '
+              '(LLVM 23.1.4/22.1.8, MSVC STL and Windows SDK), applies the M0.4 SDK patch layer '
+              'and qualifies the M0.4 generator output by its normalized identity.'),
+    )
     parser.add_argument(
         '--resume',
         action='store_true',
@@ -182,6 +288,8 @@ def main():
          'install child may be rebound.'),
     )
     arguments = parser.parse_args()
+    if arguments.jobs is None:
+        arguments.jobs = auto_jobs()
     require(arguments.jobs > 0, '--jobs must be positive')
     for name, value in vars(arguments).items():
         if isinstance(value, Path) and name != 'previous_output':
@@ -237,6 +345,9 @@ def main():
     for name, expected_hash in apt_lock['BundledSha256'].items():
         expect(PACKAGE / 'apt-tools' / name, expected_hash)
         expect(arguments.apt_tools_root / name, expected_hash)
+    # v0.1.7: the SBS settings overlay builder also needs the bundled Apt disassembler.
+    for name, expected_hash in apt_lock['AdditionalSha256'].items():
+        expect(PACKAGE / 'apt-tools' / name, expected_hash)
     dlc_manifest = load(PACKAGE / 'owned-dlc-manifest.json')
     for entry in dlc_manifest:
         rel = Path(entry['Path'])
@@ -246,7 +357,7 @@ def main():
         'args': {
             k: str(v) if isinstance(v, Path) else v
             for (k, v) in vars(arguments).items()
-            if k not in ('resume', 'previous_output')
+            if k not in ('resume', 'previous_output', 'update_in_place', 'reuse_title_from', 'jobs')
         },
         'retailSha256': digest(retail_xex),
         'tu2Sha256': digest(tu2_patch),
@@ -259,7 +370,13 @@ def main():
             for runtime_filename in ('aptpatch_display.py', 'refpack_enc.py', 'refpack.py')
         },
     }
-    if output_root.exists():
+    in_place = arguments.update_in_place and output_root.is_dir() and not (output_root / 'pipeline-inputs.json').exists()
+    if in_place:
+        require(not arguments.resume, '--update-in-place and --resume are separate modes')
+        require(arguments.previous_output is None, '--update-in-place keeps the saves already in the output')
+        require(not arguments.install_root.exists(), 'Move the old launcher folder aside before an in-place update')
+        save(output_root / 'pipeline-inputs.json', input_identity)
+    elif output_root.exists():
         require(
             arguments.resume,
             ('Existing output refused; choose a fresh output or explicitly resume '
@@ -267,6 +384,8 @@ def main():
         )
         previous_input_identity = load(output_root / 'pipeline-inputs.json')
         comparison_identity = json.loads(json.dumps(previous_input_identity))
+        # v0.1.17: the job count is not a build input (older outputs recorded it).
+        comparison_identity['args'].pop('jobs', None)
         input_changes = []
         for argument_name in ('apt_tools_root', 'install_root'):
             if comparison_identity['args'][argument_name] != input_identity['args'][argument_name]:
@@ -321,7 +440,7 @@ def main():
     child_environment = dict(os.environ, TEMP=str(temp_root), TMP=str(temp_root))
     staged_apt = output_root / 'apt-tools'
     staged_apt.mkdir(exist_ok=True)
-    for name in (*APT_FILES, 'LICENSE', 'NOTICE', 'source-lock.json', 'README.txt'):
+    for name in (*APT_FILES, *apt_lock['AdditionalSha256'], 'LICENSE', 'NOTICE', 'source-lock.json', 'README.txt'):
         source_path = arguments.apt_tools_root / name if name in APT_FILES else PACKAGE / 'apt-tools' / name
         target_path = staged_apt / name
         if target_path.exists():
@@ -404,9 +523,14 @@ def main():
                 arguments.ninja,
                 '--jobs',
                 str(arguments.jobs),
+                *(['--deterministic'] if arguments.online else []),
             ],
         )
     sdk_build_record = load(sdk_receipt_path)
+    require(
+        bool(sdk_build_record.get('deterministic')) == bool(arguments.online),
+        'SDK stage determinism does not match --online; use a fresh output',
+    )
     require(sdk_build_record['buildPassed'] == ['runtime', 'gpu'], 'Both SDK source builds required')
     require(
         sdk_build_record['patchLockSha256'] == digest(sdk_source_lock_path),
@@ -446,8 +570,7 @@ def main():
             (NATIVE / 'title/codegen.partition.json').read_bytes(),
         )
         execute('sdk-owned-codegen', [sdk_cli, 'codegen', manifest.name, "--ignore-stamp"], qualification)
-        for name, expected_hash in expected_sources.items():
-            expect(generated / name, expected_hash)
+        qualify_codegen(generated, expected_sources, arguments.online)
         require(len(expected_sources) == 431, 'Expected 431 qualified codegen materials')
         save(
             q_receipt,
@@ -468,8 +591,7 @@ def main():
         ),
         'Stale SDK codegen qualification',
     )
-    for name, expected_hash in expected_sources.items():
-        expect(qualification / 'generated/default' / name, expected_hash)
+    qualify_codegen(qualification / 'generated/default', expected_sources, arguments.online)
     content_tool_output_root = output_root / 'content-tool'
     helper_receipt_path = content_tool_output_root / 'content-tool-receipt.json'
     if not helper_receipt_path.exists():
@@ -535,6 +657,9 @@ def main():
                 f'Illegal profile binding change: {name}',
             )
         save(bound_title_recipe / 'title-build-profile.json', bound_title_profile)
+        if arguments.online:
+            for name in ('venom_toolchain.py', 'venom-toolchain-lock.json', 'venom-toolchain-files.json'):
+                durable(bound_title_recipe / name, (NATIVE / 'sdk' / name).read_bytes())
         save(
             binding_path,
             {
@@ -589,6 +714,10 @@ def main():
                 title_output_root,
                 '--jobs',
                 str(arguments.jobs),
+                *(['--deterministic'] if arguments.online else []),
+                *(['--reuse-from', arguments.reuse_title_from]
+                  if arguments.reuse_title_from and (arguments.reuse_title_from / 'build-receipt.json').is_file()
+                  else []),
             ],
         )
     title_receipt = load(title_receipt_path)
@@ -618,7 +747,9 @@ def main():
     expect(link_response_path, title_receipt['executedLinkResponseSha256'])
     linked_objects = re.findall('"([^"\\n]+\\.obj)"', link_response_path.read_text())
     require(
-        [str(Path(element)) for element in linked_objects] == [str(Path(element['object'])) for element in title_receipt['compiledObjects']],
+        # Venom M0.4: the deterministic link names objects relative to the title work folder.
+        [str((title_output_root / element).resolve()) for element in linked_objects]
+        == [str(Path(element['object']).resolve()) for element in title_receipt['compiledObjects']],
         'Actual title link object vector differs',
     )
     expect(title_output_root / TITLE, title_receipt['titleSha256'])
@@ -628,8 +759,23 @@ def main():
         e['file']: e['afterSha256']
         for e in load(bound_title_recipe / 'author-hook-transforms.json')
     }
-    for name, expected_hash in expected_sources.items():
-        expect(title_output_root / 'project/generated/default' / name, hooks.get(name, expected_hash))
+    if arguments.online:
+        # Venom M0.4: the title regenerates with the M0.4 forms (and the M0.4 partition), so
+        # its sources are checked against the already qualified M0.4 generator output byte for
+        # byte; hooked files must match the authored-transform identity on their normalised form.
+        sys.path.insert(0, str(NATIVE / 'title'))
+        from venom_m04_codegen import normalized_sha256
+        for name in expected_sources:
+            title_file = title_output_root / 'project/generated/default' / name
+            if name in hooks:
+                actual = normalized_sha256(title_file.read_bytes())
+                require(actual == hooks[name], f'M0.4 hooked source identity differs: {title_file}')
+            elif name != 'codegen.partition.json':
+                require(title_file.read_bytes() == (qualification / 'generated/default' / name).read_bytes(),
+                        f'Title source differs from the qualified M0.4 generator output: {title_file}')
+    else:
+        for name, expected_hash in expected_sources.items():
+            expect(title_output_root / 'project/generated/default' / name, hooks.get(name, expected_hash))
     title_abi = inspect_abi(
         readobj,
         [
@@ -680,6 +826,8 @@ def main():
                 helper_receipt_path,
                 '-PythonExecutable',
                 sys.executable,
+                '-VenomVersion',
+                release_version() or 'unknown',
             ],
         )
     require(
@@ -761,6 +909,8 @@ def main():
         'runtimeTested': False,
         'published': False,
     }
+    pipeline_receipt['updateInPlace'] = in_place
+    pipeline_receipt['venomVersion'] = release_version()
     save(output_root / 'build-install-receipt.json', pipeline_receipt)
     print(json.dumps(pipeline_receipt, indent=2), flush=True)
 

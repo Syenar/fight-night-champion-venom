@@ -1348,5 +1348,12 @@
       "profile": "rex_app.cpp",
       "compiler": "clang23"
     }
-  ]
+  ],
+  "venomDeterministic": {
+    "milestone": "Venom Online M0.4 deterministic build profile",
+    "sourceDateEpoch": 1795910400,
+    "extraCompileFlags": "-ffp-contract=off -fno-math-errno -gno-codeview-command-line -mno-incremental-linker-compatible \"-ffile-prefix-map=${project}=/venom/title\" \"-ffile-prefix-map=${sdkSource}=/venom/src\" \"-ffile-prefix-map=${sdkBuild}=/venom/build\" \"-ffile-prefix-map=${work}=/venom/work\"",
+    "extraLinkFlags": "-Xlinker /Brepro -Xlinker /pdbaltpath:%_PDB% -Xlinker /pdbsourcepath:X:\\venom\\title",
+    "notes": "Appended after each compile profile (guest/mapping/host/sdk-ui/precompile) and after linkFlags when build-venom-tu2.py runs with --deterministic. No -march/-mtune; the ISA baseline stays -mssse3 -msse4.1 (no AVX/FMA)."
+  }
 }

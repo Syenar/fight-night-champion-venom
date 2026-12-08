@@ -2,11 +2,15 @@
 #define NOMINMAX
 #include <windows.h>
 #include <algorithm>
+#include <cstring>
 #include <emmintrin.h>
 #include <filesystem>
 #include <fstream>
 #include <shellapi.h>
 #include <shobjidl.h>
+#ifdef VENOM_STATIC_TEST
+#include <shlobj.h>  // DROPFILES for the drop regression
+#endif
 #include <string>
 #include <thread>
 #include <vector>
@@ -103,6 +107,78 @@ std::wstring makeCommandLine(const std::vector<std::wstring> &arguments)
     }
     return commandLine;
 }
+// v0.1.12: several owned inputs (a game image, the TU2 package, DLC files or zips, folders) share
+// the simple-mode game field, separated by '|', a character Windows paths cannot contain.
+std::vector<std::wstring> splitInputs(const std::wstring &text)
+{
+    std::vector<std::wstring> inputs;
+    size_t start = 0;
+    while (start <= text.size())
+    {
+        size_t end = text.find(L'|', start);
+        if (end == std::wstring::npos) end = text.size();
+        auto item = text.substr(start, end - start);
+        const auto first = item.find_first_not_of(L" \t\"");
+        const auto last = item.find_last_not_of(L" \t\"");
+        item = first == std::wstring::npos ? L"" : item.substr(first, last - first + 1);
+        if (!item.empty() && std::find(inputs.begin(), inputs.end(), item) == inputs.end())
+            inputs.push_back(item);
+        start = end + 1;
+    }
+    return inputs;
+}
+std::wstring joinInputs(const std::vector<std::wstring> &inputs)
+{
+    std::wstring text;
+    for (const auto &item : inputs)
+        text += (text.empty() ? L"" : L" | ") + item;
+    return text;
+}
+// Paths given on the command line (files or folders dropped onto VenomInstaller.exe in Explorer).
+std::vector<std::wstring> launchInputs(int argumentCount, wchar_t **arguments)
+{
+    std::vector<std::wstring> inputs;
+    if (argumentCount < 2 || std::wstring(arguments[1]).rfind(L"--", 0) == 0) return inputs;
+    for (int index = 1; index < argumentCount; ++index)
+        if (arguments[index][0]) inputs.push_back(arguments[index]);
+    return inputs;
+}
+bool requestBuildTools = false, requestCheck = false, checkRun = false;
+// The plain-words list of what the player needs, shown above the file field.
+const wchar_t *const WhatYouNeed =
+    L"What you need (your own copies): 1. Fight Night Champion for Xbox 360: the disc image (.iso, "
+    L"USA/Europe) or its extracted folder. 2. Title Update 2: the file TU_12K228L_000000C000000.00000000000G3 "
+    L"(or a zip or folder with it). 3. The 12 DLC packs (package files or the zips they came in): Fight Night "
+    L"Legends Pack, All Champion Mode Boxers, Heavyweight Andre Bishop, Channel-Wide Presell Order, Boxer "
+    L"Experience Point Pack 10000 XP and 25000 XP, and the Gold boosts Conditioning, Endurance, Reflex, Speed, "
+    L"Strength and Toughness. Put them in one folder and choose it, or drop them here.";
+// "CHECKLIST {json}" from the backend, shown as one line: Game, TU2 and DLC n/12 with missing packs.
+std::wstring checklistText(const std::wstring &line)
+{
+    auto flag = [&](const wchar_t *key) {
+        const auto at = line.find(key);
+        return at != std::wstring::npos && line.compare(at + wcslen(key), 4, L"true") == 0;
+    };
+    auto number = [&](const wchar_t *key) {
+        const auto at = line.find(key);
+        return at == std::wstring::npos ? 0 : _wtoi(line.c_str() + at + wcslen(key));
+    };
+    std::wstring missing;
+    const auto list = line.find(L"\"missing\": [");
+    if (list != std::wstring::npos)
+    {
+        const auto end = line.find(L']', list);
+        missing = line.substr(list + 12, end == std::wstring::npos ? std::wstring::npos : end - list - 12);
+        missing.erase(std::remove(missing.begin(), missing.end(), L'"'), missing.end());
+    }
+    auto text = std::wstring(L"Game: ") + (flag(L"\"game\": ") ? L"found" : L"MISSING") +
+                L"     TU2: " + (flag(L"\"tu2\": ") ? L"found" : L"MISSING") + L"     DLC: " +
+                std::to_wstring(number(L"\"dlc\": ")) + L" of " + std::to_wstring(number(L"\"dlcTotal\": "));
+    if (!missing.empty()) text += L" (missing or different: " + missing + L")";
+    return text;
+}
+HWND checklistLabel;
+std::wstring logTail;
 std::wstring decodeUtf8(const std::string &bytes)
 {
     if (bytes.empty())
@@ -499,12 +575,22 @@ std::vector<std::wstring> makeQuickArguments(const std::vector<std::wstring> &va
         return {values[PythonField], L"-NoProfile", L"-NonInteractive", L"-Command",
                 L"& {\r\n" + decodeUtf8(body) + L"\r\n} -InstallerDirectory " +
                 powerShellLiteral(installer.wstring()) + L" -GameFolder " +
-                powerShellLiteral(values[RetailField]) + L" -Output " +
-                powerShellLiteral(values[OutputField])};
+                powerShellLiteral(joinInputs(splitInputs(values[RetailField]))) + L" -Output " +
+                powerShellLiteral(values[OutputField]) +
+                (requestBuildTools ? L" -InstallBuildTools" : L"") + (requestCheck ? L" -CheckOnly" : L"")};
     }
-    return {values[PythonField], L"-u", L"-B",
-            (installer / L"Quick-Install-Venom.py").wstring(),
-            L"--game-folder", values[RetailField], L"--output", values[OutputField]};
+    std::vector<std::wstring> arguments{values[PythonField], L"-u", L"-B",
+                                        (installer / L"Quick-Install-Venom.py").wstring()};
+    for (const auto &input : splitInputs(values[RetailField]))
+    {
+        arguments.push_back(L"--game-folder");
+        arguments.push_back(input);
+    }
+    arguments.push_back(L"--output");
+    arguments.push_back(values[OutputField]);
+    if (requestBuildTools) arguments.push_back(L"--install-build-tools");
+    if (requestCheck) arguments.push_back(L"--check");
+    return arguments;
 }
 
 void runPipeline(std::vector<std::wstring> inputValues, bool resume, bool remember, bool quick)
@@ -658,7 +744,17 @@ void runPipeline(std::vector<std::wstring> inputValues, bool resume, bool rememb
         }
         updateLogTails(outputPath, tails);
         postLog(L"\r\n[Pipeline process exit code: " + std::to_wstring(resultCode) + L"]\r\n");
-        if (resultCode == 0)
+        // v0.1.9: an existing install in Venom Builds is updated (or verified/repaired) in place;
+        // Quick-Install-Venom.py then writes .venom-maintenance/<output name>.json instead.
+        const auto maintenanceRecord =
+            outputPath.parent_path() / L".venom-maintenance" / (outputPath.filename().wstring() + L".json");
+        if (resultCode == 0 && !fs::is_regular_file(outputPath / L"build-install-receipt.json") &&
+            fs::is_regular_file(maintenanceRecord))
+        {
+            postLog(L"[Existing Venom install updated/verified in place; see the report above and "
+                    L".venom-maintenance in Venom Builds. No game launched.]\r\n");
+        }
+        else if (resultCode == 0)
         {
             if (!fs::is_regular_file(outputPath / L"build-install-receipt.json"))
             {
@@ -850,10 +946,18 @@ void startQuickInstall()
     try
     {
         auto values = collectInputs();
-        const fs::path game(values[RetailField]);
-        if (!game.is_absolute() || !fs::is_directory(game))
+        const auto inputs = splitInputs(values[RetailField]);
+        bool found = !inputs.empty();
+        for (const auto &input : inputs)
         {
-            SetWindowTextW(statusLabel, L"Choose the folder containing your extracted game files.");
+            std::error_code error;
+            const fs::path item(input);
+            if (!item.is_absolute() || !fs::exists(item, error)) found = false;
+        }
+        if (!found)
+        {
+            SetWindowTextW(statusLabel, L"Choose the folder with your game files, or drop your game ISO, "
+                                        L"TU2 file and DLC files onto this window.");
             SetFocus(browseButtons[RetailField]);
             return;
         }
@@ -878,13 +982,17 @@ void startQuickInstall()
         SetWindowTextW(fieldInputs[OutputField], output.c_str());
         activeOutput = output;
         running = true;
+        checkRun = requestCheck;
         simpleStarted = true;
         needsBuildTools = false;
         setInputsEnabled(false);
-        SetWindowPos(mainWindow, nullptr, 0, 0, 740, 525,
+        SetWindowPos(mainWindow, nullptr, 0, 0, 740, 575,
                      SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-        SetWindowTextW(statusLabel, L"Checking the game folder and build tools…");
-        appendLog(L"\r\n[Checking game files and preparing the installation.]\r\n");
+        SetWindowTextW(statusLabel, checkRun ? L"Checking your files…" : L"Checking the game folder and build tools…");
+        SetWindowTextW(checklistLabel, L"");
+        logTail.clear();
+        appendLog(checkRun ? L"\r\n[Checking your files.]\r\n"
+                           : L"\r\n[Checking game files and preparing the installation.]\r\n");
         ownedBuildThread = std::thread(runPipeline, values, false, false, true);
     }
     catch (const std::exception &error)
@@ -893,6 +1001,47 @@ void startQuickInstall()
         setInputsEnabled(true);
         SetWindowTextW(statusLabel, decodeUtf8(error.what()).c_str());
     }
+}
+void layoutControls(int width, int height);
+void startQuickInstall();
+// After a drop or Browse, check the chosen files right away (no build) and show the checklist.
+void startFileCheck()
+{
+#ifdef VENOM_STATIC_TEST
+    return;  // the console regressions never start a backend process
+#endif
+    if (running || uiSelfTest) return;
+    requestCheck = true;
+    startQuickInstall();
+    requestCheck = false;
+}
+void setSimpleMode(bool simple)
+{
+    simpleMode = simple;
+    SetWindowTextW(advancedButton, simpleMode ? L"Advanced" : L"Simple setup");
+    SetWindowTextW(buildButton, simpleMode ? L"Install" : L"Build and install");
+    SetWindowTextW(fieldLabels[RetailField], simpleMode ? L"Game files" : fields[RetailField].label);
+    SetWindowTextW(introductionLabel, simpleMode ? WhatYouNeed
+                                                 : L"Choose the owned files, build tools and installation output.");
+    SetWindowPos(mainWindow, nullptr, 0, 0, simpleMode ? 740 : 1120,
+                 simpleMode ? (simpleStarted ? 575 : 375) : 900, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    RECT bounds{};
+    GetClientRect(mainWindow, &bounds);
+    layoutControls(bounds.right, bounds.bottom);
+}
+// Files and folders dropped onto the window or onto VenomInstaller.exe become the inputs.
+void applyDroppedPaths(const std::vector<std::wstring> &paths)
+{
+    if (running || paths.empty()) return;
+    std::error_code error;
+    if (!simpleMode && paths.size() == 1 && fs::is_directory(paths[0], error))
+    {
+        SetWindowTextW(fieldInputs[RetailField], paths[0].c_str());
+        return;
+    }
+    if (!simpleMode) setSimpleMode(true);
+    SetWindowTextW(fieldInputs[RetailField], joinInputs(paths).c_str());
+    startFileCheck();
 }
 HWND createControl(const wchar_t *className, const wchar_t *caption, DWORD style, int id = 0)
 {
@@ -921,18 +1070,21 @@ void layoutControls(int width, int height)
     ShowWindow(openButton, !basic || fs::is_directory(activeOutput, error) ? SW_SHOW : SW_HIDE);
     if (basic)
     {
-        MoveWindow(introductionLabel, 24, 20, width - 48, 56, TRUE);
-        MoveWindow(fieldLabels[RetailField], 24, 88, width - 48, 22, TRUE);
-        MoveWindow(fieldInputs[RetailField], 24, 114, width - 160, 28, TRUE);
-        MoveWindow(browseButtons[RetailField], width - 125, 114, 101, 28, TRUE);
-        MoveWindow(buildButton, 24, 162, 118, 32, TRUE);
-        MoveWindow(advancedButton, 154, 162, 110, 32, TRUE);
-        MoveWindow(buildToolsButton, 276, 162, 166, 32, TRUE);
-        MoveWindow(openButton, width - 184, 162, 160, 32, TRUE);
-        MoveWindow(statusLabel, 24, 211, width - 48, 42, TRUE);
-        MoveWindow(progressLog, 24, 257, width - 48, std::max(70, height - 281), TRUE);
+        ShowWindow(checklistLabel, SW_SHOW);
+        MoveWindow(introductionLabel, 24, 14, width - 48, 96, TRUE);
+        MoveWindow(fieldLabels[RetailField], 24, 116, width - 48, 22, TRUE);
+        MoveWindow(fieldInputs[RetailField], 24, 140, width - 160, 28, TRUE);
+        MoveWindow(browseButtons[RetailField], width - 125, 140, 101, 28, TRUE);
+        MoveWindow(checklistLabel, 24, 174, width - 48, 36, TRUE);
+        MoveWindow(buildButton, 24, 214, 118, 32, TRUE);
+        MoveWindow(advancedButton, 154, 214, 110, 32, TRUE);
+        MoveWindow(buildToolsButton, 276, 214, 166, 32, TRUE);
+        MoveWindow(openButton, width - 184, 214, 160, 32, TRUE);
+        MoveWindow(statusLabel, 24, 258, width - 48, 42, TRUE);
+        MoveWindow(progressLog, 24, 304, width - 48, std::max(70, height - 328), TRUE);
         return;
     }
+    ShowWindow(checklistLabel, SW_HIDE);
     MoveWindow(introductionLabel, 16, 12, width - 32, 40, TRUE);
     int y = 60, labelWidth = 330, editWidth = std::max(200, width - 460);
     for (int fieldIndex = 0; fieldIndex < FieldCount; ++fieldIndex)
@@ -1003,14 +1155,14 @@ LRESULT CALLBACK windowProcedure(HWND windowHandle, UINT message, WPARAM wordPar
                                     BuildCommandId);
         openButton = createControl(L"BUTTON", L"Open output folder", WS_TABSTOP, OpenOutputId);
         advancedButton = createControl(L"BUTTON", L"Advanced", WS_TABSTOP, AdvancedId);
-        buildToolsButton = createControl(L"BUTTON", L"Get C++ Build Tools", WS_TABSTOP, BuildToolsId);
+        buildToolsButton = createControl(L"BUTTON", L"Install C++ Build Tools", WS_TABSTOP, BuildToolsId);
+        checklistLabel = createControl(L"STATIC", L"", 0);
         if (!uiSelfTest)
         {
-            SetWindowTextW(introductionLabel,
-                L"Select the folder containing your extracted Fight Night Champion files. "
-                L"Setup finds your update and DLC and downloads missing portable build tools.");
-            SetWindowTextW(fieldLabels[RetailField], L"Game folder");
+            SetWindowTextW(introductionLabel, WhatYouNeed);
+            SetWindowTextW(fieldLabels[RetailField], L"Game files");
             SetWindowTextW(buildButton, L"Install");
+            DragAcceptFiles(windowHandle, TRUE);
         }
         statusLabel = createControl(L"STATIC",
                                     L"Select inputs, then review command. Exact owned-media "
@@ -1030,8 +1182,24 @@ LRESULT CALLBACK windowProcedure(HWND windowHandle, UINT message, WPARAM wordPar
     case WM_SIZE:
         layoutControls(LOWORD(longParameter), HIWORD(longParameter));
         return 0;
+    case WM_DROPFILES: {
+        HDROP drop = (HDROP)wordParameter;
+        std::vector<std::wstring> paths;
+        const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+        for (UINT index = 0; index < count && index < 256; ++index)
+        {
+            const UINT length = DragQueryFileW(drop, index, nullptr, 0);
+            std::wstring path(length + 1, L'\0');
+            DragQueryFileW(drop, index, path.data(), length + 1);
+            path.resize(length);
+            if (!path.empty()) paths.push_back(path);
+        }
+        DragFinish(drop);
+        if (!uiSelfTest) applyDroppedPaths(paths);
+        return 0;
+    }
     case WM_GETMINMAXINFO:
-        ((MINMAXINFO *)longParameter)->ptMinTrackSize = simpleMode && !uiSelfTest ? POINT{650, 325} : POINT{960, 800};
+        ((MINMAXINFO *)longParameter)->ptMinTrackSize = simpleMode && !uiSelfTest ? POINT{650, 375} : POINT{960, 800};
         return 0;
     case WM_COMMAND: {
         if (uiSelfTest)
@@ -1047,7 +1215,7 @@ LRESULT CALLBACK windowProcedure(HWND windowHandle, UINT message, WPARAM wordPar
                 fields[fieldIndex].folder,
                 fieldIndex == OutputField ? L"Choose parent for a NEW private Venom build folder"
                                           : simpleMode && fieldIndex == RetailField
-                                              ? L"Choose your extracted Fight Night Champion folder"
+                                              ? L"Choose the folder with your Fight Night Champion files"
                                               : fields[fieldIndex].label);
             if (!selectedPath.empty())
             {
@@ -1062,6 +1230,7 @@ LRESULT CALLBACK windowProcedure(HWND windowHandle, UINT message, WPARAM wordPar
                     selectedPath = (fs::path(selectedPath) / suffix).wstring();
                 }
                 SetWindowTextW(fieldInputs[fieldIndex], selectedPath.c_str());
+                if (simpleMode && fieldIndex == RetailField) startFileCheck();
             }
             return 0;
         }
@@ -1076,24 +1245,16 @@ LRESULT CALLBACK windowProcedure(HWND windowHandle, UINT message, WPARAM wordPar
         }
         else if (controlId == BuildToolsId && !running)
         {
-            ShellExecuteW(windowHandle, L"open",
-                L"https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022",
-                nullptr, nullptr, SW_SHOWNORMAL);
+            // Clicking the button is the consent: setup downloads Microsoft's signed Build Tools
+            // bootstrapper and opens Microsoft's own installer (its license and administrator
+            // prompts are answered by the user), then re-checks the tools and continues.
+            requestBuildTools = true;
+            startQuickInstall();
+            requestBuildTools = false;
         }
         else if (controlId == AdvancedId && !running)
         {
-            simpleMode = !simpleMode;
-            SetWindowTextW(advancedButton, simpleMode ? L"Advanced" : L"Simple setup");
-            SetWindowTextW(buildButton, simpleMode ? L"Install" : L"Build and install");
-            SetWindowTextW(fieldLabels[RetailField], simpleMode ? L"Game folder" : fields[RetailField].label);
-            SetWindowTextW(introductionLabel, simpleMode
-                ? L"Select the folder containing your extracted Fight Night Champion files."
-                : L"Choose the owned files, build tools and installation output.");
-            SetWindowPos(mainWindow, nullptr, 0, 0, simpleMode ? 740 : 1120,
-                         simpleMode ? (simpleStarted ? 525 : 325) : 900, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-            RECT bounds{};
-            GetClientRect(windowHandle, &bounds);
-            layoutControls(bounds.right, bounds.bottom);
+            setSimpleMode(!simpleMode);
         }
         else if (controlId == LoadInputsId)
         {
@@ -1119,6 +1280,14 @@ LRESULT CALLBACK windowProcedure(HWND windowHandle, UINT message, WPARAM wordPar
     case LogMessage: {
         auto logText = (std::wstring *)longParameter;
         appendLog(*logText);
+        logTail = (logTail + *logText).substr(logTail.size() + logText->size() > 8192 ? logTail.size() + logText->size() - 8192 : 0);
+        for (auto at = logTail.find(L"CHECKLIST {"); at != std::wstring::npos; at = logTail.find(L"CHECKLIST {"))
+        {
+            const auto end = logTail.find(L'}', at);
+            if (end == std::wstring::npos) break;
+            SetWindowTextW(checklistLabel, checklistText(logTail.substr(at, end - at + 1)).c_str());
+            logTail.erase(0, end + 1);
+        }
         delete logText;
         return 0;
     }
@@ -1129,16 +1298,23 @@ LRESULT CALLBACK windowProcedure(HWND windowHandle, UINT message, WPARAM wordPar
         }
         running = false;
         setInputsEnabled(true);
+        if (checkRun && wordParameter == 0) activeOutput.clear();
         if (simpleMode && !uiSelfTest)
         {
             needsBuildTools = wordParameter == 78;
-            SetWindowTextW(statusLabel, wordParameter == 0
+            SetWindowTextW(statusLabel, checkRun && wordParameter == 0
+                ? L"Your files are complete and verified. Click Install."
+                : checkRun && !needsBuildTools
+                ? L"Some files are missing or different (see the checklist and details below)."
+                : wordParameter == 0
                 ? L"Installation complete. Open the output folder to find your game launcher."
-                : needsBuildTools ? L"Install Microsoft C++ Build Tools, then click Install again."
+                : needsBuildTools ? L"Microsoft C++ Build Tools are missing. Click Install C++ Build Tools to "
+                                    L"open Microsoft's installer; setup continues when it closes."
                                   : L"Setup needs attention. See the details below.");
             RECT bounds{};
             GetClientRect(windowHandle, &bounds);
             layoutControls(bounds.right, bounds.bottom);
+            checkRun = false;
         }
         else
         {
@@ -1345,12 +1521,130 @@ int wmain(int argumentCount, wchar_t **argumentValues)
         return 8;
     }
     CloseHandle(child.hProcess);
+    // v0.1.12: several dropped inputs, launch arguments and the window's own WM_DROPFILES handler.
+    const std::vector<std::wstring> dropped{L"E:\\Games\\Fight Night Champion (USA, Europe).iso",
+                                            L"D:\\Owned \u0394\u4e2d\\TU_12K228L_000000C000000.00000000000G3",
+                                            L"F:\\DLC folder with spaces"};
+    if (splitInputs(L"  " + joinInputs(dropped) + L" | \"" + dropped[0] + L"\" |  ") != dropped)
+        return 30;
+    {
+        std::vector<wchar_t *> argv{const_cast<wchar_t *>(L"VenomInstaller.exe")};
+        for (const auto &item : dropped) argv.push_back(const_cast<wchar_t *>(item.c_str()));
+        if (launchInputs((int)argv.size(), argv.data()) != dropped) return 31;
+        wchar_t *maintenance[] = {const_cast<wchar_t *>(L"x.exe"), const_cast<wchar_t *>(L"--verify")};
+        if (!launchInputs(2, maintenance).empty()) return 32;
+    }
+    inputValues[RetailField] = joinInputs(dropped);
+    inputValues[PythonField] = L"E:/python/python.exe";
+    requestBuildTools = true;
+    auto quickArguments = makeQuickArguments(inputValues);
+    requestBuildTools = false;
+    if (std::count(quickArguments.begin(), quickArguments.end(), L"--game-folder") != 3 ||
+        quickArguments.back() != L"--install-build-tools" ||
+        std::find(quickArguments.begin(), quickArguments.end(), dropped[1]) == quickArguments.end())
+        return 33;
+    {
+        WNDCLASSEXW testClass{};
+        testClass.cbSize = sizeof(testClass);
+        testClass.lpfnWndProc = windowProcedure;
+        testClass.hInstance = GetModuleHandleW(nullptr);
+        testClass.lpszClassName = L"VenomDropRegression";
+        RegisterClassExW(&testClass);
+        HWND window = CreateWindowExW(0, testClass.lpszClassName, L"drop test", WS_OVERLAPPEDWINDOW, 0, 0,
+                                      740, 325, nullptr, nullptr, testClass.hInstance, nullptr);
+        if (!window) return 34;
+        std::wstring list;
+        for (const auto &item : dropped) list += item + L'\0';
+        list += L'\0';
+        HGLOBAL memory = GlobalAlloc(GHND, sizeof(DROPFILES) + list.size() * sizeof(wchar_t));
+        auto header = (DROPFILES *)GlobalLock(memory);
+        header->pFiles = sizeof(DROPFILES);
+        header->fWide = TRUE;
+        std::memcpy((char *)header + sizeof(DROPFILES), list.data(), list.size() * sizeof(wchar_t));
+        GlobalUnlock(memory);
+        simpleMode = false;  // a several-item drop in Advanced switches back to the simple field
+        SendMessageW(window, WM_DROPFILES, (WPARAM)memory, 0);
+        const bool accepted = (GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_ACCEPTFILES) != 0;
+        const auto field = windowText(fieldInputs[RetailField]);
+        DestroyWindow(window);
+        if (!accepted || !simpleMode || splitInputs(field) != dropped) return 35;
+    }
+    if (checklistText(L"CHECKLIST {\"game\": true, \"tu2\": false, \"dlc\": 11, \"dlcTotal\": 12, \"missing\": "
+                      L"[\"All Champion Mode Boxers\"]}") !=
+        L"Game: found     TU2: MISSING     DLC: 11 of 12 (missing or different: All Champion Mode Boxers)")
+        return 36;
+    std::printf("PASS drop and launch inputs: 3 paths (spaces, unicode), WM_DROPFILES, exe arguments, checklist\n");
     std::printf(
         "PASS 248 Windows argument round trips; %u diagnostic schema cases; owned-job cleanup\n",
         diagnosticCases);
     return 0;
 }
 #else
+// v0.1.9: VenomInstaller.exe --verify | --repair | --update [install folder]
+// Runs Quick-Python.ps1 (portable Python, then Quick-Install-Venom.py --verify/--repair/--update)
+// in the calling console without opening the window. The default install folder is
+// "Venom Builds" beside the extracted installer (the single active install there).
+// Exit code: 0 all match / done, 3 differences remain, other values errors.
+int runMaintenanceCommand(const std::wstring &mode, std::wstring install)
+{
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
+    const bool redirected = out && out != INVALID_HANDLE_VALUE && GetFileType(out) != FILE_TYPE_UNKNOWN;
+    if (!redirected && !AttachConsole(ATTACH_PARENT_PROCESS))
+        AllocConsole();
+    auto report = [&](const std::string &text) {
+        HANDLE target = redirected ? out : CreateFileW(L"CONOUT$", GENERIC_WRITE, FILE_SHARE_WRITE, nullptr,
+                                                       OPEN_EXISTING, 0, nullptr);
+        DWORD written = 0;
+        WriteFile(target, text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
+        if (!redirected && target != INVALID_HANDLE_VALUE) CloseHandle(target);
+    };
+    try
+    {
+        if (install.empty()) install = (packageRoot.parent_path() / L"Venom Builds").wstring();
+        fs::path target = fs::absolute(fs::path(install));
+        fs::path output = target;  // Quick-Python keeps its cache beside the output folder
+        if (fs::is_regular_file(target / L"venom-install.json")) output = target.parent_path();
+        else if (!fs::is_regular_file(target / L"installed" / L"venom-install.json"))
+            output = target / L".venom-maintenance-run";
+        const auto shell = systemPowerShell();
+        std::ifstream script(packageRoot / L"native/installer/Quick-Python.ps1", std::ios::binary);
+        if (shell.empty() || !script) throw std::runtime_error("Setup files are missing.");
+        const std::string body{std::istreambuf_iterator<char>(script), {}};
+        std::vector<std::wstring> arguments{
+            shell.wstring(), L"-NoProfile", L"-NonInteractive", L"-ExecutionPolicy", L"Bypass", L"-Command",
+            L"& {\r\n" + decodeUtf8(body) + L"\r\n} -InstallerDirectory " +
+                powerShellLiteral((packageRoot / L"native/installer").wstring()) + L" -Output " +
+                powerShellLiteral(output.wstring()) + L" -Mode " + mode + L" -Install " +
+                powerShellLiteral(target.wstring())};
+        auto commandLine = makeCommandLine(arguments);
+        STARTUPINFOW startup{};
+        startup.cb = sizeof(startup);
+        if (redirected)
+        {
+            startup.dwFlags = STARTF_USESTDHANDLES;
+            startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+            startup.hStdOutput = out;
+            startup.hStdError = err && err != INVALID_HANDLE_VALUE ? err : out;
+        }
+        PROCESS_INFORMATION process{};
+        if (!CreateProcessW(shell.c_str(), commandLine.data(), nullptr, nullptr, redirected, 0, nullptr,
+                            packageRoot.c_str(), &startup, &process))
+            throw std::runtime_error("Cannot start Windows PowerShell.");
+        CloseHandle(process.hThread);
+        WaitForSingleObject(process.hProcess, INFINITE);
+        DWORD code = 1;
+        GetExitCodeProcess(process.hProcess, &code);
+        CloseHandle(process.hProcess);
+        return static_cast<int>(code);
+    }
+    catch (const std::exception &error)
+    {
+        report(std::string("VenomInstaller: ") + error.what() + "\n");
+        return 2;
+    }
+}
+
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -1359,9 +1653,26 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     packageRoot = fs::path(executablePath).parent_path();
     int argumentCount = 0;
     auto arguments = CommandLineToArgvW(GetCommandLineW(), &argumentCount);
+    std::vector<std::wstring> droppedInputs;
     try
     {
         selfTestRequire(arguments != nullptr, "Cannot parse installer arguments");
+        // v0.1.12: files or folders dropped onto VenomInstaller.exe arrive as plain path arguments.
+        // Earlier builds treated them as a malformed self-test request and exited silently.
+        droppedInputs = launchInputs(argumentCount, arguments);
+        if (!droppedInputs.empty()) argumentCount = 1;
+        if (argumentCount >= 2 && argumentCount <= 3)
+        {
+            const std::wstring option = arguments[1];
+            if (option == L"--verify" || option == L"--repair" || option == L"--update")
+            {
+                const std::wstring install = argumentCount == 3 ? arguments[2] : L"";
+                LocalFree(arguments);
+                const int code = runMaintenanceCommand(option.substr(2), install);
+                CoUninitialize();
+                return code;
+            }
+        }
         if (argumentCount != 1)
         {
             selfTestRequire(argumentCount == 5 && std::wstring(arguments[1]) == L"--ui-self-test" &&
@@ -1393,13 +1704,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     HWND windowHandle = CreateWindowExW(
         uiSelfTest ? WS_EX_NOACTIVATE : 0, windowClass.lpszClassName,
         L"Fight Night Champion Venom - Setup", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
-        CW_USEDEFAULT, uiSelfTest ? 1120 : 740, uiSelfTest ? 900 : 325,
+        CW_USEDEFAULT, uiSelfTest ? 1120 : 740, uiSelfTest ? 900 : 375,
         nullptr, nullptr, instance, nullptr);
     if (!windowHandle)
     {
         return 1;
     }
     ShowWindow(windowHandle, uiSelfTest ? SW_SHOWNOACTIVATE : show);
+    if (!uiSelfTest && !droppedInputs.empty()) applyDroppedPaths(droppedInputs);
     if (uiSelfTest)
     {
         if (!PostMessageW(windowHandle, SelfTestStartMessage, 0, 0))

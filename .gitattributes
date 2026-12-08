@@ -3,3 +3,4 @@ native/content-tool/** -text
 native/installer/** -text
 native/sdk/** -text
 native/title/** -text
+native/online/** -text

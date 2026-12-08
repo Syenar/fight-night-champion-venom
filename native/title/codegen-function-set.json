@@ -1,0 +1,6 @@
+{
+  "description": "Venom Online M0.4: multiset of normalised DEFINE_REX_FUNC definitions over the 212 qualified recomp TUs (venom_m04_codegen.function_set). Used by Build-Install-Venom.py --online so TU partition shifts caused by the longer M0.4 forms do not fail qualification.",
+  "recompTranslationUnits": 212,
+  "functions": 69831,
+  "functionSetSha256": "c4b3afcd04bc06e509b3444e57e296db90a4c4849a4b7e1e71be78e87f5099d8"
+}

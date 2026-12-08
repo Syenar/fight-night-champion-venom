@@ -2,16 +2,17 @@
   {
     "file": "venom_fnc_canonical_tu2_pch.h",
     "beforeSha256": "a0f65d196b7c2eb032348ae78293e1749b067b3dd5c97bb49f88b1b8dbb493dd",
-    "afterSha256": "9f43e5015d9a4514785b4f2d39eec26fe54cb2e07c572aea2b20c3535c7d5bff",
+    "afterSha256": "41fc70d199aa817761fe48d3f12d4c265defdd778096bdbac82192e84a48a71e",
     "edits": [
       {
         "startLineZeroBased": 135,
         "removeLineCount": 1,
         "insertLines": [
+          "bool venom_input_trace_on();  /* ux-fix: fnc_hooks.cpp, cvar venom_input_trace */\n",
           "#define REX_STORE_U32(x, y) do { \\\n",
           "  u32 rex_store_addr_ = (u32)(x); \\\n",
           "  u32 rex_store_value_ = (u32)(y); \\\n",
-          "  if (rex_store_addr_ >= 0xB3FFB030u && rex_store_addr_ <= 0xB3FFB050u) { \\\n",
+          "  if (rex_store_addr_ >= 0xB3FFB030u && rex_store_addr_ <= 0xB3FFB050u && venom_input_trace_on()) { \\\n",
           "    REXLOG_INFO(\"[VENOM_INPUT_OBJECT_WRITE] addr={:#x} value={:#x} lr={:#x}\", rex_store_addr_, rex_store_value_, ctx.lr); \\\n",
           "  } \\\n",
           "  *(volatile u32*)(base + rex_store_addr_ + REX_PHYS_HOST_OFFSET(rex_store_addr_)) = __builtin_bswap32(rex_store_value_); \\\n",
@@ -22,7 +23,7 @@
         "startLineZeroBased": 263,
         "removeLineCount": 0,
         "insertLines": [
-          "    if (rex_indirect_target_ >= 0x8280E000u && rex_indirect_target_ <= 0x8280F000u) {       \\\n",
+          "    if (rex_indirect_target_ >= 0x8280E000u && rex_indirect_target_ <= 0x8280F000u && venom_input_trace_on()) {       \\\n",
           "      REXLOG_INFO(\"[VENOM_INDIRECT_INPUT_TARGET] target={:#x} lr={:#x} r3={:#x} r4={:#x} r5={:#x} r6={:#x}\", \\\n",
           "                  rex_indirect_target_, ctx.lr, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32); \\\n",
           "    }                                                                                      \\\n"
@@ -54,8 +55,8 @@
   },
   {
     "file": "venom_fnc_canonical_tu2_recomp.74.cpp",
-    "beforeSha256": "d100e030065b4a4556e0b3a91e4ba9fc7eeb01b220304180859b700e17d66afb",
-    "afterSha256": "5b86fe1fed414fd45b27ce36cfe62a5283d2fbe70c7f089860ce537890fa9a54",
+    "beforeSha256": "83b95e017a4aab27d6eaaf8d7f62e4075098f52c9799ed1acceab47609605a9a",
+    "afterSha256": "13ec197732dcab658dbc48a47ddfd8acb3639e9278bf10ef0fcee8de346a005e",
     "edits": [
       {
         "startLineZeroBased": 13183,
@@ -63,7 +64,7 @@
         "insertLines": [
           "\textern void fnc_apply_forced_menu_event(PPCContext& __restrict, uint8_t*);\n",
           "\tfnc_apply_forced_menu_event(ctx, base);\n",
-          "\tREXLOG_INFO(\"[VENOM_MENU_EVENT] callback={:#x} result={} code={:#x} value={:#x} user={} flags={:#x}\",\n",
+          "\tif (venom_input_trace_on()) REXLOG_INFO(\"[VENOM_MENU_EVENT] callback={:#x} result={} code={:#x} value={:#x} user={} flags={:#x}\",\n",
           "\t            ctx.ctr.u32, REX_LOAD_U32(ctx.r1.u32 + 112), REX_LOAD_U32(ctx.r1.u32 + 120),\n",
           "\t            REX_LOAD_U32(ctx.r1.u32 + 116), ctx.r31.u32, ctx.r5.u32);\n"
         ]
@@ -73,13 +74,13 @@
   {
     "file": "venom_fnc_canonical_tu2_recomp.103.cpp",
     "beforeSha256": "2247339c614a21b1f422d43fc3c0343d39550fbe74325d2a8dc732dacea6054a",
-    "afterSha256": "c186866e8f00d0d02c8bfb6617265b81cef63b8a7ea5fdf407d3f6f52b6af846",
+    "afterSha256": "6fb7ca41d74a1121b46f15c1c92638a4f2c8fd9cd581c4ac4b6a8316e996ccfe",
     "edits": [
       {
         "startLineZeroBased": 15354,
         "removeLineCount": 0,
         "insertLines": [
-          "\tREXLOG_INFO(\"[VENOM_INPUT_SET_CALLBACK_DIRECT] object={:#x} callback={:#x} context={:#x}\", ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);\n"
+          "\tif (venom_input_trace_on()) REXLOG_INFO(\"[VENOM_INPUT_SET_CALLBACK_DIRECT] object={:#x} callback={:#x} context={:#x}\", ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);\n"
         ]
       }
     ]
@@ -87,21 +88,21 @@
   {
     "file": "venom_fnc_canonical_tu2_recomp.125.cpp",
     "beforeSha256": "fab74e6a75271c8fbb3e3e16e71176d0a62d08959be4da41f339424f60c56c47",
-    "afterSha256": "55e2620c42b12fc0b37eb2740c33eeae38ac9a92aa44162da36ddc5b3f3e4076",
+    "afterSha256": "26ae21b5475e6acf67420b2298936cce715a60de44aaebc1d8033b721bc8efc7",
     "edits": [
       {
         "startLineZeroBased": 15717,
         "removeLineCount": 0,
         "insertLines": [
-          "\tREXLOG_INFO(\"[VENOM_INPUT_REGISTER_DIRECT] r3={:#x} r4={:#x} r5={:#x} r6={:#x}\", ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32);\n"
+          "\tif (venom_input_trace_on()) REXLOG_INFO(\"[VENOM_INPUT_REGISTER_DIRECT] r3={:#x} r4={:#x} r5={:#x} r6={:#x}\", ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32);\n"
         ]
       }
     ]
   },
   {
     "file": "venom_fnc_canonical_tu2_recomp.143.cpp",
-    "beforeSha256": "bc8c428f851b4392b9a96d658a1fde68d5ecd6145ee4ff58c85c0fc417305010",
-    "afterSha256": "2a64963215a87e3a1e86eb44c263a853581229316aacc83e020f292a12697095",
+    "beforeSha256": "05c19f9f13734f4ee4a2315d2513cac94fb78536b06036ac4a093e50ecd54dff",
+    "afterSha256": "1b23492a7051a58d0e3f4c63b066017210ec7f3f1db28fdbe7ad2eea6f58f7b5",
     "edits": [
       {
         "startLineZeroBased": 14741,
@@ -109,7 +110,7 @@
         "insertLines": [
           "\textern void fnc_inject_menu_state(PPCContext& __restrict, uint8_t*);\n",
           "\tfnc_inject_menu_state(ctx, base);\n",
-          "\tREXLOG_INFO(\"[VENOM_INPUT_RESULT] user={} device_result={:#x} r29={:#x} r28={:#x} state={:#x} buttons1={:#x} buttons2={:#x} callback={:#x}\",\n",
+          "\tif (venom_input_trace_on()) REXLOG_INFO(\"[VENOM_INPUT_RESULT] user={} device_result={:#x} r29={:#x} r28={:#x} state={:#x} buttons1={:#x} buttons2={:#x} callback={:#x}\",\n",
           "\t            ctx.r26.u32, ctx.r3.u32, ctx.r29.u32, ctx.r28.u32, ctx.r31.u32,\n",
           "\t            REX_LOAD_U16(ctx.r1.u32 + 100), REX_LOAD_U16(ctx.r1.u32 + 212),\n",
           "\t            REX_LOAD_U32(ctx.r30.u32 + 0));\n"
@@ -119,7 +120,7 @@
         "startLineZeroBased": 14761,
         "removeLineCount": 0,
         "insertLines": [
-          "\tREXLOG_INFO(\"[VENOM_INPUT_BRANCH] user={} r29={:#x} r28={:#x} edge_flag={:#x} callback={:#x}\",\n",
+          "\tif (venom_input_trace_on()) REXLOG_INFO(\"[VENOM_INPUT_BRANCH] user={} r29={:#x} r28={:#x} edge_flag={:#x} callback={:#x}\",\n",
           "\t            ctx.r26.u32, ctx.r29.u32, ctx.r28.u32, REX_LOAD_U8(ctx.r31.u32 + 176),\n",
           "\t            REX_LOAD_U32(ctx.r30.u32 + 0));\n"
         ]
@@ -128,21 +129,21 @@
         "startLineZeroBased": 14794,
         "removeLineCount": 0,
         "insertLines": [
-          "\tREXLOG_INFO(\"[VENOM_INPUT_DISPATCH] edge=0 user={} cb={:#x} obj={:#x} state={:#x} buttons1={:#x} buttons2={:#x}\", ctx.r26.u32, ctx.ctr.u32, ctx.r31.u32, ctx.r29.u32, REX_LOAD_U16(ctx.r1.u32 + 100), REX_LOAD_U16(ctx.r1.u32 + 212));\n"
+          "\tif (venom_input_trace_on()) REXLOG_INFO(\"[VENOM_INPUT_DISPATCH] edge=0 user={} cb={:#x} obj={:#x} state={:#x} buttons1={:#x} buttons2={:#x}\", ctx.r26.u32, ctx.ctr.u32, ctx.r31.u32, ctx.r29.u32, REX_LOAD_U16(ctx.r1.u32 + 100), REX_LOAD_U16(ctx.r1.u32 + 212));\n"
         ]
       },
       {
         "startLineZeroBased": 14824,
         "removeLineCount": 0,
         "insertLines": [
-          "\tREXLOG_INFO(\"[VENOM_INPUT_DISPATCH] edge=1 user={} cb={:#x} obj={:#x} state={:#x} buttons1={:#x} buttons2={:#x}\", ctx.r26.u32, ctx.ctr.u32, ctx.r31.u32, ctx.r29.u32, REX_LOAD_U16(ctx.r1.u32 + 100), REX_LOAD_U16(ctx.r1.u32 + 212));\n"
+          "\tif (venom_input_trace_on()) REXLOG_INFO(\"[VENOM_INPUT_DISPATCH] edge=1 user={} cb={:#x} obj={:#x} state={:#x} buttons1={:#x} buttons2={:#x}\", ctx.r26.u32, ctx.ctr.u32, ctx.r31.u32, ctx.r29.u32, REX_LOAD_U16(ctx.r1.u32 + 100), REX_LOAD_U16(ctx.r1.u32 + 212));\n"
         ]
       },
       {
         "startLineZeroBased": 15387,
         "removeLineCount": 0,
         "insertLines": [
-          "  REXLOG_INFO(\"VENOM_DIGITAL_EVENT id={} value={} button_state={} callback={:#x} user={}\",\n",
+          "  if (venom_input_trace_on()) REXLOG_INFO(\"VENOM_DIGITAL_EVENT id={} value={} button_state={} callback={:#x} user={}\",\n",
           "              REX_LOAD_U32(ctx.r1.u32 + 156), float(temp.f32),\n",
           "              REX_LOAD_U16(ctx.r1.u32 + 164), ctx.r11.u32, ctx.r26.u32);\n"
         ]

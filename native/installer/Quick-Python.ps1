@@ -1,14 +1,22 @@
 param(
     [Parameter(Mandatory)][string]$InstallerDirectory,
-    [Parameter(Mandatory)][string]$GameFolder,
+    [string]$GameFolder,
     [Parameter(Mandatory)][string]$Output,
-    [switch]$CheckOnly
+    [switch]$CheckOnly,
+    # v0.1.9: verify / repair / update an existing installation (-Install) with this release.
+    [ValidateSet('verify','repair','update')][string]$Mode,
+    [string]$Install,
+    # v0.1.12: start Microsoft's Build Tools installer when the C++ tools are missing (user clicked it).
+    [switch]$InstallBuildTools
 )
 $ErrorActionPreference = 'Stop'
 # A parent PowerShell 7 session can supply an incompatible module search path.
 $env:PSModulePath = Join-Path $PSHOME 'Modules'
 $package = [IO.Path]::GetFullPath($InstallerDirectory)
-$game = [IO.Path]::GetFullPath($GameFolder)
+if (!$Mode -and !$GameFolder) { throw 'Select your game files.' }
+# v0.1.12: several inputs (folders or files: game ISO, TU2 package, DLC files) are separated by '|'.
+$games = @(if ($GameFolder) { $GameFolder -split '\|' | ForEach-Object { $_.Trim().Trim('"') } | Where-Object { $_ } |
+    ForEach-Object { [IO.Path]::GetFullPath($_) } } else { $package })
 $outputPath = [IO.Path]::GetFullPath($Output)
 $cache = Join-Path (Split-Path -Parent $outputPath) '.venom-inputs'
 $root = Join-Path $cache 'python-3.13.17-9e35319bffed'
@@ -24,7 +32,7 @@ function Assert-Local([string]$path) {
         }
     }
 }
-foreach ($inputRoot in @($package,$game)) {
+foreach ($inputRoot in @(@($package) + $games | Select-Object -Unique)) {
     $base = $inputRoot.TrimEnd('\') + '\'
     if ($cache -eq $inputRoot -or $cache.StartsWith($base,[StringComparison]::OrdinalIgnoreCase)) {
         throw 'Setup cache must be outside the extracted installer and game folders.'
@@ -55,7 +63,16 @@ if ((Get-Content -LiteralPath $receipt -Raw).Trim() -ne (Get-FileHash -LiteralPa
 }
 $script = Join-Path $package 'Quick-Install-Venom.py'
 $entry = 'import runpy,sys; from pathlib import Path; entry=sys.argv.pop(1); sys.argv[0]=entry; sys.path.insert(0,str(Path(entry).parent)); runpy.run_path(entry,run_name=''__main__'')'
-$argsList = @('-u','-B','-c',$entry,$script,'--game-folder',$game,'--output',$outputPath)
+if ($Mode) {
+    $argsList = @('-u','-B','-c',$entry,$script,"--$Mode",'--output',$outputPath)
+    if ($Install) { $argsList += '--install', [IO.Path]::GetFullPath($Install) }
+} else {
+    $argsList = @('-u','-B','-c',$entry,$script)
+    foreach ($item in $games) { $argsList += '--game-folder', $item }
+    $argsList += '--output', $outputPath
+}
+# v0.1.13: also for -Mode update/repair (an online update needs the same tools and SDK license choice).
+if ($InstallBuildTools) { $argsList += '--install-build-tools' }
 if ($CheckOnly) { $argsList += '--check' }
 & $python @argsList
 exit $LASTEXITCODE
