@@ -250,6 +250,46 @@ ReliableConfig invite_transfer_config() {
   return c;
 }
 
+// ------------------------------------------------------------------ punch dialing (gymfix r120)
+
+void PunchDialer::found(const std::vector<Addr>& peers, uint64_t now) {
+  for (const Addr& a : peers) {
+    if (!a.valid() || a.port == 0) continue;
+    auto it = m_.find(a);
+    if (it == m_.end()) {
+      if (m_.size() >= kPunchMaxAddrs) {  // drop the address seen longest ago
+        auto old = m_.begin();
+        for (auto j = m_.begin(); j != m_.end(); ++j)
+          if (j->second.last_seen < old->second.last_seen) old = j;
+        m_.erase(old);
+      }
+      it = m_.emplace(a, E{}).first;
+    }
+    E& e = it->second;
+    e.last_seen = now;
+    if (e.dials >= kPunchMaxDials && now - e.last_dial >= kPunchForgetMs) e.dials = 0;  // back again later
+  }
+}
+
+uint32_t PunchDialer::tick(Tunnel& t, Purpose p, const Hash32& ctx, uint64_t now) {
+  uint32_t n = 0;
+  for (auto& kv : m_) {
+    E& e = kv.second;
+    if (e.dials >= kPunchMaxDials || now - e.last_seen > kPunchStaleMs) continue;
+    if (e.dials && now - e.last_dial < kPunchRedialMs) continue;
+    t.connect({{CandType::Dht, kv.first}}, p, ctx, nullptr);
+    e.dials++;
+    e.last_dial = now;
+    n++;
+  }
+  return n;
+}
+
+void PunchDialer::connected(const Addr& a) {
+  auto it = m_.find(a);
+  if (it != m_.end()) it->second.dials = kPunchMaxDials;
+}
+
 // ------------------------------------------------------------------ host
 
 bool InviteHost::allowed_now() const {
@@ -314,21 +354,18 @@ void InviteHost::tick() {
     announces_++;
     next_announce_ = now + kReannounceMs;
   }
-  if (now >= next_poll_ && (poll_lookup_ == 0 || s_.dht.done(poll_lookup_))) {
-    if (poll_lookup_) s_.dht.forget(poll_lookup_);
+  if (poll_lookup_ && s_.dht.done(poll_lookup_)) {  // gymfix r120: take the result, then poll again
+    if (const LookupResult* r = s_.dht.result(poll_lookup_)) dial_.found(r->peers, now);
+    s_.dht.forget(poll_lookup_);
+    poll_lookup_ = 0;
+  }
+  if (now >= next_poll_ && poll_lookup_ == 0) {
     poll_lookup_ = s_.dht.get_peers(ih_join_);
     polls_++;
-    next_poll_ = now + 30000 + s_.env.rng.below(30001);  // every 30 to 60 s
+    // gymfix r120: every 8 to 12 s (was 30 to 60 s, longer than most routers keep a joiner's pinhole)
+    next_poll_ = now + kInviterPollMinMs + s_.env.rng.below(uint32_t(kInviterPollJitterMs) + 1);
   }
-  if (poll_lookup_ && s_.dht.done(poll_lookup_)) {
-    if (const LookupResult* r = s_.dht.result(poll_lookup_)) {
-      for (const Addr& a : r->peers) {
-        if (tried_.count(a)) continue;
-        tried_.insert(a);
-        s_.tunnel.connect({{CandType::Dht, a}}, Purpose::InvitePake, ctx_, nullptr);
-      }
-    }
-  }
+  dial_.tick(s_.tunnel, Purpose::InvitePake, ctx_, now);
   rel_.tick();
 }
 
@@ -338,6 +375,7 @@ void InviteHost::on_events(const std::vector<TunnelEvent>& ev) {
     if (e.type == TunnelEvent::Established) {
       const ConnInfo* ci = s_.tunnel.info(e.conn);
       if (!ci || ci->purpose != Purpose::InvitePake || ci->ctx != ctx_) continue;
+      if (ci->path.kind == PathKind::Direct) dial_.connected(ci->path.addr);  // gymfix r120
       conns_.insert(e.conn);
       rel_.send(e.conn, proof_msg_);  // fragmented, retransmitted until acknowledged
       continue;
@@ -392,21 +430,16 @@ void InviteJoiner::tick() {
     s_.dht.announce(ih_join_);
     next_announce_ = now + kReannounceMs;
   }
-  if (now >= next_poll_ && (poll_lookup_ == 0 || s_.dht.done(poll_lookup_))) {
-    if (poll_lookup_) s_.dht.forget(poll_lookup_);
+  if (poll_lookup_ && s_.dht.done(poll_lookup_)) {  // gymfix r120: take the result, then poll again
+    if (const LookupResult* r = s_.dht.result(poll_lookup_)) dial_.found(r->peers, now);
+    s_.dht.forget(poll_lookup_);
+    poll_lookup_ = 0;
+  }
+  if (now >= next_poll_ && poll_lookup_ == 0) {
     poll_lookup_ = s_.dht.get_peers(ih_inviter_);
     next_poll_ = now + 2000;  // the joiner polls every 2 s
   }
-  if (poll_lookup_ && s_.dht.done(poll_lookup_)) {
-    if (const LookupResult* r = s_.dht.result(poll_lookup_)) {
-      for (const Addr& a : r->peers) {
-        if (tried_.count(a)) continue;
-        tried_.insert(a);
-        attempts_++;
-        s_.tunnel.connect({{CandType::Dht, a}}, Purpose::InvitePake, ctx_, nullptr);
-      }
-    }
-  }
+  attempts_ += dial_.tick(s_.tunnel, Purpose::InvitePake, ctx_, now);
 }
 
 void InviteJoiner::on_proof(ConnId conn, const PubKey& peer, const Bytes& msg) {
@@ -466,6 +499,9 @@ void InviteJoiner::on_events(const std::vector<TunnelEvent>& ev) {
       continue;
     }
     const ConnInfo* ci = s_.tunnel.info(e.conn);
+    if (e.type == TunnelEvent::Established && ci && ci->purpose == Purpose::InvitePake && ci->ctx == ctx_ &&
+        ci->path.kind == PathKind::Direct)
+      dial_.connected(ci->path.addr);  // gymfix r120
     if (e.type == TunnelEvent::Data && ci && ci->purpose == Purpose::InvitePake && ci->ctx == ctx_) rel_.on_event(e);
   }
   for (auto& m : rel_.take_completed()) {

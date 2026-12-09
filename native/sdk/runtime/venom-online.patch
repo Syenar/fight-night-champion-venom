@@ -2114,10 +2114,10 @@ index 0000000000000000000000000000000000000000..46a806419d40fea68d324fe56a1dc5e6
 +}  // namespace venom::blaze
 diff --git a/src/kernel/xam/venom_blaze_gyms.cpp b/src/kernel/xam/venom_blaze_gyms.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..50ff895feced01008caadfd44d4cd25f57a7397d
+index 0000000000000000000000000000000000000000..dee358d146d94657936c9c2fb792f753d3e852a4
 --- /dev/null
 +++ b/src/kernel/xam/venom_blaze_gyms.cpp
-@@ -0,0 +1,2430 @@
+@@ -0,0 +1,2459 @@
 +/**
 + * @file        venom_blaze_gyms.cpp
 + * @brief       Venom Online M4: [A] Clubs / ClubSeason / ContentPush (see venom_blaze_gyms.h).
@@ -2814,6 +2814,14 @@ index 0000000000000000000000000000000000000000..50ff895feced01008caadfd44d4cd25f
 +
 +// r63: findClubsAsync's answer from the open-gym cache: the reply (CTCT = count), then one
 +// FindClubsAsyncNotification per gym, all with the request's SQID.
++namespace {
++uint64_t SteadyNowMs() {  // gymfix r120: the same clock as Poll's now_ms
++  return uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
++                      std::chrono::steady_clock::now().time_since_epoch())
++                      .count());
++}
++}  // namespace
++
 +void GymService::SendOpenGyms(const Frame& f, Responder& r) {
 +  // r68: the title counts results against CONT (resp+12), not CTCT: its reply handler
 +  // (sub_8294E5A0) stores SQID/CONT and finishes the search at once when CONT is 0; its
@@ -2850,11 +2858,30 @@ index 0000000000000000000000000000000000000000..50ff895feced01008caadfd44d4cd25f
 +  const uint64_t now_ms = uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
 +                                       std::chrono::steady_clock::now().time_since_epoch())
 +                                       .count());
-+  if (og_wanted_ && !og_pending_ && b_.open_gym_search && now_ms >= og_next_bg_) {
++  // gymfix r120: one search as soon as the online session runs, so SEARCH GYMS has gyms to show at once.
++  const bool prefetch = !og_prefetched_ && b_.open_gym_search;
++  if ((og_wanted_ || prefetch) && !og_pending_ && b_.open_gym_search && now_ms >= og_next_bg_) {
 +    og_next_bg_ = now_ms + 90000;
++    og_prefetched_ = true;
 +    if (b_.open_gym_search()) {
 +      og_pending_ = true;
-+      Log("[A] gyms: background open-gym search started");
++      Log(prefetch && !og_wanted_ ? "[A] gyms: open-gym search started at session start (prefetch)"
++                                  : "[A] gyms: background open-gym search started");
++    }
++  }
++  // gymfix r120: the game gives up on SEARCH GYMS after 10 s (findClubsAsync sub_829584B8 timeout
++  // 10000). A held reply is answered after 8 s with the gyms verified so far, instead of after the
++  // whole search (which can take 40 s and arrived too late, so the screen said no gym was found).
++  if (og_pending_ && b_.open_gym_partial) {
++    std::vector<GymBackend::OpenGym> part;
++    if (b_.open_gym_partial(part) && !part.empty() && part.size() >= og_cache_.size()) {
++      og_cache_ = part;
++      og_cache_ms_ = now_ms;
++    }
++    if (og_reply_pending_ && now_ms >= og_reply_since_ + 8000) {
++      og_reply_pending_ = false;
++      Log("[A] gyms: findClubsAsync answered after 8 s with the gyms found so far (search still running)");
++      SendOpenGyms(og_frame_, r);
 +    }
 +  }
 +  if (og_pending_ && b_.open_gym_results) {
@@ -3376,6 +3403,7 @@ index 0000000000000000000000000000000000000000..50ff895feced01008caadfd44d4cd25f
 +        og_frame_ = f;
 +        og_frame_.payload.clear();
 +        og_reply_pending_ = true;
++        og_reply_since_ = SteadyNowMs();  // gymfix r120: answered after 8 s at the latest (Poll)
 +        Log("[A] gyms: findClubsAsync -> waiting for the running open-gym search");
 +        return true;
 +      }
@@ -3389,6 +3417,7 @@ index 0000000000000000000000000000000000000000..50ff895feced01008caadfd44d4cd25f
 +        og_frame_ = f;
 +        og_frame_.payload.clear();
 +        og_reply_pending_ = true;
++        og_reply_since_ = SteadyNowMs();  // gymfix r120
 +        return true;
 +      }
 +      Value resp = Value::Struct();
@@ -4550,10 +4579,10 @@ index 0000000000000000000000000000000000000000..50ff895feced01008caadfd44d4cd25f
 +}  // namespace venom::blaze
 diff --git a/src/kernel/xam/venom_blaze_gyms.h b/src/kernel/xam/venom_blaze_gyms.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..e470ef33adeb297ef889c6b938c7a56ed16da977
+index 0000000000000000000000000000000000000000..1123fabc3d0430e963e421a6989f0cf60c6ef1c3
 --- /dev/null
 +++ b/src/kernel/xam/venom_blaze_gyms.h
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,145 @@
 +/**
 + * @file        venom_blaze_gyms.h
 + * @brief       Venom Online M4: the embedded Blaze server [A] gym components, Clubs (11),
@@ -4603,6 +4632,8 @@ index 0000000000000000000000000000000000000000..e470ef33adeb297ef889c6b938c7a56e
 +  };
 +  std::function<bool()> open_gym_search;
 +  std::function<bool(std::vector<OpenGym>&)> open_gym_results;
++  // gymfix r120: the verified listings found so far by a running search (false: no search state).
++  std::function<bool(std::vector<OpenGym>&)> open_gym_partial;
 +  std::function<bool(const std::string& code)> join_code;
 +  // r86: the XUID a member's own copy uses (identity -> OnlineXuidFor(AbOnlineFor(identity))).
 +  std::function<uint64_t(const uint8_t id[32])> xuid_of;
@@ -4688,6 +4719,8 @@ index 0000000000000000000000000000000000000000..e470ef33adeb297ef889c6b938c7a56e
 +  // r63: background open-gym cache (findClubsAsync answers at once)
 +  bool og_wanted_ = false;
 +  uint64_t og_next_bg_ = 0, og_cache_ms_ = 0;
++  uint64_t og_reply_since_ = 0;  // gymfix r120: when the held findClubsAsync reply started waiting
++  bool og_prefetched_ = false;   // gymfix r120: one search when the online session starts
 +  std::vector<GymBackend::OpenGym> og_cache_;
 +  void SendOpenGyms(const Frame& f, Responder& r);
 +  std::map<uint32_t, std::string> og_codes_;  // CLID -> public code
@@ -4697,10 +4730,10 @@ index 0000000000000000000000000000000000000000..e470ef33adeb297ef889c6b938c7a56e
 +}  // namespace venom::blaze
 diff --git a/src/kernel/xam/venom_blaze_heat2.cpp b/src/kernel/xam/venom_blaze_heat2.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..4b38b43400714c26e11bbfa444e645439cb022d4
+index 0000000000000000000000000000000000000000..f59c186b3f5af00ad2a5edbe7f2526130bc117a4
 --- /dev/null
 +++ b/src/kernel/xam/venom_blaze_heat2.cpp
-@@ -0,0 +1,517 @@
+@@ -0,0 +1,520 @@
 +/**
 + * @file        venom_blaze_heat2.cpp
 + * @brief       Venom Online M2: Fire framing + heat2 TDF codec (see venom_blaze_heat2.h).
@@ -5021,17 +5054,20 @@ index 0000000000000000000000000000000000000000..4b38b43400714c26e11bbfa444e64543
 +  return (v.type == T::kList || v.type == T::kMap) && v.items.empty();
 +}
 +
-+void PutValue(const Value& v, std::vector<uint8_t>* o);
++// union_list: v is the value of a member whose tag is IsUnionListTag (HNET). Only there does a
++// list<union> use the r33 layout; anywhere else it is a plain list (element type 6, each element a
++// union with a member header), the same way the decoder reads it. Fuzz gate 2026-12-07 (blaze P1).
++void PutValue(const Value& v, std::vector<uint8_t>* o, bool union_list = false);
 +
 +void PutMembers(const std::vector<Field>& fields, std::vector<uint8_t>* o) {
 +  for (const auto& f : fields) {
 +    if (IsEmptyContainer(f.v)) continue;
 +    PutHeader(f.tag, f.v.type, o);
-+    PutValue(f.v, o);
++    PutValue(f.v, o, f.v.type == T::kList && IsUnionListTag(f.tag));
 +  }
 +}
 +
-+void PutValue(const Value& v, std::vector<uint8_t>* o) {
++void PutValue(const Value& v, std::vector<uint8_t>* o, bool union_list) {
 +  switch (v.type) {
 +    case T::kInt:
 +    case T::kTimeValue:
@@ -5053,7 +5089,7 @@ index 0000000000000000000000000000000000000000..4b38b43400714c26e11bbfa444e64543
 +      o->push_back(0);
 +      break;
 +    case T::kList:
-+      if (v.elem == T::kUnion) {
++      if (union_list && v.elem == T::kUnion) {
 +        // r33: list<union> as the client writes it (IsUnionListTag): element type 3, then per
 +        // element the index byte and the member struct without a header.
 +        o->push_back(uint8_t(T::kStruct));
@@ -7962,10 +7998,10 @@ index 0000000000000000000000000000000000000000..a9381933dbad07f16cdebbfcebccfb47
 +#endif
 diff --git a/src/kernel/xam/venom_gym_bridge.cpp b/src/kernel/xam/venom_gym_bridge.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..eafe6da32f786ce57cf94bed7f69e1cb9564c47b
+index 0000000000000000000000000000000000000000..2029ca1d5c5edded3fc52563d720e8a59e14b90f
 --- /dev/null
 +++ b/src/kernel/xam/venom_gym_bridge.cpp
-@@ -0,0 +1,1304 @@
+@@ -0,0 +1,1316 @@
 +/**
 + * @file        venom_gym_bridge.cpp
 + * @brief       Venom Online M4: the gym bridge. Implements the C ABI of venom_gym_abi.h over the
@@ -8677,9 +8713,21 @@ index 0000000000000000000000000000000000000000..eafe6da32f786ce57cf94bed7f69e1cb
 +    if (!e) continue;
 +    for (auto& ev : e->events) ApplyStr(st, ev, e->ts, strs);
 +  }
-+  if (provisional)
++  if (provisional) {
 +    for (auto& kv : m.node->pending().items())
 +      if (!res.state.included.count(kv.first)) ApplyStr(st, kv.second, kv.second.ts, strs);
++  } else if (strs.gym_name.empty()) {
++    // gymfix (VENOM GYM listings): createClub's VG_STR_NAME event is only pending until the host's
++    // next entry (host_min_spacing_ms = 10 min, and only after the write guard confirms), but the
++    // open-gym listing (OpenGymHostTickLocked) is built from this official view on the very next
++    // tick and kept 50 min, so it went out nameless ("VENOM GYM"). The name is display-only (no
++    // state hash, no rule reads it): while the chain has no name yet, the official view shows a
++    // pending one that ApplyStr accepts (gym authority, not banned). A chain name always wins.
++    Strings pend;
++    for (auto& kv : m.node->pending().items())
++      if (!res.state.included.count(kv.first)) ApplyStr(st, kv.second, kv.second.ts, pend);
++    strs.gym_name = pend.gym_name;
++  }
 +  PutStr(v->gym_name, VG_NAME_LEN, strs.gym_name);
 +  v->settings_len = uint16_t(std::min<size_t>(strs.settings.size(), VG_BLOB_LEN));
 +  std::memcpy(v->settings_blob, strs.settings.data(), v->settings_len);
@@ -9315,10 +9363,10 @@ index 0000000000000000000000000000000000000000..3c2575dddb5486731bccd8afec94b9f8
 +}  // namespace venom::gym::bridge
 diff --git a/src/kernel/xam/venom_gym_m5.cpp b/src/kernel/xam/venom_gym_m5.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..fa6afae150d2e91d679d2487bc20dbe2c3192dd2
+index 0000000000000000000000000000000000000000..2177fc1ed65199fcacbbc076e0b033d02e20d9a7
 --- /dev/null
 +++ b/src/kernel/xam/venom_gym_m5.cpp
-@@ -0,0 +1,402 @@
+@@ -0,0 +1,404 @@
 +/**
 + * @file        venom_gym_m5.cpp
 + * @brief       Venom Online M5: m5lib behind the C ABI venom_gym_m5_abi.h. Part of the no-exceptions
@@ -9699,7 +9747,9 @@ index 0000000000000000000000000000000000000000..fa6afae150d2e91d679d2487bc20dbe2
 +  l.auto_accept = st.settings.count(uint32_t(gym::Setting::AutoAccept)) && st.settings.at(uint32_t(gym::Setting::AutoAccept));
 +  l.public_code = public_code;
 +  l.issued = now_ms;
-+  l.expires = now_ms + m5::kOpenGymBucketMs;
++  // gymfix r120: 20 minutes (renewed every 10 by the host). A listing also lives in the DHT
++  // directory, which a host that quits cannot clear, so a closed gym drops out within 20 minutes.
++  l.expires = now_ms + 20ull * 60 * 1000;
 +  l.cert = nd.device_cert();
 +  m5::sign_listing(gym::bridge::CryptoOfNode(n), nd.device_key(), l);
 +  if (!m5::verify_listing(gym::bridge::CryptoOfNode(n), l, l.sim_identity, now_ms)) return 0;
@@ -10464,10 +10514,10 @@ index 0000000000000000000000000000000000000000..ad3e0c6b3b2f4e94e0a4919f33d4d640
 +}  // namespace venom::gym::netgym
 diff --git a/src/kernel/xam/venom_gym_netlink.cpp b/src/kernel/xam/venom_gym_netlink.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..f1b82a4bca73841003e3149c3d68f309668484f9
+index 0000000000000000000000000000000000000000..fa4d37013b4e6d533b369206e6e5cb6ecaccae0c
 --- /dev/null
 +++ b/src/kernel/xam/venom_gym_netlink.cpp
-@@ -0,0 +1,1213 @@
+@@ -0,0 +1,1320 @@
 +/**
 + * @file        venom_gym_netlink.cpp
 + * @brief       Venom Online M3+M4 (m34): the gym node's network link on M3's NetStack. Part of the
@@ -10577,6 +10627,11 @@ index 0000000000000000000000000000000000000000..f1b82a4bca73841003e3149c3d68f309
 +  std::unique_ptr<gym::netgym::GymMembership> mv;
 +  std::unique_ptr<net::InviteHost> host;
 +  std::set<net::ConnId> joins_done;
++  // gymfix r120: the open-gym listing's public invite, apart from the player's own invite codes
++  // (both used `host`: a code made on the ONLINE tab replaced the listing's invite, so joins from
++  // SEARCH GYMS failed until the next listing renewal, and each renewal dropped the player's code).
++  std::unique_ptr<net::InviteHost> og_invite;
++  std::set<net::ConnId> ogjoins_done;
 +  // member answering (0xC1): this member answers a code delegated by the inviter
 +  std::unique_ptr<net::InviteHost> member_host;
 +  std::set<net::ConnId> mjoins_done;
@@ -10634,6 +10689,10 @@ index 0000000000000000000000000000000000000000..f1b82a4bca73841003e3149c3d68f309
 +      if (member_host) {
 +        member_host->on_events(ev);
 +        member_host->tick();
++      }
++      if (og_invite) {  // gymfix r120
++        og_invite->on_events(ev);
++        og_invite->tick();
 +      }
 +      if (join) {
 +        join->on_events(ev);
@@ -10731,6 +10790,8 @@ index 0000000000000000000000000000000000000000..f1b82a4bca73841003e3149c3d68f309
 +    Lk l(g->mx);
 +    if (g->host) g->host->stop();
 +    g->host.reset();
++    if (g->og_invite) g->og_invite->stop();  // gymfix r120
++    g->og_invite.reset();
 +    g->join.reset();
 +    g->ch.reset();
 +  }
@@ -10822,9 +10883,9 @@ index 0000000000000000000000000000000000000000..f1b82a4bca73841003e3149c3d68f309
 +  uint32_t mj = 0;
 +  {
 +    Lk l(g->mx);
-+    for (int k = 0; k < 2; ++k) {
-+      net::InviteHost* h = k ? g->member_host.get() : g->host.get();
-+      std::set<net::ConnId>& done = k ? g->mjoins_done : g->joins_done;
++    for (int k = 0; k < 3; ++k) {  // gymfix r120: k 2 = the open-gym listing's invite
++      net::InviteHost* h = k == 2 ? g->og_invite.get() : k ? g->member_host.get() : g->host.get();
++      std::set<net::ConnId>& done = k == 2 ? g->ogjoins_done : k ? g->mjoins_done : g->joins_done;
 +      if (!h) continue;
 +      for (auto& j : h->joins())
 +        if (done.insert(j.conn).second) {
@@ -11223,6 +11284,35 @@ index 0000000000000000000000000000000000000000..f1b82a4bca73841003e3149c3d68f309
 +  return ok ? 1 : 0;
 +}
 +
++// gymfix r120: the open-gym listing's public invite (its own InviteHost; not delegated to members).
++// code null: stop it.
++int vg_net_open_gym_invite(VgNet* g, const char* code, const char* gym_name) {
++  if (!g) return 0;
++  if (!code) {
++    Lk l(g->mx);
++    if (g->og_invite) g->og_invite->stop();
++    g->og_invite.reset();
++    return 1;
++  }
++  net::InviteCode ic;
++  if (!net::parse_code(code, ic) || ic.type != net::CodeType::PublicGym) return 0;
++  Bytes payload;
++  VgSink ps{&payload, PutVec};
++  if (vg_invite_gym_payload(g->node, code, &ps) != 1) return 0;
++  net::OpenInvite oi;
++  oi.code = ic;
++  oi.genesis = gym::bridge::NodeOf(g->node).gym();
++  oi.gym_name = gym_name && gym_name[0] ? gym_name : "VENOM GYM";
++  oi.created = g->now();
++  oi.expires = oi.created + net::kInviteLifePublicMs;
++  oi.gym_payload = std::move(payload);
++  Lk l(g->mx);
++  if (g->og_invite) g->og_invite->stop();
++  g->og_invite = std::make_unique<net::InviteHost>(*g->s, std::move(oi));
++  g->ogjoins_done.clear();
++  return g->og_invite->start() ? 1 : 0;
++}
++
 +int vg_net_join(VgNet* g, const char* code) {
 +  if (!g || !code) return 0;
 +  net::InviteCode ic;
@@ -11379,6 +11469,43 @@ index 0000000000000000000000000000000000000000..f1b82a4bca73841003e3149c3d68f309
 +    return true;
 +  }
 +  bool fetch_listing(const net::Addr& peer, Bytes& listing, bool& failed) noexcept override;
++  // gymfix r120: the open-gym directory (BEP 44 items, m5 opengym.h)
++  uint32_t get_item(const PubKey& k, const std::string& salt) noexcept override {
++    Lk l(g->mx);
++    dir_gets++;
++    return uint32_t(g->s->dht.get_item(k, salt));
++  }
++  uint32_t put_item(const net::BepItem& it) noexcept override {
++    Lk l(g->mx);
++    dir_puts++;
++    return uint32_t(g->s->dht.put_item(it));
++  }
++  bool poll_item(uint32_t id, bool& have, net::BepItem& item) noexcept override {
++    Lk l(g->mx);
++    have = false;
++    const net::LookupResult* r0 = g->s->dht.result(id);
++    // the newest verified item so far, also while the lookup still runs (m5 opengym.h)
++    if (!g->s->dht.done(id)) {
++      if (r0 && r0->have_item) {
++        have = true;
++        item = r0->item;
++      }
++      return false;
++    }
++    if (const net::LookupResult* r = r0) {
++      if (r->have_item) {
++        have = true;
++        item = r->item;
++      }
++      if (r->store_sent) {  // a put: remember how it went (diagnostics)
++        last_put_acks = r->store_acks;
++        last_put_sent = r->store_sent;
++      }
++    }
++    g->s->dht.forget(id);
++    return true;
++  }
++  uint32_t dir_gets = 0, dir_puts = 0, last_put_acks = 0, last_put_sent = 0;
 +  // r54 diagnostics (search side), reset per search
 +  std::set<uint32_t> polled;
 +  uint32_t lookups_done = 0, peers_seen = 0, fetch_ok = 0, fetch_failed = 0;
@@ -11399,6 +11526,7 @@ index 0000000000000000000000000000000000000000..f1b82a4bca73841003e3149c3d68f309
 +  std::vector<Bytes> results;  // encoded verified listings of the last search
 +  std::map<std::string, std::set<net::Addr>> listing_addrs;  // r79: public code -> answering addresses
 +  bool hosting = false;                                       // r80: a listing is set (LAN beacon)
++  PubKey dir_pk;                                              // gymfix r120: directory key
 +};
 +bool OgTransport::fetch_listing(const net::Addr& peer, Bytes& listing, bool& failed) noexcept {
 +  Lk l(g->mx);
@@ -11448,6 +11576,7 @@ index 0000000000000000000000000000000000000000..f1b82a4bca73841003e3149c3d68f309
 +    g->og->tr.g = g;
 +    Lk l(g->mx);
 +    g->og->svc = std::make_unique<net::OpenGymService>(*g->s, sim);
++    g->og->dir_pk = m5::open_gym_dir_key(*g->c, sim).pk;  // gymfix r120
 +  }
 +  return g->og.get();
 +}
@@ -11508,7 +11637,10 @@ index 0000000000000000000000000000000000000000..f1b82a4bca73841003e3149c3d68f309
 +  m5::OpenGymListing parsed;
 +  if (!m5::decode_listing(Bytes(listing, listing + len), parsed)) return 0;
 +  og->svc->set_listing(Bytes(listing, listing + len));
-+  if (!og->host) og->host = std::make_unique<m5::OpenGymHost>(*g->c, og->tr);
++  if (!og->host) {
++    og->host = std::make_unique<m5::OpenGymHost>(*g->c, og->tr);
++    og->host->set_directory(m5::open_gym_dir_key(*g->c, h));  // gymfix r120
++  }
 +  og->host->set_listing(parsed);
 +  og->hosting = true;  // r80
 +  return 1;
@@ -11625,6 +11757,7 @@ index 0000000000000000000000000000000000000000..f1b82a4bca73841003e3149c3d68f309
 +    og->tr.verify_note.clear();
 +  }
 +  og->search = std::make_unique<m5::OpenGymSearch>(*g->c, og->tr, h);
++  og->search->set_directory(og->dir_pk);  // gymfix r120
 +  og->search_done = false;
 +  og->results.clear();
 +  og->search_started = g->now();
@@ -11663,12 +11796,36 @@ index 0000000000000000000000000000000000000000..f1b82a4bca73841003e3149c3d68f309
 +      return std::string(b);
 +    };
 +    s += "; ih announce " + px(o.tr.last_announce_ih) + " search " + px(o.tr.first_search_ih);
++    // gymfix r120: the directory (host slot / searcher reads)
++    s += "; directory slot " + std::to_string(o.host ? o.host->dir_slot() : -1) + " puts " +
++         std::to_string(o.host ? o.host->dir_puts() : 0) + " (last acks " + std::to_string(o.tr.last_put_acks) + "/" +
++         std::to_string(o.tr.last_put_sent) + ") taken " + std::to_string(o.host ? o.host->dir_taken() : 0) +
++         " reads " + std::to_string(o.tr.dir_gets) + " found " + std::to_string(o.search ? o.search->dir_found() : 0);
 +    if (!o.tr.verify_note.empty()) s += "; listings " + o.tr.verify_note;
 +  }
 +  const size_t n = std::min(s.size(), cap - 1);
 +  std::memcpy(buf, s.data(), n);
 +  buf[n] = 0;
 +  return 1;
++}
++// gymfix r120: the verified listings found so far by the running search (1), or the finished
++// search's (2); -1 none. The game waits only 10 s on SEARCH GYMS.
++int vg_net_open_gym_partial(VgNet* g, VgSink* out) {
++  if (!g || !g->og) return -1;
++  std::vector<Bytes> cur;
++  if (g->og->search_done) {
++    cur = g->og->results;
++  } else if (g->og->search) {
++    for (auto& l : g->og->search->results()) cur.push_back(m5::encode_listing(l));
++  } else {
++    return -1;
++  }
++  Writer w;
++  w.u32(uint32_t(cur.size()));
++  for (auto& b : cur) w.bytes(b);
++  const Bytes& d = w.data();
++  if (out && out->put) out->put(out->ctx, d.data(), d.size());
++  return g->og->search_done ? 2 : 1;
 +}
 +int vg_net_open_gym_results(VgNet* g, VgSink* out) {
 +  if (!g || !g->og) return -1;
@@ -11683,10 +11840,10 @@ index 0000000000000000000000000000000000000000..f1b82a4bca73841003e3149c3d68f309
 +}  // extern "C"
 diff --git a/src/kernel/xam/venom_gym_netlink_abi.h b/src/kernel/xam/venom_gym_netlink_abi.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..481b8e001ed7a5ad23e0d4c8fb6c10851b97ad78
+index 0000000000000000000000000000000000000000..77aac2658d4069a201f2d207e6d467b60c1fa181
 --- /dev/null
 +++ b/src/kernel/xam/venom_gym_netlink_abi.h
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,138 @@
 +/**
 + * @file        venom_gym_netlink_abi.h
 + * @brief       Venom Online M3+M4 (m34): C ABI of the gym node's network link on M3's NetStack.
@@ -11812,6 +11969,9 @@ index 0000000000000000000000000000000000000000..481b8e001ed7a5ad23e0d4c8fb6c1085
 +int vg_net_open_gym_host(VgNet* g, const uint8_t sim[32], const uint8_t* listing, size_t len);
 +int vg_net_open_gym_search(VgNet* g, const uint8_t sim[32]);
 +int vg_net_open_gym_results(VgNet* g, VgSink* out);
++int vg_net_open_gym_partial(VgNet* g, VgSink* out);
++/* gymfix r120: the open-gym listing's public invite, apart from the player's codes (code null: stop) */
++int vg_net_open_gym_invite(VgNet* g, const char* code, const char* gym_name); /* gymfix r120: results so far (1 running, 2 done, -1 none) */
 +int vg_net_open_gym_debug(VgNet* g, char* buf, size_t cap); /* r54 diagnostics: one line */
 +/* r80: open gyms on the LAN beacon (venom_online_net LanDiscovery). which 0 = offers, 1 = watch. */
 +int vg_net_og_lan_ihs(VgNet* g, int which, uint8_t (*out)[20], int cap);
@@ -14636,10 +14796,10 @@ index 0000000000000000000000000000000000000000..0c2e1b665446cabbe57c292a500c328b
 +{"venom_input_trace", CvarClass::kResearch, "", "fnc_hooks.cpp"},
 diff --git a/src/kernel/xam/venom_online_gyms.cpp b/src/kernel/xam/venom_online_gyms.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..08860c097d1b69dc2c83e828be8d9547a8253662
+index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5fefcc0770
 --- /dev/null
 +++ b/src/kernel/xam/venom_online_gyms.cpp
-@@ -0,0 +1,2805 @@
+@@ -0,0 +1,2850 @@
 +/**
 + * @file        venom_online_gyms.cpp
 + * @brief       Venom Online M4: runtime glue for Gym Leagues — the gym node (gymlib via the gym
@@ -14815,11 +14975,16 @@ index 0000000000000000000000000000000000000000..08860c097d1b69dc2c83e828be8d9547
 +}
 +std::atomic<VgNet*> g_link{nullptr};  // read by M3's network thread (event copy only)
 +void GymLinkTickLocked(GymRuntime& r);  // M34, below
-+// M5: the host's open-gym listing (chain setting 10): a public gym code and a signed listing,
-+// renewed every 50 minutes while the setting is on.
++// M5: the host's open-gym listing (chain setting 10): a public gym code and a signed listing.
++// gymfix r120: the listing lives 20 minutes and is renewed every 10 (it is also kept in the DHT
++// directory, which a host that quits cannot clear); its public code is kept for 20 hours (public
++// invites live 24 h) on its own invite host, apart from the player's own codes.
 +uint64_t NowMs(void*);
 +uint64_t g_og_next = 0;
 +bool g_og_on = false;
++std::string g_og_name;  // gymfix r120: the name in the current listing (rebuilt when it changes)
++std::string g_og_code;  // gymfix r120: the listing's public code, kept across renewals
++uint64_t g_og_code_t = 0;
 +void OpenGymHostTickLocked(GymRuntime& r) {
 +  const uint64_t t = NowMs(nullptr);
 +  const auto id = simid::Current();
@@ -14840,8 +15005,12 @@ index 0000000000000000000000000000000000000000..08860c097d1b69dc2c83e828be8d9547
 +  // through the petition gate: the host accepts or declines each request.
 +  const bool want = host && vg_m5_setting(r.node, venom::m5::kSettingOpenGym, 1) == 1;
 +  if (!want) {
-+    if (g_og_on) vg_net_open_gym_host(r.net, id.combined.data(), nullptr, 0);
++    if (g_og_on) {
++      vg_net_open_gym_host(r.net, id.combined.data(), nullptr, 0);
++      vg_net_open_gym_invite(r.net, nullptr, nullptr);  // gymfix r120
++    }
 +    g_og_on = false;
++    g_og_code.clear();
 +    return;
 +  }
 +  static uint64_t dbg_next = 0;  // r54 diagnostics: host side, every 2 minutes while listed
@@ -14850,25 +15019,39 @@ index 0000000000000000000000000000000000000000..08860c097d1b69dc2c83e828be8d9547
 +    char dbg[512];
 +    if (vg_net_open_gym_debug(r.net, dbg, sizeof dbg)) LogG(std::string("open gym host: ") + dbg);
 +  }
-+  if (g_og_on && t < g_og_next) return;
-+  uint8_t ent[32];
-+  crypto::Random(ent, 32);
-+  char code[17] = {}, words[64] = {};
++  if (g_og_on && t < g_og_next && g_og_name == v->gym_name) return;
 +  std::vector<uint8_t> inv, listing;
 +  auto put = [](void* c, const uint8_t* p, size_t n) {
 +    auto* b = static_cast<std::vector<uint8_t>*>(c);
 +    b->insert(b->end(), p, p + n);
 +  };
 +  VgSink is{&inv, put}, ls{&listing, put};
-+  if (!vg_make_invite(r.node, 1 /* public */, 0, ent, &is, code, words)) return why(5, "public invite could not be made");
-+  // r79: the invite host's start was not checked; a failure left the listing pointing at nothing.
-+  if (vg_net_open_invite(r.net, code, 1, v->gym_name) != 1) return why(8, "public invite could not be opened on the network");
-+  if (vg_m5_listing(r.node, v->gym_name[0] ? v->gym_name : "VENOM GYM", code, id.combined.data(), t, &ls) != 1)
++  const bool new_code = !g_og_on || g_og_code.empty() || t >= g_og_code_t + 20ull * 3600 * 1000;
++  if (new_code || g_og_name != v->gym_name) {
++    std::string code = g_og_code;
++    if (new_code) {
++      uint8_t ent[32];
++      crypto::Random(ent, 32);
++      char c[17] = {}, words[64] = {};
++      if (!vg_make_invite(r.node, 1 /* public */, 0, ent, &is, c, words)) return why(5, "public invite could not be made");
++      code = c;
++    }
++    // r79: the invite host's start was not checked; a failure left the listing pointing at nothing.
++    // gymfix r120: its own invite host (vg_net_open_invite is the player's codes).
++    if (vg_net_open_gym_invite(r.net, code.c_str(), v->gym_name) != 1)
++      return why(8, "public invite could not be opened on the network");
++    if (new_code) g_og_code_t = t;
++    g_og_code = code;
++  }
++  if (vg_m5_listing(r.node, v->gym_name[0] ? v->gym_name : "VENOM GYM", g_og_code.c_str(), id.combined.data(), t, &ls) != 1)
 +    return why(6, "signed listing could not be made");
++  const bool was_on = g_og_on;
 +  g_og_on = vg_net_open_gym_host(r.net, id.combined.data(), listing.data(), listing.size()) == 1;
 +  if (!g_og_on) return why(7, "network refused the listing");
-+  g_og_next = t + 50ull * 60 * 1000;
-+  LogG(fmt::format("open gym listed: public code {} (chain setting 10)", code));
++  g_og_next = t + 10ull * 60 * 1000;
++  if (!was_on || g_og_name != v->gym_name)
++    LogG(fmt::format("open gym listed: '{}' public code {} (chain setting 10)", v->gym_name, g_og_code));
++  g_og_name = v->gym_name;
 +}
 +void GymNodeTickLocked(GymRuntime& r);
 +
@@ -15043,6 +15226,28 @@ index 0000000000000000000000000000000000000000..08860c097d1b69dc2c83e828be8d9547
 +      if (vg_net_open_gym_debug(R().net, dbg, sizeof dbg)) LogG(std::string("open-gym search: ") + dbg);  // r54
 +    }
 +    if (rc < 0 || b.size() < 4) return true;
++    venom::gym::Reader rd(b);
++    const uint32_t n = rd.count(64);
++    for (uint32_t i = 0; i < n && rd.ok(); ++i) {
++      venom::m5::OpenGymListing l;
++      if (!venom::m5::decode_listing(rd.bytes(1024), l)) continue;
++      venom::blaze::GymBackend::OpenGym g;
++      g.name = l.name;
++      g.code = l.public_code;
++      g.members = l.members;
++      std::memcpy(g.gym, l.gym.b.data(), 32);
++      out.push_back(g);
++    }
++    return true;
++  };
++  gb.open_gym_partial = [](std::vector<venom::blaze::GymBackend::OpenGym>& out) {  // gymfix r120
++    if (!R().net) return false;
++    std::vector<uint8_t> b;
++    VgSink s{&b, [](void* c, const uint8_t* p, size_t n) {
++               auto* v = static_cast<std::vector<uint8_t>*>(c);
++               v->insert(v->end(), p, p + n);
++             }};
++    if (vg_net_open_gym_partial(R().net, &s) < 0 || b.size() < 4) return false;
 +    venom::gym::Reader rd(b);
 +    const uint32_t n = rd.count(64);
 +    for (uint32_t i = 0; i < n && rd.ok(); ++i) {
@@ -18674,10 +18879,10 @@ index 0000000000000000000000000000000000000000..cc4114fe212eac4d0797dc8c934c9b2b
 +}  // extern "C"
 diff --git a/src/kernel/xam/venom_online_net.cpp b/src/kernel/xam/venom_online_net.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..04597079bd597bd458be109d0acfafab92ad29f8
+index 0000000000000000000000000000000000000000..96e1b010ac4b32a3fc65465311b9dd6137bea87f
 --- /dev/null
 +++ b/src/kernel/xam/venom_online_net.cpp
-@@ -0,0 +1,1813 @@
+@@ -0,0 +1,1850 @@
 +/**
 + * @file        venom_online_net.cpp
 + * @brief       Venom Online M3: netlib-backed implementation of venom_online_net.h.
@@ -19234,6 +19439,20 @@ index 0000000000000000000000000000000000000000..04597079bd597bd458be109d0acfafab
 +    if (s_ != INVALID_SOCKET) closesocket(s_);
 +  }
 +  bool joined() const { return joined_; }
++  // gymfix r120: join the group on every IPv4 interface (the default one can be a VPN adapter; a
++  // player who only searches never sends, so this runs from every LAN tick, not from Send).
++  void JoinOn(const std::vector<vn::Addr>& ifs) {
++    if (s_ == INVALID_SOCKET) return;
++    for (const vn::Addr& ia : ifs) {
++      if (ia.family != 4 || joined_if_.size() >= 32) continue;
++      const uint32_t ip = uint32_t(ia.ip[0]) << 24 | uint32_t(ia.ip[1]) << 16 | uint32_t(ia.ip[2]) << 8 | ia.ip[3];
++      if (!joined_if_.insert(ip).second) continue;
++      ip_mreq mj{};
++      mj.imr_multiaddr.s_addr = htonl(kGroup);
++      mj.imr_interface.s_addr = htonl(ip);
++      setsockopt(s_, IPPROTO_IP, IP_ADD_MEMBERSHIP, reinterpret_cast<const char*>(&mj), sizeof(mj));
++    }
++  }
 +  void Send(const Beacon& b) {
 +    if (s_ == INVALID_SOCKET) return;
 +    std::vector<uint8_t> m = {'V', 'N', 'L', 'D', '1'};
@@ -19244,13 +19463,27 @@ index 0000000000000000000000000000000000000000..04597079bd597bd458be109d0acfafab
 +    for (size_t i = 0; i < b.addrs.size() && i < 16; ++i) m.insert(m.end(), b.addrs[i].ip.begin(), b.addrs[i].ip.begin() + 4);
 +    m.push_back(uint8_t(std::min<size_t>(b.offers.size(), 8)));
 +    for (size_t i = 0; i < b.offers.size() && i < 8; ++i) m.insert(m.end(), b.offers[i].begin(), b.offers[i].end());
-+    for (uint32_t to : {kGroup, 0xFFFFFFFFu, 0x7F000001u}) {
++    auto send_to = [&](uint32_t to) {
 +      sockaddr_in a{};
 +      a.sin_family = AF_INET;
 +      a.sin_port = htons(kPort);
 +      a.sin_addr.s_addr = htonl(to);
 +      sendto(s_, reinterpret_cast<const char*>(m.data()), int(m.size()), 0, reinterpret_cast<sockaddr*>(&a), sizeof(a));
++    };
++    for (uint32_t to : {kGroup, 0xFFFFFFFFu, 0x7F000001u}) send_to(to);
++    // gymfix r120: the default multicast/broadcast interface can be a VPN adapter (Tailscale, a
++    // VPN client with a low metric): the beacon then never reached the LAN, nor the other install on
++    // this PC (gf2: 0 beacons seen). Join the group and send it on every IPv4 interface as well.
++    for (const vn::Addr& ia : b.addrs) {
++      if (ia.family != 4) continue;
++      const uint32_t ip = uint32_t(ia.ip[0]) << 24 | uint32_t(ia.ip[1]) << 16 | uint32_t(ia.ip[2]) << 8 | ia.ip[3];
++      in_addr ifa{};
++      ifa.s_addr = htonl(ip);
++      if (setsockopt(s_, IPPROTO_IP, IP_MULTICAST_IF, reinterpret_cast<const char*>(&ifa), sizeof(ifa)) == 0) send_to(kGroup);
 +    }
++    in_addr any{};
++    any.s_addr = htonl(INADDR_ANY);
++    setsockopt(s_, IPPROTO_IP, IP_MULTICAST_IF, reinterpret_cast<const char*>(&any), sizeof(any));
 +  }
 +  bool Recv(Beacon& b) {
 +    if (s_ == INVALID_SOCKET) return false;
@@ -19288,6 +19521,7 @@ index 0000000000000000000000000000000000000000..04597079bd597bd458be109d0acfafab
 +  SOCKET s_ = INVALID_SOCKET;
 +  uint64_t nonce_ = 0;
 +  bool joined_ = false;
++  std::set<uint32_t> joined_if_;  // gymfix r120: interfaces the group is joined on
 +};
 +
 +const char* CandTypeName(vn::CandType t) {
@@ -19477,6 +19711,7 @@ index 0000000000000000000000000000000000000000..04597079bd597bd458be109d0acfafab
 +                  uint64_t now);
 +  std::unique_ptr<LanDiscovery> lan_;
 +  uint64_t lan_next_ = 0, diag_next_ = 0, started_ms_ = 0;
++  uint64_t lan_join_next_ = 0;  // gymfix r120
 +  bool host_ih_ = false, join_ih_ = false, qm_ih_ = false;
 +  vn::Id20 ih_host_inviter_{}, ih_host_join_{}, ih_join_inviter_{}, ih_join_join_{};
 +  vg::Hash32 host_ctx_{}, join_ctx_{}, qm_sim_{}, qm_ctx_{};
@@ -20112,6 +20347,13 @@ index 0000000000000000000000000000000000000000..04597079bd597bd458be109d0acfafab
 +    gym_watch = lan_gym_watch_;
 +  }
 +  const bool gym_active = !gym_offers.empty() || !gym_watch.empty();
++  if (now >= lan_join_next_) {  // gymfix r120 (interfaces can come and go: re-checked every 30 s)
++    lan_join_next_ = now + 30000;
++    std::vector<vn::Addr> ifs;
++    for (const auto& a : netinfo_->get().interfaces)
++      if (a.family == 4 && !(a.ip[0] == 169 && a.ip[1] == 254)) ifs.push_back(a);
++    lan_->JoinOn(ifs);
++  }
 +  const bool active = (host_ih_ && inv_host_ && inv_host_->running()) ||
 +                      (join_ih_ && inv_join_ && !join_connected_) || (qm_ih_ && qm_ && !qm_reported_);
 +  if ((!active || !links_.empty()) && !gym_active) {

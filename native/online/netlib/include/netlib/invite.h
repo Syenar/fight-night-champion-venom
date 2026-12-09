@@ -129,6 +129,38 @@ constexpr uint32_t kMaxMembershipProof = 192 * 1024;    // chain from genesis or
 constexpr uint32_t kMaxJoinPayload = 64 * 1024;         // the join event
 ReliableConfig invite_transfer_config();
 
+// gymfix r120: rendezvous dialing through home routers. Most routers drop packets from an address
+// the PC has not sent to recently (port-restricted filtering; each pinhole closes 30-60 s after the
+// last packet to that address). The two sides find each other at different times (the joiner polls
+// every 2 s, the inviter every ~10 s), and each address used to be dialed once (15 s of punching),
+// so the two sides' punches often did not overlap and a join worked only when one side's router let
+// unsolicited packets in. Each address found is now dialed again every kPunchRedialMs, up to
+// kPunchMaxDials times while it keeps turning up, so both sides' punches overlap.
+constexpr uint64_t kPunchRedialMs = 16000;        // just over TunnelConfig::punch_duration_ms
+constexpr uint32_t kPunchMaxDials = 12;           // ~3 minutes of punching per address
+constexpr uint64_t kPunchStaleMs = 3ull * 60 * 1000;    // only addresses seen in a recent lookup
+constexpr uint64_t kPunchForgetMs = 10ull * 60 * 1000;  // an address that returns later is dialed again
+constexpr size_t kPunchMaxAddrs = 64;
+constexpr uint64_t kInviterPollMinMs = 8000, kInviterPollJitterMs = 4000;  // was 30-60 s
+
+class PunchDialer {
+ public:
+  // Addresses from a finished DHT lookup.
+  void found(const std::vector<Addr>& peers, uint64_t now);
+  // Dials what is due (new addresses at once, then every kPunchRedialMs). Returns the dial count.
+  uint32_t tick(Tunnel& t, Purpose p, const Hash32& ctx, uint64_t now);
+  // A session reached this address: stop dialing it.
+  void connected(const Addr& a);
+  size_t size() const { return m_.size(); }
+
+ private:
+  struct E {
+    uint64_t last_seen = 0, last_dial = 0;
+    uint32_t dials = 0;
+  };
+  std::map<Addr, E> m_;
+};
+
 struct OpenInvite {
   InviteCode code;
   Hash32 genesis;  // zero for 1v1
@@ -182,7 +214,7 @@ class InviteHost {
   Id20 ih_inviter_{}, ih_join_{};
   uint64_t next_announce_ = 0, next_poll_ = 0;
   uint32_t poll_lookup_ = 0, announces_ = 0, polls_ = 0;
-  std::set<Addr> tried_;
+  PunchDialer dial_;  // gymfix r120 (was: each address dialed once)
   std::set<ConnId> conns_, joined_;
   std::vector<JoinRequest> joins_;
   Bytes proof_msg_;
@@ -230,7 +262,7 @@ class InviteJoiner {
   Id20 ih_inviter_{}, ih_join_{};
   uint64_t next_poll_ = 0, next_announce_ = 0;
   uint32_t poll_lookup_ = 0;
-  std::set<Addr> tried_;
+  PunchDialer dial_;  // gymfix r120 (was: each address dialed once)
   ConnId verified_conn_ = 0;
   PubKey inviter_, answering_peer_, answering_install_;
   AnswerKind answer_kind_ = AnswerKind::None;

@@ -21,7 +21,7 @@ Venom Online adds 1v1 fights between Venom players without EA servers. It is **o
 - **Friends (v0.1.18):** hold BACK for 1 second to open FRIENDS. Add friends from recent opponents, gym members or friend codes (with a six-word check), see who is online and send FIGHT requests that the other player accepts or declines. FRIENDS ONLY and trusted gyms are optional.
 - **Updates:** the game checks for new releases and can update in place, keeping saves and settings.
 
-Tested so far with two copies on one PC: Play a Friend, Ranked Quick Match, friend FIGHT requests, gym join and gym spars, each played to a signed decision. Not yet proven: play between two PCs over the internet (finding gyms over the internet has been unreliable), gym seasons in the game, and hosting handover in the game. When online, other players can see your IP address; see the release notes for privacy and firewall details.
+Tested so far with two copies on one PC: Play a Friend, Ranked Quick Match, friend FIGHT requests, gym join and gym spars, each played to a signed decision. Not yet proven: play between two PCs over the internet (v0.1.19 reworked gym search and joining over the internet; tested on one PC so far), gym seasons in the game, and hosting handover in the game. When online, other players can see your IP address; see the release notes for privacy and firewall details.
 
 The online source is in [native/online](native/online) (gym, network, crypto and fight-sync libraries, plus libsodium 1.0.22) and the game-side layer is [native/sdk/runtime/venom-online.patch](native/sdk/runtime/venom-online.patch). Release notes for each version are in [native/installer](native/installer).
 

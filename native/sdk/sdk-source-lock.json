@@ -422,7 +422,7 @@
       },
       "online": {
         "patch": "runtime/venom-online.patch",
-        "patchSha256": "838a1dc4b21157c3891c823daa6f4447c2b1a5a1d7b2f6145ae0f25f359dd7e4",
+        "patchSha256": "69b53bc6e7f1c2f5810c65494136b58d69ea29110b1879aba3feec582be040f1",
         "files": [
           {
             "path": "src/core/cvar.cpp",
@@ -476,17 +476,17 @@
           },
           {
             "path": "src/kernel/xam/venom_blaze_gyms.cpp",
-            "afterSha256": "b18390942444d4a1d0773a43316ee0988bfe3326a28d394e7747418c6b404426",
+            "afterSha256": "a15031bb130136917ad335503825212b48b6f77b9174350808ba91904956fc12",
             "newFile": true
           },
           {
             "path": "src/kernel/xam/venom_blaze_gyms.h",
-            "afterSha256": "ce58c6f77868e203bd84d7546f47cc6dc1ddffd92a47c9cfc874792c19322ae5",
+            "afterSha256": "18a00c7f60d3f25f65e7801eeebb3fd6bafc0bf4b6c5c188620aaccfa9a80c3f",
             "newFile": true
           },
           {
             "path": "src/kernel/xam/venom_blaze_heat2.cpp",
-            "afterSha256": "5205d557c929033b5798d1fc23ff56fbd2ec45548923aa9a7d2563f069c689e2",
+            "afterSha256": "8a93bb68f1cf951e85f00fc1162f830bc41d8d32fc858184d201e84ceb665a72",
             "newFile": true
           },
           {
@@ -511,7 +511,7 @@
           },
           {
             "path": "src/kernel/xam/venom_gym_bridge.cpp",
-            "afterSha256": "a8e5befca9014bef7eb2041878b880e39051b74e785d62b939ac39eb46800a1e",
+            "afterSha256": "7c03baa1fe9f778f6496bfd9d283d13693bd57dc5021973523f858a99bc3663b",
             "newFile": true
           },
           {
@@ -521,7 +521,7 @@
           },
           {
             "path": "src/kernel/xam/venom_gym_m5.cpp",
-            "afterSha256": "8c18028bf1d17df761fb2c8e5ca288044805496fdc632b22b6e5ed1370f6a503",
+            "afterSha256": "b7129f2db9670ad21a6db2e50d52979f55880fdd3cc5789924551d63620a1e3d",
             "newFile": true
           },
           {
@@ -541,12 +541,12 @@
           },
           {
             "path": "src/kernel/xam/venom_gym_netlink.cpp",
-            "afterSha256": "a0f41a164f14a53bfc0e9da5cfc7cd5a2ab5c7d3bdd96ca44d779b8df10a6d76",
+            "afterSha256": "d589eab6c77752efc42cf2efea020bffe526c303330713313340f492831e8cb4",
             "newFile": true
           },
           {
             "path": "src/kernel/xam/venom_gym_netlink_abi.h",
-            "afterSha256": "da913648369897e6f9214d58dcd4470977d83e43cd3d2afb787630ecadb8d5e1",
+            "afterSha256": "0010f6c1297691cb8ae441adf24b64950797c2df4e2c4d08f025e00a6bb80441",
             "newFile": true
           },
           {
@@ -581,7 +581,7 @@
           },
           {
             "path": "src/kernel/xam/venom_online_gyms.cpp",
-            "afterSha256": "4be393491844cf2d48a037b22f40fb39cde24f8c087f75158ae0528bce85cb46",
+            "afterSha256": "b316bddf0deb47a5735792e2c64f3ffc883fc4411a54e8c44d16226450dce51e",
             "newFile": true
           },
           {
@@ -606,7 +606,7 @@
           },
           {
             "path": "src/kernel/xam/venom_online_net.cpp",
-            "afterSha256": "369f3885b06c02fc477dcdeefeb5742e372345acb26d766b550768f2b9aed797",
+            "afterSha256": "797686738b97ec861af84ccf73c49f23d9466722d365c5aac5c48866d182e9e0",
             "newFile": true
           },
           {
@@ -1111,5 +1111,5 @@
   },
   "m04SourceDateEpoch": 1795910400,
   "onlineSourceLock": "online/online-source-lock.json",
-  "onlineSourceLockSha256": "0954a4519d04e81b0c0b54002ef49856fda6e83f82fc3a05b37d6fefd46a7774"
+  "onlineSourceLockSha256": "dff0d90932b874af0da8e4fcda579f74ae777f771a5c262b26ee325343dbcc67"
 }
