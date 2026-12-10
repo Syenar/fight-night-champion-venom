@@ -29,7 +29,7 @@
   "stacks": {
     "runtime": {
       "patch": "runtime/sdk.patch",
-      "patchSha256": "7caf62d22a62d298e4961637d3b4dd375a9ef644c1a78518dfd1331b27fad295",
+      "patchSha256": "75692e55741e633561c936ddd80f5eb8ca1666a575e5be72362d105f1fb80fd1",
       "files": [
         {
           "path": "CMakeLists.txt",
@@ -178,7 +178,7 @@
         {
           "path": "src/input/input_system.cpp",
           "beforeSha256": "a2101f593abff808585a78de1aa1c25e41521fd4ed9be45f2102a6c968d033dc",
-          "afterSha256": "92ad677bf66f8e0c9bc9941456dced1684a195ea8060b33719efc5f1a6797d00",
+          "afterSha256": "6d839e91420a7a3234a3c588517c19d09174f68dec58393a770424f9563ffe4f",
           "newFile": false
         },
         {
@@ -190,7 +190,7 @@
         {
           "path": "src/input/output_lifetime.cpp",
           "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-          "afterSha256": "511db0efc7ae1a762a7e709aecd7c488a8cc6aa37b10f234fe6eff14a07aa1ab",
+          "afterSha256": "5849cefd8d7c9b0463df4c1a3dab2eba530fe6cf76eca603aa378cf33ae4af74",
           "newFile": true
         },
         {
@@ -332,7 +332,7 @@
           "newFile": false
         }
       ],
-      "verification": "PASS git apply --check, apply, all normalized after hashes match (v0.1.9: v0.1.8 runtime patch plus v019-controls input_system.cpp (vibration switch, controller bindings venom_pad_*), mnk_input_driver.cpp/.h, virtual_file_system.cpp button-prompt redirects and v019-graphics d3d12_presenter.cpp venom_vsync)",
+      "verification": "PASS git apply --check, apply, all normalized after hashes match (v0.1.9: v0.1.8 runtime patch plus v019-controls input_system.cpp (vibration switch, controller bindings venom_pad_*), mnk_input_driver.cpp/.h, virtual_file_system.cpp button-prompt redirects and v019-graphics d3d12_presenter.cpp venom_vsync); v0.1.20: input_system.cpp + output_lifetime.cpp DualSense adaptive triggers (venom_trigger_haptics, venom_trigger_strength)",
       "thirdPartyDependencyFilesVerified": 1172,
       "thirdPartyModifiedSources": [],
       "symlinksToMaterialize": [

@@ -36,7 +36,7 @@ Only source and non-proprietary manifests belong in these recipes. Game media, g
 
 ## Launch with SDL
 
-The installed launcher uses XInput by default. If your controller needs SDL, open PowerShell 7 and run the installed script with the SDL backend. Replace the example path with your installation path.
+Since v0.1.20 the installed launcher uses SDL by default, so Xbox, PlayStation (DualSense, DualShock 4), Switch Pro and most other controllers work without setup. On a DualSense, the adaptive triggers react to blocked and clean hits; set venom_trigger_haptics=false or venom_trigger_strength=0..100 in the venom-settings file of your user data to turn them off or weaken them. To use the old XInput backend instead, pass -InputBackend xinput. The examples below show how to pass the backend explicitly. Replace the example path with your installation path.
 
 ```powershell
 & 'D:/PrivateVenomBuild/build-r1/installed/Start-Installed-TU2.ps1' -InputBackend sdl

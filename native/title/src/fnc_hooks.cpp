@@ -1203,6 +1203,8 @@ constexpr Saved kSaved[] = {
     {"venom_camera_mode", false},
     {"venom_camera_first_person", false}, {"venom_camera_cycle_button", false},
     {"venom_keyboard", false}, {"venom_vibration", false},          {"venom_button_prompts", true},
+    // v0.1.20 DualSense adaptive triggers (runtime cvars, live).
+    {"venom_trigger_haptics", false}, {"venom_trigger_strength", false},
     // v0.1.9 controller layout + bindings (venom_pad_* are runtime cvars).
     {"venom_controller_layout", false}, {"venom_pad_a", false}, {"venom_pad_b", false},
     {"venom_pad_x", false}, {"venom_pad_y", false}, {"venom_pad_lb", false}, {"venom_pad_rb", false},
@@ -2110,6 +2112,8 @@ uint32_t FocusedRowIndex() {
     std::vector<uint32_t> v{234};
     for (uint32_t i = 0; i < 10; ++i) v.push_back(251 + i);
     v.push_back(231);
+    v.push_back(235);
+    v.push_back(236);
     v.push_back(232);
     for (uint32_t i = 0; i < 32; ++i) v.push_back(261 + i);
     v.push_back(233);
@@ -3452,6 +3456,8 @@ struct DisplayControl {
 
 // DEFAULT keeps the runtime's own anisotropic setting (-1); the game already renders with 4x MSAA.
 constexpr const char* kAnisoValues[] = {"-1", "2", "4", "8", "16"};
+constexpr const char* kTriggerStrengthValues[] = {"10", "20", "30", "40", "50",
+                                                  "60", "70", "80", "90", "100"};
 constexpr const char* kPadValues[] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "capture"};
 
 // Category/id pairs must match the settings overlay (Build-SbsSettingsOverlay.py TABS).
@@ -3472,6 +3478,8 @@ constexpr DisplayControl kDisplayControls[] = {
     {220, 222, "venom_camera_first_person", 1, 1, nullptr},
     {220, 223, "venom_camera_cycle_button", 1, 1, nullptr},
     {230, 231, "venom_vibration", 1, 1, nullptr},
+    {230, 235, "venom_trigger_haptics", 1, 1, nullptr},     // v0.1.20 DualSense triggers OFF/ON
+    {230, 236, "venom_trigger_strength", 9, 9, kTriggerStrengthValues},  // 10%..100%
     {230, 232, "venom_keyboard", 2, 2, nullptr},            // OFF/ON/AUTO
     {230, 233, "venom_button_prompts", 0, 2, nullptr},      // XBOX/PLAYSTATION/KEYBOARD (restart)
     // v0.1.9 INPUT rows: layout, controller bindings (game input <- physical button), keyboard keys.

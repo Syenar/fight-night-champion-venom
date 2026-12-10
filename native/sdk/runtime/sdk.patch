@@ -1949,7 +1949,7 @@
  #include <cmath>
  
  #include <rex/dbg.h>
-@@ -17,17 +19,63 @@
+@@ -17,17 +19,70 @@
  #include <rex/input/flags.h>
  #include <rex/input/input_driver.h>
  #include <rex/input/input_system.h>
@@ -1973,6 +1973,13 @@
 +// v019-controls (Venom): controller vibration master switch (live).
 +REXCVAR_DEFINE_BOOL(venom_vibration, true, "Input",
 +                    "Controller vibration; off forwards every rumble request as motors-off");
++// controllers-all (Venom): DualSense adaptive triggers (live). Resting guard weight, a stiff
++// kick on the block trigger when a hit lands while blocking, and a buzz on both triggers when a
++// hit lands unblocked. Driven by the game's own rumble requests; other pads are not affected.
++REXCVAR_DEFINE_BOOL(venom_trigger_haptics, true, "Input",
++                    "DualSense adaptive trigger effects for blocking and taking hits");
++REXCVAR_DEFINE_INT32(venom_trigger_strength, 100, "Input",
++                     "DualSense trigger effect strength in percent (0..100)");
 +// v0.1.9 (Venom): controller bindings. venom_pad_<game input> = physical button index
 +// (0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 L3, 9 R3). Live. Physical pads + QA pad file only.
 +REXCVAR_DEFINE_INT32(venom_pad_a, 0, "Input", "Physical button for the game's A (0 A .. 9 R3)");
@@ -2013,7 +2020,7 @@
  namespace rex::input {
  
  namespace {
-@@ -37,17 +85,87 @@ namespace {
+@@ -37,17 +92,87 @@ namespace {
  // flag and never reads this value.
  constexpr uint32_t kSyntheticOrdinal = UINT32_MAX;
  
@@ -2102,7 +2109,7 @@
    // device_owners_ holds raw driver pointers.
    devices_.clear();
    device_owners_.clear();
-@@ -55,6 +173,7 @@ void InputSystem::Shutdown() {
+@@ -55,6 +180,7 @@ void InputSystem::Shutdown() {
  }
  
  void InputSystem::AddDriver(std::unique_ptr<InputDriver> driver) {
@@ -2110,7 +2117,7 @@
    drivers_.push_back(std::move(driver));
  }
  
-@@ -66,12 +185,14 @@ void InputSystem::AttachWindow(rex::ui::Window* window) {
+@@ -66,12 +192,14 @@ void InputSystem::AttachWindow(rex::ui::Window* window) {
  }
  
  void InputSystem::SetActiveCallback(std::function<bool()> callback) {
@@ -2125,7 +2132,7 @@
    assignment_ = std::move(assignment);
    if (assignment_) {
      assignment_->OnDevicesChanged(devices_);
-@@ -156,10 +277,13 @@ void InputSystem::RefreshDevices() {
+@@ -156,10 +284,13 @@ void InputSystem::RefreshDevices() {
  
    devices_.clear();
    device_owners_.clear();
@@ -2139,7 +2146,7 @@
  
    if (changed && assignment_) {
      assignment_->OnDevicesChanged(devices_);
-@@ -187,6 +311,7 @@ const DeviceInfo* InputSystem::DeviceInfoFor(DeviceId id) const {
+@@ -187,6 +318,7 @@ const DeviceInfo* InputSystem::DeviceInfoFor(DeviceId id) const {
  X_RESULT InputSystem::GetCapabilities(uint32_t user_index, uint32_t flags,
                                        X_INPUT_CAPABILITIES* out_caps) {
    SCOPE_profile_cpu_f("hid");
@@ -2147,7 +2154,7 @@
    if (!out_caps || !assignment_) {
      return X_ERROR_DEVICE_NOT_CONNECTED;
    }
-@@ -214,37 +339,211 @@ X_RESULT InputSystem::GetCapabilities(uint32_t user_index, uint32_t flags,
+@@ -214,37 +346,211 @@ X_RESULT InputSystem::GetCapabilities(uint32_t user_index, uint32_t flags,
  
  X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
    SCOPE_profile_cpu_f("hid");
@@ -2381,7 +2388,7 @@
    if (out_state) {
      *out_state = merged;
    }
-@@ -252,7 +551,42 @@ X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
+@@ -252,7 +558,42 @@ X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
  }
  
  X_RESULT InputSystem::SetState(uint32_t user_index, X_INPUT_VIBRATION* vibration) {
@@ -2424,7 +2431,7 @@
    if (!assignment_) {
      return X_ERROR_DEVICE_NOT_CONNECTED;
    }
-@@ -295,6 +629,7 @@ X_RESULT InputSystem::SetState(uint32_t user_index, X_INPUT_VIBRATION* vibration
+@@ -295,6 +636,7 @@ X_RESULT InputSystem::SetState(uint32_t user_index, X_INPUT_VIBRATION* vibration
  X_RESULT InputSystem::GetKeystroke(uint32_t user_index, uint32_t flags,
                                     X_INPUT_KEYSTROKE* out_keystroke) {
    SCOPE_profile_cpu_f("hid");
@@ -2432,7 +2439,7 @@
    if (!assignment_) {
      return X_ERROR_DEVICE_NOT_CONNECTED;
    }
-@@ -303,6 +638,43 @@ X_RESULT InputSystem::GetKeystroke(uint32_t user_index, uint32_t flags,
+@@ -303,6 +645,43 @@ X_RESULT InputSystem::GetKeystroke(uint32_t user_index, uint32_t flags,
    std::vector<DeviceId> ids;
    assignment_->DevicesForUser(user_index, ids);
  
@@ -2476,7 +2483,7 @@
    bool any_connected = false;
    for (DeviceId id : ids) {
      auto* driver = DriverForDevice(id);
-@@ -356,3 +728,5 @@ std::unique_ptr<InputSystem> CreateDefaultInputSystem(bool tool_mode) {
+@@ -356,3 +735,5 @@ std::unique_ptr<InputSystem> CreateDefaultInputSystem(bool tool_mode) {
  }
  
  }  // namespace rex::input
@@ -3078,14 +3085,21 @@
 +
 --- /dev/null
 +++ b/src/input/output_lifetime.cpp
-@@ -0,0 +1,293 @@
+@@ -0,0 +1,412 @@
 +// Private normal-close candidate. Native ownership is retained through the
 +// existing process hard-exit policy; this is not clean subsystem finalization.
 +#include <rex/input/output_lifetime.h>
++#include <rex/cvar.h>
 +#include <rex/logging.h>
 +
++#include <cstring>
 +#include <new>
 +#include <stdexcept>
++#include <string>
++
++REXCVAR_DECLARE(bool, venom_trigger_haptics);
++REXCVAR_DECLARE(int32_t, venom_trigger_strength);
++REXCVAR_DECLARE(int32_t, venom_pad_rt);
 +
 +#include <windows.h>
 +#include <xinput.h>
@@ -3139,6 +3153,112 @@
 +detail::Coordinator* GetCoordinator() noexcept {
 +  return coordinator.load(std::memory_order_acquire);
 +}
++
++// ---- controllers-all (Venom): DualSense adaptive triggers ----
++// Effects are 11-byte DualSense trigger blocks (layout as SDL's testcontroller / DS5EffectsState_t):
++//   0x05                    off
++//   0x01 start force        resistance from `start` (0..255 of the pull) with `force`
++//   0x06 freq amp start     vibration at `freq` Hz with strength `amp` from `start`
++// The game never asks for trigger effects; they follow its rumble requests, which it sends only
++// in a fight when the player's boxer is hit (left motor, observed 0.2/0.4/0.5/0.7 strengths).
++// Calls run under the endpoint's writer mutex (write/close) or before registration (open).
++struct TriggerFx {
++  bool ps5 = false;
++  bool sent = false;
++  uint8_t last_right[11] = {};
++  uint8_t last_left[11] = {};
++  uint32_t logs = 0;
++};
++
++// Physical control index (venom_pad_* numbering: 0 A .. 5 RB, 6 LT, 7 RT, 8 L3, 9 R3) held?
++bool PhysicalHeld(SDL_Gamepad* pad, int32_t index) {
++  switch (index) {
++    case 0: return SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH);
++    case 1: return SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST);
++    case 2: return SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_WEST);
++    case 3: return SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_NORTH);
++    case 4: return SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
++    case 5: return SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
++    case 6: return SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 3932;   // 12 %
++    case 7: return SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 3932;  // 12 %
++    case 8: return SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_STICK);
++    case 9: return SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK);
++    default: return false;
++  }
++}
++
++uint8_t Scaled(int value, int percent) {
++  const int v = value * percent / 100;
++  return uint8_t(v < 0 ? 0 : (v > 255 ? 255 : v));
++}
++
++void ApplyTriggers(TriggerFx& fx, SDL_Gamepad* pad, uint16_t low, uint16_t high, bool closing) {
++  if (!fx.ps5 || !pad) return;
++  const bool enabled = REXCVAR_GET(venom_trigger_haptics) && !closing;
++  int pct = REXCVAR_GET(venom_trigger_strength);
++  pct = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
++  const int32_t block_index = REXCVAR_GET(venom_pad_rt);
++  // The trigger the game's block (RT) is mapped to; a block on a face button keeps it on the right.
++  const bool block_on_left = block_index == 6;
++  const double s = double(low > high ? low : high) / 65535.0;  // hit strength 0..1
++  const bool blocking = s > 0.0 && PhysicalHeld(pad, block_index);
++
++  uint8_t block_fx[11] = {0x05};
++  uint8_t other_fx[11] = {0x05};
++  const char* what = "off";
++  if (enabled && pct > 0) {
++    if (s <= 0.0) {
++      // Resting: a light guard weight deeper in the pull, so menu tab clicks stay easy.
++      what = "rest";
++      // trig2: much lighter (was 40/24 from 25%/38% of the pull).
++      const uint8_t b[11] = {0x01, 110, Scaled(12, pct)};
++      const uint8_t o[11] = {0x01, 140, Scaled(8, pct)};
++      std::memcpy(block_fx, b, 11);
++      std::memcpy(other_fx, o, 11);
++    } else if (blocking) {
++      // Blocked hit: the guard takes the impact. Stiff wall on the block trigger from the top of the
++      // pull, scaled by the hit; a short light buzz on the other trigger.
++      what = "block-hit";
++      // trig2: max lowered (was 150..255): 66 for a light blocked jab .. 130 for the hardest.
++      const uint8_t b[11] = {0x01, 0, Scaled(50 + int(s * 80.0), pct)};
++      const uint8_t o[11] = {0x06, 30, Scaled(10 + int(s * 25.0), pct), 0};
++      std::memcpy(block_fx, b, 11);
++      std::memcpy(other_fx, o, 11);
++    } else {
++      // Clean hit taken: both triggers shake; heavier hits are slower and stronger.
++      what = "hit";
++      const uint8_t freq = s >= 0.6 ? 18 : (s >= 0.35 ? 26 : 35);
++      // trig2: max lowered (was 32..255): 34 .. 120.
++      const uint8_t v[11] = {0x06, freq, Scaled(20 + int(s * 100.0), pct), 0};
++      std::memcpy(block_fx, v, 11);
++      std::memcpy(other_fx, v, 11);
++    }
++  }
++  const uint8_t* right = block_on_left ? other_fx : block_fx;
++  const uint8_t* left = block_on_left ? block_fx : other_fx;
++  if (fx.sent && std::memcmp(right, fx.last_right, 11) == 0 &&
++      std::memcmp(left, fx.last_left, 11) == 0) {
++    return;  // unchanged: no packet
++  }
++  uint8_t packet[47] = {};  // DS5EffectsState_t
++  packet[0] = 0x04 | 0x08;  // ucEnableBits1: modify right and left trigger effects
++  std::memcpy(packet + 10, right, 11);
++  std::memcpy(packet + 21, left, 11);
++  const bool ok = SDL_SendGamepadEffect(pad, packet, int(sizeof(packet)));
++  if (ok) {
++    std::memcpy(fx.last_right, right, 11);
++    std::memcpy(fx.last_left, left, 11);
++    fx.sent = true;
++  }
++  if (fx.logs < 40) {
++    ++fx.logs;
++    REXLOG_INFO("VENOM_TRIGGERS {} strength={:.2f} blocking={} R={:02X} {} {} L={:02X} {} {} pct={} "
++                "sent={}{}",
++                what, s, blocking, right[0], right[1], right[2], left[0], left[1], left[2], pct, ok,
++                ok ? "" : std::string(" error=") + SDL_GetError());
++  }
++}
++// ---- end controllers-all ----
 +
 +}  // namespace
 +
@@ -3281,14 +3401,20 @@
 +    binding.lifetime = independent;
 +    binding.endpoint_kind = 1;
 +    binding.endpoint_index = instance;
-+    binding.write = [independent](uint16_t low, uint16_t high) {
-+      return SDL_RumbleGamepad(independent->handle, low, high, low || high ? 0xFFFF : 0)
-+                 ? uint32_t{0} : uint32_t{1627};
++    // controllers-all: DualSense adaptive triggers ride on this pad's rumble writes.
++    auto triggers = std::make_shared<TriggerFx>();
++    triggers->ps5 = SDL_GetGamepadType(independent->handle) == SDL_GAMEPAD_TYPE_PS5;
++    ApplyTriggers(*triggers, independent->handle, 0, 0, false);  // resting feel
++    binding.write = [independent, triggers](uint16_t low, uint16_t high) {
++      const bool ok = SDL_RumbleGamepad(independent->handle, low, high, low || high ? 0xFFFF : 0);
++      ApplyTriggers(*triggers, independent->handle, low, high, false);
++      return ok ? uint32_t{0} : uint32_t{1627};
 +    };
 +    binding.connected = [independent] { return SDL_GamepadConnected(independent->handle); };
-+    binding.close = [independent] {
++    binding.close = [independent, triggers] {
 +      // Only the independently acquired second reference. The input reference
 +      // remains quarantined because TerminateTitle does not join all pollers.
++      ApplyTriggers(*triggers, independent->handle, 0, 0, true);  // triggers back to normal
 +      SDL_CloseGamepad(independent->handle);
 +      independent->handle = nullptr;
 +    };

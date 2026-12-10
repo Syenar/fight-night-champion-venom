@@ -10,7 +10,7 @@ Development is active. The native TU2 source-build pipeline has built the runtim
 
 The Windows installer builds the game locally from owned files. The preview reached the main menu on a fresh profile and completed a Bare Knuckles match as Jack Johnson against Lennox Lewis. The v0.1.3 update fixed invisible fighters in the opening Bishop–Frost bout and verified the fix after reloading a migrated Champion save. [Latest Windows installer release](https://github.com/Syenar/fight-night-champion-venom/releases/latest)
 
-Physical controller compatibility, texture bugs, photo import and true side-by-side 3D remain in development.
+Since v0.1.20 the game recognizes Xbox, PlayStation (DualSense, DualShock 4), Switch Pro and most other controllers through SDL, and DualSense adaptive triggers react to blocked and clean hits (INPUT settings: TRIGGER EFFECTS, TRIGGER EFFECT STRENGTH). Texture bugs, photo import and true side-by-side 3D remain in development.
 
 ## Venom Online (v0.1.13 and later)
 

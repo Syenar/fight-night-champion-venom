@@ -15,7 +15,9 @@ param(
     # Draw resolution scale (--draw_resolution_scale_x/y); 1 passes nothing (v0.1.7 behaviour).
     [ValidateSet('1', '2', '3')][int]$ResolutionScale = 1,
     [ValidateSet('none','full')][string]$ReadbackResolve,
-    [ValidateSet('xinput','sdl')][string]$InputBackend = 'xinput',
+    # controllers-all: SDL by default, so PlayStation (DualSense/DualShock), Switch and other
+    # non-XInput pads work as well as Xbox pads. -InputBackend xinput keeps the old behaviour.
+    [ValidateSet('xinput','sdl')][string]$InputBackend = 'sdl',
     [string]$ControllerMappingFile,
     # v0.1.7: Windowed (default) or Borderless full screen. Alt+Enter toggles while the game runs.
     [ValidateSet('Windowed','Borderless')][string]$WindowMode = 'Windowed',
@@ -113,12 +115,13 @@ $settingsOutputs = [ordered]@{
     # v0.1.13 (normal release): UPDATE GAME reads UP TO DATE (V0.1.13) again (the test build showed
     # TEST BUILD (V0.1.12) - NO UPDATES).
     # v0.1.16: UPDATE GAME labels UP TO DATE, PREPARING UPDATE..., RESTART TO UPDATE - PRESS A (in-game update).
-    'base\gamesettingdata.big'    = '143AC3986744D289A136E9CAFF327F0E7F0254DA1ECC9D3FD4A40F3D3F6830D1'
+    # v0.1.20: INPUT tab adds TRIGGER EFFECTS (DUALSENSE) and TRIGGER EFFECT STRENGTH (rows 235/236).
+    'base\gamesettingdata.big'    = '3A50B3FB3E020FF1CA8965B6F601DB9926EC37C591CC3D72EC35BE3CDE569A2C'
     # sbs-preview-r1: press-start screen with VENOM under the logo (served by the runtime redirect).
     'base\03_pressstart.big'      = '68D6618A791CD6DC41AE4F2596EF131272AA8E3674B405EDDAC05A6384D0DAB6'
-    'legends\gamesettingdata.big' = '7A42029963B94367AB1BDC146723E645B4C07898B45C85CB8DA421C78252FDC0'
-    'legends\dlc_main.big'        = 'B3F614660EC4D4613F174376490AAA4735290F2811081E5CDE1295FEDE429022'
-    'legends\dlc.toc'             = '708B2BB381567FB400672BB29CFE0058BB5060D7C3FC1B49814A650E4FFABBAB'
+    'legends\gamesettingdata.big' = '1B2C42DA7D381EFFEA2F40F694BAB4FF1F8235532E90062228771834D6F9906F'
+    'legends\dlc_main.big'        = '049E2767C6F198A312763AAC209D232C8100544697E237B68890396B353AA9D6'
+    'legends\dlc.toc'             = '6321BE82BFD04ADB7839764D738B5437D5F0DB8C4B30239DFA55EA05F2F70343'
 }
 # v0.1.9: PlayStation / keyboard button pictures (INPUT > BUTTON PICTURES). Generated into
 # <settings-ui>\prompts from your own stock glyph movies when that setting is not Xbox; the runtime
@@ -298,9 +301,11 @@ function New-TU2LaunchArgumentList {
             'venom_camera_mode','venom_camera_first_person',
             'venom_camera_cycle_button','venom_keyboard','venom_button_prompts','venom_vibration',
             'venom_controller_layout','venom_pad_a','venom_pad_b','venom_pad_x','venom_pad_y',
-            'venom_pad_lb','venom_pad_rb','venom_pad_lt','venom_pad_rt','venom_pad_l3','venom_pad_r3')
+            'venom_pad_lb','venom_pad_rb','venom_pad_lt','venom_pad_rt','venom_pad_l3','venom_pad_r3',
+            # v0.1.20: DualSense adaptive triggers (on/off, strength 0..100).
+            'venom_trigger_haptics','venom_trigger_strength')
         foreach ($line in Get-Content -LiteralPath $savedSettings) {
-            if ($line -match '^\s*(venom_[a-z0-9_]+)=(true|false|-?[0-9]{1,2})\s*$' -and $allowed -contains $Matches[1]) {
+            if ($line -match '^\s*(venom_[a-z0-9_]+)=(true|false|-?[0-9]{1,3})\s*$' -and $allowed -contains $Matches[1]) {
                 $arguments += "--$($Matches[1])=$($Matches[2])"
             }
         }
