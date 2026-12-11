@@ -201,7 +201,7 @@ $installedLauncherHash = $config.InstalledFiles['Start-Installed-TU2.ps1']
 if ([string]::IsNullOrWhiteSpace($installedLauncherHash) -or (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash -ne $installedLauncherHash) {
     throw 'Installed component hash mismatch: Start-Installed-TU2.ps1'
 }
-foreach ($name in @('Start-Local-TU2.ps1','build-offline-xp-overlay.py','Build-SbsSettingsOverlay.py','Build-ButtonPrompts.py','xenos_dxt.py','Owned-Dlc.ps1','owned-dlc-manifest.json','venom_maintenance.py','venom_updater.py','save_upgrade.py','venom-release.json')) {
+foreach ($name in @('Start-Local-TU2.ps1','build-offline-xp-overlay.py','Build-SbsSettingsOverlay.py','Build-ButtonPrompts.py','Build-TrueStereoScrape.py','xenos_dxt.py','Owned-Dlc.ps1','owned-dlc-manifest.json','venom_maintenance.py','venom_updater.py','save_upgrade.py','venom-release.json')) {
     if ((Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $name)).Hash -ne $config.InstalledFiles[$name]) {
         throw "Installed component hash mismatch: $name"
     }

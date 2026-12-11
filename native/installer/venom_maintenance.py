@@ -40,7 +40,7 @@ RUNTIME_DLLS = ('rexruntimerd.dll', 'rexgpu-xenosrd.dll', 'TracyClientrd.dll')
 # Files the installed launcher folder carries (v0.1.9+). Older installs list theirs in
 # venom-install.json InstalledFiles; verify checks whatever the manifest pins.
 LAUNCHER_FILES = ('Start-Installed-TU2.ps1', 'Start-Local-TU2.ps1', 'build-offline-xp-overlay.py',
-                  'Build-SbsSettingsOverlay.py', 'Build-ButtonPrompts.py', 'xenos_dxt.py', 'Owned-Dlc.ps1', 'owned-dlc-manifest.json',
+                  'Build-SbsSettingsOverlay.py', 'Build-ButtonPrompts.py', 'Build-TrueStereoScrape.py', 'xenos_dxt.py', 'Owned-Dlc.ps1', 'owned-dlc-manifest.json',
                   'venom_maintenance.py', 'venom_updater.py', 'save_upgrade.py', 'venom-release.json')
 # Start-Installed-TU2.ps1 of published releases (installs before v0.1.9 do not record a version).
 KNOWN_LAUNCHERS = {

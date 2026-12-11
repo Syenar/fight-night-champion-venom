@@ -116,18 +116,23 @@ $settingsOutputs = [ordered]@{
     # TEST BUILD (V0.1.12) - NO UPDATES).
     # v0.1.16: UPDATE GAME labels UP TO DATE, PREPARING UPDATE..., RESTART TO UPDATE - PRESS A (in-game update).
     # v0.1.20: INPUT tab adds TRIGGER EFFECTS (DUALSENSE) and TRIGGER EFFECT STRENGTH (rows 235/236).
-    'base\gamesettingdata.big'    = '3A50B3FB3E020FF1CA8965B6F601DB9926EC37C591CC3D72EC35BE3CDE569A2C'
+    # v0.1.21: DISPLAY tab adds 3D MODE (RESTART) DEPTH MAP / TRUE STEREO (row 208).
+    'base\gamesettingdata.big'    = '96F7D1056A775DB262F20445A7D2C9A889ECBA5835356D7437990BD745721B4D'
     # sbs-preview-r1: press-start screen with VENOM under the logo (served by the runtime redirect).
     'base\03_pressstart.big'      = '68D6618A791CD6DC41AE4F2596EF131272AA8E3674B405EDDAC05A6384D0DAB6'
-    'legends\gamesettingdata.big' = '1B2C42DA7D381EFFEA2F40F694BAB4FF1F8235532E90062228771834D6F9906F'
-    'legends\dlc_main.big'        = '049E2767C6F198A312763AAC209D232C8100544697E237B68890396B353AA9D6'
-    'legends\dlc.toc'             = '6321BE82BFD04ADB7839764D738B5437D5F0DB8C4B30239DFA55EA05F2F70343'
+    'legends\gamesettingdata.big' = '90E1D1B13FA6F5842ECB2A55814EDF450E5EFB7A6F2CDE5872A142939CA63C24'
+    'legends\dlc_main.big'        = 'E0E3174AF568FAB820C1F5326DA77F3D76E3F5A544AEADCD2CBBD468897424A1'
+    'legends\dlc.toc'             = '0CF3C82479E7385364572A1D0508A4C5505D37D870CB776C7F251EAB8AA132A1'
 }
 # v0.1.9: PlayStation / keyboard button pictures (INPUT > BUTTON PICTURES). Generated into
 # <settings-ui>\prompts from your own stock glyph movies when that setting is not Xbox; the runtime
 # reads them there (venom_button_prompts_root default). The keyboard key caps follow keyboard.txt.
 # Pins: digest of the sorted 'style/name.big sha256' lines of each style (keyboard: default map only).
 $promptsBuilder = Join-Path $PSScriptRoot 'Build-ButtonPrompts.py'
+# v0.1.21: true stereo frame script (DISPLAY > 3D MODE). Pins: your stock chunklzx file and the generated script.
+$stereoBuilder = Join-Path $PSScriptRoot 'Build-TrueStereoScrape.py'
+$stockScrapeHash = '0D06355EACECA533E029496C3B33CC1C4A640B2930D1EBFE4C145F2D19C57EF1'
+$stereoScrapeHash = 'FFF222EB0561B80E1EB4A5BBF5AC044BF01F2BBC9FB4A8E5B3780D385C55A558'
 $promptsPins = @{
     playstation = 'F3F5C6AED04C62F1B075A92930EF2962E387BF2B44754611331C8BB905ABF373'
     keyboard    = '544C99533CE2C927AFFFF803ACE0BE2646A118D82158E68BEA73E7E1BF58BC6C'
@@ -303,7 +308,9 @@ function New-TU2LaunchArgumentList {
             'venom_controller_layout','venom_pad_a','venom_pad_b','venom_pad_x','venom_pad_y',
             'venom_pad_lb','venom_pad_rb','venom_pad_lt','venom_pad_rt','venom_pad_l3','venom_pad_r3',
             # v0.1.20: DualSense adaptive triggers (on/off, strength 0..100).
-            'venom_trigger_haptics','venom_trigger_strength')
+            'venom_trigger_haptics','venom_trigger_strength',
+            # v0.1.21: DISPLAY > 3D MODE = TRUE STEREO (next start; the frame script is generated below).
+            'venom_true_stereo')
         foreach ($line in Get-Content -LiteralPath $savedSettings) {
             if ($line -match '^\s*(venom_[a-z0-9_]+)=(true|false|-?[0-9]{1,3})\s*$' -and $allowed -contains $Matches[1]) {
                 $arguments += "--$($Matches[1])=$($Matches[2])"
@@ -453,6 +460,42 @@ function Initialize-TU2RunAssets {
         }
         if ($promptsProblem) { Write-Host "Button pictures skipped: $promptsProblem. The game shows Xbox buttons." }
         else { Write-Host "Button pictures: $(@('', 'PlayStation', 'keyboard')[$promptsStyle]) (generated from your stock files)." }
+    }
+    # v0.1.21: DISPLAY > 3D MODE = TRUE STEREO. While SIDE-BY-SIDE 3D is on, the in-fight frame script
+    # is generated from your own fnbgame.scrape (decoded, then edited to draw each eye into its own
+    # half of the frame) into <settings-ui>\stereo; the runtime serves it in place of the stock one.
+    # Any problem leaves the stock script (depth-based SBS in fights).
+    $trueStereo = $false
+    if (Test-Path -LiteralPath $savedSettingsFile -PathType Leaf) {
+        foreach ($line in Get-Content -LiteralPath $savedSettingsFile) {
+            if ($line -match '^\s*venom_true_stereo=true\s*$') { $trueStereo = $true }
+        }
+    }
+    if ($trueStereo) {
+        $sbsProfile = Join-Path $UserDataRoot 'venom-sbs-profile'
+        $sbsOn = (Test-Path -LiteralPath $sbsProfile -PathType Leaf) -and (@(Get-Content -LiteralPath $sbsProfile))[1] -eq 'on'
+        $stockScrape = Join-Path $game 'data\xenon\scrape\fnbgame.scrape'
+        $stereoProblem = $null
+        if (!$sbsOn) { $stereoProblem = 'SIDE-BY-SIDE 3D is off' }
+        elseif (!$settingsRoot) { $stereoProblem = 'the Settings menu files were not generated' }
+        elseif (!(Test-Path -LiteralPath $stereoBuilder -PathType Leaf)) { $stereoProblem = 'the true stereo builder is missing' }
+        elseif (!(Test-Path -LiteralPath $stockScrape -PathType Leaf) -or (Get-FileHash -LiteralPath $stockScrape -Algorithm SHA256).Hash -ne $stockScrapeHash) { $stereoProblem = 'your fnbgame.scrape is not the expected TU2 file' }
+        else {
+            $decoded = Join-Path $run 'fnbgame-stock.scrape'
+            & $contentTool unlzx $stockScrape $decoded | Out-Host
+            $stereoOut = Join-Path $settingsRoot 'stereo\fnbgame.scrape'
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $stereoOut) | Out-Null
+            if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $decoded -PathType Leaf)) { $stereoProblem = 'fnbgame.scrape could not be decoded' }
+            else {
+                & $python -I -B $stereoBuilder $decoded $stereoOut | Out-Host
+                if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $stereoOut -PathType Leaf) -or (Get-FileHash -LiteralPath $stereoOut -Algorithm SHA256).Hash -ne $stereoScrapeHash) {
+                    $stereoProblem = 'the true stereo frame script differs from the verified build'
+                    Remove-Item -LiteralPath $stereoOut -Force -ErrorAction SilentlyContinue
+                }
+            }
+        }
+        if ($stereoProblem) { Write-Host "True stereo skipped: $stereoProblem. Fights use depth-based SBS." }
+        else { Write-Host 'True stereo: fights draw one view per eye (frame script generated from your stock files).' }
     }
     $mappingCopy = $null
     if ($resolvedControllerMappingFile) {

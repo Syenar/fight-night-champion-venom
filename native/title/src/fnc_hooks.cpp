@@ -1205,6 +1205,8 @@ constexpr Saved kSaved[] = {
     {"venom_keyboard", false}, {"venom_vibration", false},          {"venom_button_prompts", true},
     // v0.1.20 DualSense adaptive triggers (runtime cvars, live).
     {"venom_trigger_haptics", false}, {"venom_trigger_strength", false},
+    // v0.1.21 DISPLAY > 3D MODE (GPU plugin cvar; the launcher generates the stereo frame script).
+    {"venom_true_stereo", true},
     // v0.1.9 controller layout + bindings (venom_pad_* are runtime cvars).
     {"venom_controller_layout", false}, {"venom_pad_a", false}, {"venom_pad_b", false},
     {"venom_pad_x", false}, {"venom_pad_y", false}, {"venom_pad_lb", false}, {"venom_pad_rb", false},
@@ -1244,6 +1246,15 @@ inline bool PendingRestart() {
   SnapshotBoot();
   for (const auto& [flag, value] : Boot()) {
     if (rex::cvar::GetFlagByName(flag) != value) return true;
+  }
+  return false;
+}
+
+// v0.1.21: one restart-only flag differs from its value at boot.
+inline bool PendingRestartFlag(const char* flag) {
+  SnapshotBoot();
+  for (const auto& [name, value] : Boot()) {
+    if (name == flag) return rex::cvar::GetFlagByName(flag) != value;
   }
   return false;
 }
@@ -1430,7 +1441,8 @@ inline std::string PendingText() {
   std::string t;
   auto add = [&](const char* what) { t += t.empty() ? what : std::string(", ") + what; };
   if (SavedScale() != RunningScale()) add("RESOLUTION");
-  if (venom_ui_settings::PendingRestart()) add("BUTTON PICTURES");
+  if (venom_ui_settings::PendingRestartFlag("venom_button_prompts")) add("BUTTON PICTURES");
+  if (venom_ui_settings::PendingRestartFlag("venom_true_stereo")) add("3D MODE");
   if (venom_online_title::GymApi() && venom_online_lock::OnlineNextStart() != venom_online_title::Active())
     add(venom_online_lock::OnlineNextStart() ? "ONLINE ON" : "ONLINE OFF");
   return t;
@@ -2106,7 +2118,7 @@ inline bool IsPadRow(uint32_t id) { return id >= kPadFirstRow && id < kPadFirstR
 inline bool IsKeyRow(uint32_t id) { return id >= kKeyFirstRow && id < kKeyFirstRow + kKeyRows; }
 // Row order of the Venom tabs (must match the overlay's TABS).
 uint32_t FocusedRowIndex() {
-  static const std::vector<uint32_t> display = {201, 202, 203, 204, 205, 211, 213, 215, 212, 207, 206};
+  static const std::vector<uint32_t> display = {201, 202, 203, 204, 205, 208, 211, 213, 215, 212, 207, 206};
   static const std::vector<uint32_t> camera = {221, 222, 223};
   static const std::vector<uint32_t> input = [] {
     std::vector<uint32_t> v{234};
@@ -3469,6 +3481,7 @@ constexpr DisplayControl kDisplayControls[] = {
     {200, 205, "venom_display_resolution", 0, 2, nullptr},  // RESOLUTION 1x/2x/3x (next launch)
     {200, 206, "venom_display_restart", 0, 1, nullptr},     // RESTART TO APPLY NO/YES
     {200, 207, "venom_fps_counter", 0, 1, nullptr},         // v0.1.9 FPS COUNTER
+    {200, 208, "venom_true_stereo", 0, 1, nullptr},         // v0.1.21 3D MODE DEPTH MAP/TRUE STEREO (next start)
     // v0.1.9: the graphics rows are part of the DISPLAY tab (category 200).
     {200, 211, "venom_graphics_preset", 0, 3, nullptr},     // CUSTOM/LOW/DEFAULT/MAX
     {200, 212, "venom_vsync", 0, 1, nullptr},               // default OFF (RESET TO DEFAULT)

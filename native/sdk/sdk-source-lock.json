@@ -29,7 +29,7 @@
   "stacks": {
     "runtime": {
       "patch": "runtime/sdk.patch",
-      "patchSha256": "75692e55741e633561c936ddd80f5eb8ca1666a575e5be72362d105f1fb80fd1",
+      "patchSha256": "ea40cd212f3c317c6a012de86adab74eacdcf9821029a4215f43f44259469915",
       "files": [
         {
           "path": "CMakeLists.txt",
@@ -136,7 +136,7 @@
         {
           "path": "src/filesystem/virtual_file_system.cpp",
           "beforeSha256": "461fd8f5d9b0077847ac477a6f106556bae4c4af0a3c7f70c4467946966a2d51",
-          "afterSha256": "49c81f801c0123ee850100ac91b8f8d0a19ab86bd754017e4378c0726437cf09",
+          "afterSha256": "9c3affd8c01ca0ca486b035545de4b3e1b90e90c1d4ed0d2e87fa9962fe80f2a",
           "newFile": false
         },
         {
@@ -332,7 +332,7 @@
           "newFile": false
         }
       ],
-      "verification": "PASS git apply --check, apply, all normalized after hashes match (v0.1.9: v0.1.8 runtime patch plus v019-controls input_system.cpp (vibration switch, controller bindings venom_pad_*), mnk_input_driver.cpp/.h, virtual_file_system.cpp button-prompt redirects and v019-graphics d3d12_presenter.cpp venom_vsync); v0.1.20: input_system.cpp + output_lifetime.cpp DualSense adaptive triggers (venom_trigger_haptics, venom_trigger_strength)",
+      "verification": "PASS git apply --check, apply, all normalized after hashes match (v0.1.9: v0.1.8 runtime patch plus v019-controls input_system.cpp (vibration switch, controller bindings venom_pad_*), mnk_input_driver.cpp/.h, virtual_file_system.cpp button-prompt redirects and v019-graphics d3d12_presenter.cpp venom_vsync); v0.1.20: input_system.cpp + output_lifetime.cpp DualSense adaptive triggers (venom_trigger_haptics, venom_trigger_strength); v0.1.21: virtual_file_system.cpp true stereo frame script redirect (stereo\\fnbgame.scrape)",
       "thirdPartyDependencyFilesVerified": 1172,
       "thirdPartyModifiedSources": [],
       "symlinksToMaterialize": [
@@ -422,7 +422,7 @@
       },
       "online": {
         "patch": "runtime/venom-online.patch",
-        "patchSha256": "69b53bc6e7f1c2f5810c65494136b58d69ea29110b1879aba3feec582be040f1",
+        "patchSha256": "2c470f7102956aad490189ea3c85309a84f6703a3329a707202faa2663b35444",
         "files": [
           {
             "path": "src/core/cvar.cpp",
@@ -576,7 +576,7 @@
           },
           {
             "path": "src/kernel/xam/venom_online_cvar_table.inc",
-            "afterSha256": "698b9a7c92abe5a9003332962b0b4aa18f1f9851a5a17fa712c300127aa559f9",
+            "afterSha256": "1cefd866a0b028615be044b397b04c52799deea98dd58b25e43c8861322e57f2",
             "newFile": true
           },
           {
@@ -705,12 +705,12 @@
             "newFile": false
           }
         ],
-        "verification": "v0.1.12-online-test: cumulative Venom Online M0-M5 runtime changes (venom-online/m5, reconstructed against its fps-resolution-r2 base and ported onto v0.1.11 + M0.4; venom-online/rebase-v0111/REBASE_NOTES.md). Applied after venom-m04.patch by build-sdk.py --deterministic only."
+        "verification": "v0.1.12-online-test: cumulative Venom Online M0-M5 runtime changes (venom-online/m5, reconstructed against its fps-resolution-r2 base and ported onto v0.1.11 + M0.4; venom-online/rebase-v0111/REBASE_NOTES.md). Applied after venom-m04.patch by build-sdk.py --deterministic only.; v0.1.21: trigger effects and true stereo cvars classified SAFE"
       }
     },
     "gpu": {
       "patch": "gpu/sdk.patch",
-      "patchSha256": "8ea062cc59792f2301191288c8b94bfb19afc549790a9f1815fcf0ae1c9fa217",
+      "patchSha256": "941a380eb6a0a0422bf8b34a04147769d385d1c4278b6fe76e1b461943f6ff13",
       "files": [
         {
           "path": "CMakeLists.txt",
@@ -763,7 +763,7 @@
         {
           "path": "src/graphics/d3d12/command_processor.cpp",
           "beforeSha256": "aeb26127de7b9dd0b797d6430187540e9b7ef970f2171e80a1819165318bdc58",
-          "afterSha256": "0b498b767f61c7861fb7a620ed9979df50c4401d51177089a4172a78247da690",
+          "afterSha256": "2b9b3df5a98e28eda26fca05bd02daf425f0b544e13415635bceb8207e1cd547",
           "newFile": false
         },
         {
@@ -1010,7 +1010,7 @@
           "newFile": true
         }
       ],
-      "verification": "v0.1.11: v0.1.10 GPU patch + v0111-preview frozen paused-fight frame for the 3D slider preview (command_processor.cpp, venom_sbs_preview.inc); sections regenerated from pinned Git objects",
+      "verification": "v0.1.11: v0.1.10 GPU patch + v0111-preview frozen paused-fight frame for the 3D slider preview (command_processor.cpp, venom_sbs_preview.inc); sections regenerated from pinned Git objects; v0.1.21: command_processor.cpp true stereo (venom_true_stereo per-eye draw shift, stereo frames presented as they are)",
       "thirdPartyDependencyFilesVerified": 1147,
       "thirdPartyModifiedSources": [],
       "symlinksToMaterialize": [

@@ -66,6 +66,8 @@ ROWS = [  # (setting id, title, kind, labels, values, arity)
     # ux-fix: label 3 is shown while Venom Online is on (now or at the next start); the title then
     # ignores changes and the player's own scale stays saved (design 3.1 override layer).
     (205, 'RESOLUTION (RESTART)', 'toggle', ['1X', '2X', '3X', '1X (LOCKED: ONLINE IS ON)'], [0, 1, 2, 3], 6),
+    # v0.1.21: TRUE STEREO renders fights once per eye (next start, while SIDE-BY-SIDE 3D is on).
+    (208, '3D MODE (RESTART)', 'toggle', ['DEPTH MAP', 'TRUE STEREO'], [0, 1], 6),
     # v0.1.9: the graphics rows live in DISPLAY too (one tab for display + graphics).
     (211, 'GRAPHICS PRESET', 'toggle', ['CUSTOM', 'LOW', 'DEFAULT', 'MAX'], [0, 1, 2, 3], 6),
     (213, 'ANTI-ALIASING', 'toggle', ['OFF', 'FXAA', 'FXAA HIGH'], [0, 1, 2], 6),

@@ -57,7 +57,7 @@ New-Item -ItemType Directory -Path $stage | Out-Null
 $installedHashes = [ordered]@{}
 # v0.1.9: the launcher folder also carries verify/repair/update (venom_maintenance.py), the
 # GitHub update check (venom_updater.py), the save inventory helper and the release marker.
-foreach ($name in @('Start-Installed-TU2.ps1','Start-Local-TU2.ps1','build-offline-xp-overlay.py','Build-SbsSettingsOverlay.py','Build-ButtonPrompts.py','xenos_dxt.py','Owned-Dlc.ps1','owned-dlc-manifest.json','venom_maintenance.py','venom_updater.py','save_upgrade.py','venom-release.json')) {
+foreach ($name in @('Start-Installed-TU2.ps1','Start-Local-TU2.ps1','build-offline-xp-overlay.py','Build-SbsSettingsOverlay.py','Build-ButtonPrompts.py','Build-TrueStereoScrape.py','xenos_dxt.py','Owned-Dlc.ps1','owned-dlc-manifest.json','venom_maintenance.py','venom_updater.py','save_upgrade.py','venom-release.json')) {
     $source = Join-Path $PSScriptRoot $name
     $copy = Join-Path $stage $name
     Copy-Item -LiteralPath $source -Destination $copy
