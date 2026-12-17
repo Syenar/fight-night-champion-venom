@@ -5,6 +5,7 @@
 // window, keepalive, and relaying (client and server roles).
 #pragma once
 #include <array>
+#include <functional>
 #include <map>
 #include <vector>
 
@@ -49,6 +50,10 @@ struct TunnelConfig {
   };
   uint32_t punch_interval_ms = 200;
   uint32_t punch_duration_ms = 15000;
+  // v0.1.22: relay mailbox candidates are punched only after this long without a direct path.
+  uint32_t relay_delay_ms = 5000;
+  // Test only (env REX_VENOM_RELAY_ONLY=1): punch relay mailbox candidates only.
+  bool relay_only = false;
   uint32_t keepalive_ms = 15000;
   uint32_t idle_timeout_ms = 45000;
   uint32_t max_ts_skew_ms = 120000;
@@ -118,6 +123,10 @@ class Tunnel {
          TunnelConfig cfg = {});
 
   const PubKey& identity() const { return id_.pk; }
+  // v0.1.22 fallback relay: the relay mailbox both sides derive from a rendezvous context (invite
+  // codes: the first contact has only the DHT address, so the mailbox cannot come from a candidate
+  // list). own = true: this side hosts the context and opens the mailbox. Unset = no relay.
+  std::function<Addr(const Hash32& ctx, bool own)> rendezvous;
   // This installation's key, sent (identity-signed) in every handshake, so
   // two installations of one identity hold separate sessions (M4 N3).
   void set_installation(const PubKey& install) { install_ = install; }

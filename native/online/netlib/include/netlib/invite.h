@@ -259,6 +259,7 @@ class InviteJoiner {
   ReliableTransfer rel_;
   State state_ = State::Idle;
   Hash32 ctx_, genesis_;
+  uint64_t next_rdv_ = 0;  // v0.1.22: next dial of the invite's relay mailbox
   Id20 ih_inviter_{}, ih_join_{};
   uint64_t next_poll_ = 0, next_announce_ = 0;
   uint32_t poll_lookup_ = 0;

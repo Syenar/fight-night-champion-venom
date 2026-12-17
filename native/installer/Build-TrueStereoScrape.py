@@ -1,26 +1,27 @@
 # Build-TrueStereoScrape.py <decoded stock fnbgame.scrape> <output fnbgame.scrape>
 #
 # Venom true stereo (3D MODE = TRUE STEREO): writes a version of the game's in-fight frame script that
-# draws each eye into its own half of the 1280x720 frame (half side-by-side). The input is the player's
+# draws each eye as a whole, normal 1280x720 frame (shadows, SSAO, scene, motion blur, post effects),
+# then squeezes the two frames side by side and draws the HUD once per half. The input is the player's
 # own fnbgame.scrape, decoded by fnc_content.exe unlzx from their game files; this script holds no game
-# text beyond short anchors and only moves, repeats or wraps the stock lines. The GPU plugin
-# (venom_true_stereo) gives every draw whose viewport is one eye's half that eye's offset.
+# text beyond short anchors and only moves, repeats or wraps the stock lines.
 #
-#   - background (crowd, venue): drawn once per half of the 640x360 background buffer;
-#   - foreground: the opaque part (boxers, ring, ropes) per eye, then ONE full-width background blit
-#     (each half of the screen samples its own eye's half of the background), then the rest per eye;
-#     the no-fake-DOF path draws the whole scene per eye;
-#   - the debug-green clear of the MSAA target becomes black (it showed at the eye edges);
-#   - motion blur: velocity masks and boxer velocity per 256x512 half of the velocity target;
-#   - SSAO: the geometry passes (bake, ground-plane AO) per 320x360 half of the SSAO buffer;
-#   - HUD: once per eye at screen depth (640x716, so the GPU eye test leaves it unshifted).
+# Each eye's pass is the stock pass, so every effect sees the full screen it was written for. The GPU
+# plugin (venom_true_stereo) learns which eye is being drawn from tiny marker draws on a 16x16 surface:
+#   viewport 2x2 = left eye, 4x2 = right eye, 6x2 = no eye (mono), 8x2 / 10x2 = placing the left /
+#   right eye frame in its half (the next quad only; the marker scratch overlaps the frame's top-left
+#   corner, so the left eye is placed last).
+# Inside an eye it gives every 3D draw that eye's parallax; full-screen passes (w = 1) stay put. The
+# shadow map is drawn before the eye marker, the post effects after the mono marker. When an eye frame
+# is placed, the GPU crops a sliver of its outer edge, which sets the screen depth (no empty strip
+# opens between the eyes).
 #
 # Exit 0 and the output file on success; any anchor that is missing or not unique stops the build.
 import hashlib
 import sys
 
 STOCK_SHA256 = '2d1c956b63b78e7661fde819156a4e1edcea7e157f187aa13704bd1a40912c2f'
-OUTPUT_SHA256 = 'fff222eb0561b80e1eb4a5bbf5ac044bf01f2bbc9fb4a8e5b3780d385c55a558'
+OUTPUT_SHA256 = 'cf6990c1f36f9867426354e53e68581bc45694c188ab681f80e749f3fd37dc2b'
 
 
 def fail(msg):
@@ -40,98 +41,113 @@ def replace_once(text, anchor, new):
     return text.replace(anchor, new)
 
 
-def block(text, start, end_line, from_pos=0):
-    """Text from `start` (inclusive) up to and including the first `end_line` after it."""
-    s = text.index(start, from_pos)
-    e = text.index(end_line, s) + len(end_line)
-    return s, e
-
-
-def per_eye(indent, viewports, body, restore):
-    out = ''
-    for vp in viewports:
-        out += indent + 'setviewport\t\t' + vp + '\n' + body
-    return out + indent + 'setviewport\t\t' + restore + '\n'
+MARKS = {'Left': '2 2', 'Right': '4 2', 'Mono': '6 2', 'PlaceLeft': '8 2', 'PlaceRight': '10 2'}
 
 
 def build(t):
-    T3 = '\t\t\t'
-    # 1. Background per eye.
-    call_bg = T3 + 'callproc\t\t\tRenderScene_Background\n'
-    t = replace_once(t, call_bg,
-                     T3 + '// Venom true stereo: background once per eye half\n' +
-                     per_eye(T3, ['0 0 320 360', '320 0 320 360'], call_bg, '0 0 BackgroundFrameBuffer'))
-    # 2. Debug-green clear of the MSAA target -> black.
-    t = replace_once(t, T3 + 'setclearcolor\t\t0 1 0 0\n', T3 + 'setclearcolor\t\t0 0 0 0\n')
-    # 3. Foreground: split the stock RenderScene_Foreground around its background blit.
-    ps, pe = block(t, 'proc RenderScene_Foreground\n', 'endproc\n')
-    proc = t[ps:pe]
-    blit_s = one(proc, '\tsettexture')
-    blit_e = proc.index('\trenderquad\n', blit_s) + len('\trenderquad\n')
-    head = proc[len('proc RenderScene_Foreground\n'):blit_s]
-    blit = proc[blit_s:blit_e]
-    rest = proc[blit_e:-len('endproc\n')]
-    if 'BackgroundShader' not in blit or 'backgroundTexture' not in blit:
-        fail('background blit not found in RenderScene_Foreground')
-    new_procs = ('\n// Venom true stereo: RenderScene_Foreground split around its background blit\n'
-                 'proc RenderScene_ForegroundOpaque\n' + head + 'endproc\n\n'
-                 'proc RenderScene_ForegroundRest\n' + rest + 'endproc\n')
-    t = t[:pe] + new_procs + t[pe:]
-    call_fg = T3 + 'callproc\t\t\tRenderScene_Foreground\n'
-    blit3 = ''.join(T3 + ln.strip() + '\n' for ln in blit.splitlines() if ln.strip() and not ln.strip().startswith('//'))
-    t = replace_once(t, call_fg,
-                     T3 + '// Venom true stereo: opaque foreground per eye, one full-width background\n' +
-                     T3 + '// blit (each half samples its own eye), then the rest per eye\n' +
-                     per_eye(T3, ['0 0 640 720', '640 0 640 720'],
-                             T3 + 'callproc\t\t\tRenderScene_ForegroundOpaque\n', 'Msaa4xFrameBuffer'.join(['0 0 ', ''])) +
-                     blit3 +
-                     per_eye(T3, ['0 0 640 720', '640 0 640 720'],
-                             T3 + 'callproc\t\t\tRenderScene_ForegroundRest\n', '0 0 Msaa4xFrameBuffer'))
-    # 4. No-fake-DOF path: the whole scene per eye.
-    t = replace_once(t, T3 + 'callproc\t\t\tRenderScene\t\t\n',
-                     T3 + '// Venom true stereo: the scene once per eye\n' +
-                     per_eye(T3, ['0 0 640 720', '640 0 640 720'], T3 + 'callproc\t\t\tRenderScene\n',
-                             '0 0 Msaa4xFrameBuffer'))
-    # 5. HUD per eye.
+    # 1. Debug-green clear of the MSAA target -> black (edge strips of a shifted eye stay dark).
+    t = replace_once(t, '\t\t\tsetclearcolor\t\t0 1 0 0\n', '\t\t\tsetclearcolor\t\t0 0 0 0\n')
+    # No camera motion blur: it rebuilds each pixel's motion from the depth buffer with the centre
+    # camera, so each eye's own offset reads as motion and near objects (ropes) smear over the
+    # boxers. The boxer blur (real per-vertex motion) stays.
+    # Venom true stereo: no boxer motion blur either (its blurred boxer copy does not line up with
+    # each eye and shows as a faint outline around the characters).
+    t = replace_once(t, '\tsettexture\t\tpostfx diffuseBoxerBlur \tVelocity_VelocityAndBlurBoxerTexture\t\n',
+                     '\tsettexture\t\tpostfx diffuseBoxerBlur \tFrameBufferTexture\n')
+    t = replace_once(t, '\tsettexture\t\tpostfx diffuseEnvBlur \t\tVelocity_BlurEnvTexture\n',
+                     '\t// Venom true stereo: no camera motion blur (the centre camera reads the eye offset as motion)\n'
+                     '\tsettexture\t\tpostfx diffuseEnvBlur \t\tFrameBufferTexture\n')
+
+    # 2. Cut RenderFrame into: head (scope updates), body (shadow .. velocity), cleanUp, post, tail.
+    rs = one(t, 'proc RenderFrame\n')
+    re_ = t.index('endproc\n', rs) + len('endproc\n')
+    proc = t[rs:re_]
+    b_s = one(proc, '\tif shadow gPerObjectShadowsEnabled\n')
+    clean = '\trenderbin\t\tcleanUp\n'
+    c_s = one(proc, clean)
+    post = ('\t// Switch to the main framebuffer\n\tsettarget\t\t0 FrameBuffer\n\tsetdepth\t\tDepthBuffer\n'
+            '\n\t// Render the PostFX\n\tcallproc\t\tRenderPostFX\n')
+    p_s = one(proc, post)
+    if not (b_s < c_s < p_s):
+        fail('RenderFrame order changed')
+    head = proc[len('proc RenderFrame\n'):b_s]
+    body = proc[b_s:c_s]
+    tail = proc[p_s + len(post):-len('endproc\n')]
+    if proc[c_s + len(clean):p_s].strip():
+        fail('unexpected lines between cleanUp and the post effects')
+
+    # Eye marker after the stock shadow map (normal path), so the shadow map is the same for both eyes.
+    shadow = '\telse\n\t\t// Pre-render the shadow buffer\n\t\tcallproc\t\tGenerateShadowBuffer\n'
+    one(body, shadow)
     ui = '\trenderbin\t\trenderui\n'
-    t = replace_once(t, ui,
-                     '\t// Venom true stereo: HUD once per eye at screen depth (716, not 720: the GPU eye\n'
-                     '\t// test, |YSCALE| 360, leaves it unshifted)\n' +
-                     per_eye('\t', ['0 2 640 716', '640 2 640 716'], ui, '0 0 FrameBuffer'))
-    # 6. Motion blur: masks + boxer velocity per half of the velocity target.
-    zs = one(t, '\t// Z-Pass to mask the boxers in the velocity buffer\n')
-    ve = t.index('\trenderbin \t\tVelocityBoxers\n', zs) + len('\trenderbin \t\tVelocityBoxers\n')
-    seg = t[zs:ve]
-    cmds = ''.join(ln + '\n' for ln in seg.splitlines() if ln.strip() and not ln.strip().startswith('//'))
-    t = t[:zs] + ('\t// Venom true stereo: masks and velocity once per eye half (256x512 each)\n' +
-                  per_eye('\t', ['0 0 256 512', '256 0 256 512'], cmds, '0 0 Velocity_RT')) + t[ve:]
-    nv = one(t, '\tsetshader\t\tVelocity_ShaderVelocity noVelocityProject\n')
-    nl = '\tsetshader\t\tVelocity_ShaderVelocity noVelocityProject\n\trenderbin \t\tVelocityBoxers\n'
-    if not t.startswith(nl, nv):
-        fail('noVelocityProject pass changed')
-    t = t[:nv] + ('\tsetshader\t\tVelocity_ShaderVelocity noVelocityProject\n'
-                  '\t// Venom true stereo: mask once per eye half\n' +
-                  per_eye('\t', ['0 0 256 512', '256 0 256 512'], '\trenderbin \t\tVelocityBoxers\n',
-                          '0 0 Velocity_RT')) + t[nv + len(nl):]
-    # 7. SSAO geometry passes per half of the 640x360 SSAO buffer.
-    gs = one(t, 'proc GenerateSSAO\n')
-    a_s = t.index('\tsetrenderstate\tStencilRef 0', gs)
-    a_e = t.index('\trenderbin\t\tSSAO_objects\n', a_s) + len('\trenderbin\t\tSSAO_objects\n')
-    bake = t[a_s:a_e]
-    g_s = t.index('\tifnot static gUseChampionModeShaders\n', a_e)
-    g_e = t.index('\tendif', g_s)
-    g_e = t.index('\n', g_e) + 1
-    ground = t[g_s:g_e]
-    if 'SSAO_groundplanes' not in ground or 'render_ao_ground' not in ground:
-        fail('SSAO ground-plane pass changed')
-    ssao = lambda p: ('\t// Venom true stereo: per-eye SSAO (left/right halves of the 640x360 buffer)\n' +
-                      per_eye('\t', ['0 0 320 360', '320 0 320 360'], '\tcallproc\t\t' + p + '\n', '0 0 SSAO_Color'))
-    t = t[:g_s] + ssao('SSAO_GroundAO') + t[g_e:]
-    t = t[:a_s] + ssao('SSAO_BakeGeometry') + t[a_e:]
-    procs = ('\n// Venom true stereo: SSAO geometry passes, drawn once per eye\nproc SSAO_BakeGeometry\n' +
-             bake + 'endproc\n\nproc SSAO_GroundAO\n' + ground + 'endproc\n\n')
-    gs = one(t, 'proc GenerateSSAO\n')
-    return t[:gs] + procs + t[gs:]
+    one(tail, ui)
+
+    # The character shadow map is drawn once, before the left eye, and kept in its own texture: its
+    # stock texture is shared with the motion-blur velocity buffer (overwritten after the left eye),
+    # and drawing the shadow objects a second time in the same frame leaves the right eye unshadowed.
+    keep = ('\t\t// Venom true stereo: keep the shadow map for the right eye\n'
+            '\t\tresolve\t\t\tVenomShadowKeep color0\n')
+    reuse = ('\telse\n'
+             '\t\t// Venom true stereo: the shadow map drawn for the left eye\n'
+             '\t\tsettexture\t\tstatic shadowTexture VenomShadowKeepDepth\n'
+             '\t\tsettexture\t\tstatic flatShadowTexture VenomShadowKeep\n')
+
+    def eye(name):
+        first = name == 'Left'
+        # The eye marker goes after the SSAO pass: the SSAO / screen-space shadow texture is looked up
+        # by the characters at their unshifted screen position, so it must be drawn unshifted too
+        # (drawn per eye it put each eye's shading off by the eye shift: an outline at the edges and
+        # flat, washed-out boxers in the right eye).
+        ssao_end = '\t\tcallproc\t\tGenerateSSAORestoreDepth\n\tendif\n'
+        b = body.replace(shadow, shadow + keep if first else reuse)
+        if b.count(ssao_end) != 1:
+            fail('SSAO block changed')
+        b = b.replace(ssao_end, ssao_end + '\tcallproc\t\tVenomStereoMark_%s\n' % name)
+        return ('\t// Venom true stereo: the whole %s-eye frame\n' % name.lower() + b +
+                '\tcallproc\t\tVenomStereoMark_Mono\n')
+
+    def place(x, tex):
+        return ('\tsettarget\t\t0 FrameBuffer\n'
+                '\tsetdepth\t\tNULL\n'
+                '\tsetviewport\t\t%s 0 640 720\n'
+                '\tsettexture\t\tstatic texture0 %s\n'
+                '\tsetshader\t\tTransferShader\n'
+                '\trenderquad\n') % (x, tex)
+
+    new_proc = ('proc RenderFrame\n' + head + eye('Left') + post +
+                '\t// Venom true stereo: keep the finished left-eye frame\n'
+                '\tresolve\t\t\tVenomStereoLeftEye\n\n' +
+                eye('Right') + clean + '\n' + post + '\n' +
+                '\t// Venom true stereo: both eye frames side by side (each squeezed to 640x720)\n'
+                '\tresolve\t\t\tFrameBufferTexture\n'
+                '\tcallproc\t\tVenomStereoMark_PlaceRight\n' + place('640', 'FrameBufferTexture') +
+                '\tcallproc\t\tVenomStereoMark_PlaceLeft\n' + place('0', 'VenomStereoLeftEye') +
+                '\tsettarget\t\t0 FrameBuffer\n'
+                '\tsetviewport\t\t0 0 FrameBuffer\n'
+                '\tsetdepth\t\tDepthBuffer\n' +
+                tail.replace(ui,
+                             '\t// Venom true stereo: HUD once per eye half, at screen depth\n'
+                             '\tsetviewport\t\t0 2 640 716\n' + ui +
+                             '\tsetviewport\t\t640 2 640 716\n' + ui +
+                             '\tsetviewport\t\t0 0 FrameBuffer\n') +
+                'endproc\n')
+
+    marks = ('\n// Venom true stereo: eye markers. The GPU plugin reads the marker viewport (2x2 left,\n'
+             '// 4x2 right, 6x2 mono); the 16x16 surface is scratch.\n'
+             'var\tsurface\t\t\tVenomStereoMarkRT\tedram\t16 16 format\n'
+             'var\ttexture\t\t\tVenomStereoLeftEye\t$width0 $height0 format\n'
+             'var\ttexture\t\t\tVenomShadowKeep\t\t512 512 A8R8G8B8\n'
+             'var\ttexture\t\t\tVenomShadowKeepDepth\tfromtexture VenomShadowKeep depthformat 512 512\n\n')
+    for name, vp in MARKS.items():
+        marks += ('proc VenomStereoMark_%s\n'
+                  '\tsettarget\t\t0 VenomStereoMarkRT\n'
+                  '\tsetdepth\t\tNULL\n'
+                  '\tsetviewport\t\t0 0 %s\n'
+                  '\tsettexture\t\tstatic texture0 FrameBufferTexture\n'
+                  '\tsetshader\t\tTransferShader\n'
+                  '\trenderquad\n'
+                  'endproc\n\n') % (name, vp)
+    return t[:rs] + marks + new_proc + t[re_:]
 
 
 def main():

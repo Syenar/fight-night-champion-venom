@@ -68,6 +68,12 @@ bool is_ula_v6(const Addr& a);        // fc00::/7
 // A publicly routable unicast address (v4 not private/cgnat/loopback/link-local
 // /multicast/reserved; v6 global unicast).
 bool is_public(const Addr& a);
+// v0.1.22 fallback relay (Cloudflare mailbox): a mailbox address in 240.0.0.0/5 (43-bit mailbox
+// id in ip[0] low 3 bits, ip[1..3], port) and, on the mailbox owner's side, a guest's reply
+// address 248.t.t.t:k (24-bit guest tag; port k = 1 + which of its mailboxes). Never sent as UDP; the runtime socket carries them
+// over a WebSocket. Older builds see a reserved address and their sends to it simply fail.
+inline bool is_relay_mailbox(const Addr& a) { return a.family == 4 && (a.ip[0] & 0xF8) == 240 && a.port; }
+inline bool is_relay_guest(const Addr& a) { return a.family == 4 && a.ip[0] == 248 && a.port != 0; }
 // A LAN address on which UPnP / NAT-PMP may be spoken.
 bool is_lan(const Addr& a);
 // Parses "a.b.c.d" or "a.b.c.d:port" (IPv4 only; used for UPnP replies).

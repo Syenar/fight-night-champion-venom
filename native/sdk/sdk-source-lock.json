@@ -422,7 +422,7 @@
       },
       "online": {
         "patch": "runtime/venom-online.patch",
-        "patchSha256": "2c470f7102956aad490189ea3c85309a84f6703a3329a707202faa2663b35444",
+        "patchSha256": "8fb4719975f31e0773ab4d5c0c11151067dc2f9ac6bb1a796b58f10589a68f1d",
         "files": [
           {
             "path": "src/core/cvar.cpp",
@@ -576,7 +576,7 @@
           },
           {
             "path": "src/kernel/xam/venom_online_cvar_table.inc",
-            "afterSha256": "1cefd866a0b028615be044b397b04c52799deea98dd58b25e43c8861322e57f2",
+            "afterSha256": "868e5eb3a8195aaf7020f7338ae51ba1c54a34105ba62140004fc9d44083801b",
             "newFile": true
           },
           {
@@ -606,7 +606,7 @@
           },
           {
             "path": "src/kernel/xam/venom_online_net.cpp",
-            "afterSha256": "797686738b97ec861af84ccf73c49f23d9466722d365c5aac5c48866d182e9e0",
+            "afterSha256": "71581134f0f04e6ab7ecb7c1f63940d6f8a210f820a7d66148f55683b05da1d7",
             "newFile": true
           },
           {
@@ -705,12 +705,12 @@
             "newFile": false
           }
         ],
-        "verification": "v0.1.12-online-test: cumulative Venom Online M0-M5 runtime changes (venom-online/m5, reconstructed against its fps-resolution-r2 base and ported onto v0.1.11 + M0.4; venom-online/rebase-v0111/REBASE_NOTES.md). Applied after venom-m04.patch by build-sdk.py --deterministic only.; v0.1.21: trigger effects and true stereo cvars classified SAFE"
+        "verification": "v0.1.12-online-test: cumulative Venom Online M0-M5 runtime changes (venom-online/m5, reconstructed against its fps-resolution-r2 base and ported onto v0.1.11 + M0.4; venom-online/rebase-v0111/REBASE_NOTES.md). Applied after venom-m04.patch by build-sdk.py --deterministic only.; v0.1.21: trigger effects and true stereo cvars classified SAFE; v0.1.22: optional fallback relay (off by default, venom_online_relay_url)"
       }
     },
     "gpu": {
       "patch": "gpu/sdk.patch",
-      "patchSha256": "941a380eb6a0a0422bf8b34a04147769d385d1c4278b6fe76e1b461943f6ff13",
+      "patchSha256": "92250f884d814656f08394d48624d43df95ae34ce959928173ccd05451f79ea9",
       "files": [
         {
           "path": "CMakeLists.txt",
@@ -763,7 +763,7 @@
         {
           "path": "src/graphics/d3d12/command_processor.cpp",
           "beforeSha256": "aeb26127de7b9dd0b797d6430187540e9b7ef970f2171e80a1819165318bdc58",
-          "afterSha256": "2b9b3df5a98e28eda26fca05bd02daf425f0b544e13415635bceb8207e1cd547",
+          "afterSha256": "bf4500daa3f6b34da81420bf688a8f8698556ac84dc73c85fba41c20b8812265",
           "newFile": false
         },
         {
@@ -805,7 +805,7 @@
         {
           "path": "src/graphics/pipeline/shader/dxbc_translator.cpp",
           "beforeSha256": "03d2cb7b240e80f4cf0c09cde2d6155e1bd891f1b305ef6d57178a2a8db2c98f",
-          "afterSha256": "fd428dddf02bd4af97a68c82e1728933dcbca0320cfd8f11afe5841b664ed27c",
+          "afterSha256": "b48172eca18304550d55864e0e980e91bde580aae3505b0705b5cb1d4b13fe3b",
           "newFile": false
         },
         {
@@ -1010,7 +1010,7 @@
           "newFile": true
         }
       ],
-      "verification": "v0.1.11: v0.1.10 GPU patch + v0111-preview frozen paused-fight frame for the 3D slider preview (command_processor.cpp, venom_sbs_preview.inc); sections regenerated from pinned Git objects; v0.1.21: command_processor.cpp true stereo (venom_true_stereo per-eye draw shift, stereo frames presented as they are)",
+      "verification": "v0.1.11: v0.1.10 GPU patch + v0111-preview frozen paused-fight frame for the 3D slider preview (command_processor.cpp, venom_sbs_preview.inc); sections regenerated from pinned Git objects; v0.1.21: command_processor.cpp true stereo (venom_true_stereo per-eye draw shift, stereo frames presented as they are); v0.1.22: true stereo whole-frame eyes (eye markers, per-draw right-eye constant replay, per-eye camera, eye placement, slider preview)",
       "thirdPartyDependencyFilesVerified": 1147,
       "thirdPartyModifiedSources": [],
       "symlinksToMaterialize": [
@@ -1111,5 +1111,5 @@
   },
   "m04SourceDateEpoch": 1795910400,
   "onlineSourceLock": "online/online-source-lock.json",
-  "onlineSourceLockSha256": "dff0d90932b874af0da8e4fcda579f74ae777f771a5c262b26ee325343dbcc67"
+  "onlineSourceLockSha256": "07705e5aa58f7a81305de2273113aed916665dbf4aee29fbce7804974e8aec9f"
 }

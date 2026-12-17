@@ -28,6 +28,9 @@ class CandidateGatherer {
   void tick();
   bool done() const { return done_; }
   std::vector<Candidate> candidates() const;
+  // v0.1.22: this installation's relay mailbox (published last, as a Srflx-typed candidate so
+  // older decoders accept the list; recognised by its 240.0.0.0/5 address).
+  void set_relay_candidate(const Addr& a) { relay_ = a; }
   const NatHints& hints() const {
     update_hints();
     return hints_;
@@ -43,6 +46,7 @@ class CandidateGatherer {
   uint64_t started_ = 0;
   bool done_ = false, running_ = false;
   mutable NatHints hints_;
+  Addr relay_;
 };
 
 }  // namespace venom::net

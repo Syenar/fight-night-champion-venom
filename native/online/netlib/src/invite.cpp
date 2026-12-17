@@ -309,6 +309,7 @@ bool InviteHost::start() {
     return false;
   const ICrypto& c = s_.env.crypto;
   ctx_ = invite_ctx(c, inv_.code.handle);
+  if (s_.tunnel.rendezvous) s_.tunnel.rendezvous(ctx_, true);  // v0.1.22: open the invite's relay mailbox
   ih_inviter_ = invite_infohash(c, inv_.code.handle, "inviter");
   ih_join_ = invite_infohash(c, inv_.code.handle, "join");
   Writer w;
@@ -440,6 +441,15 @@ void InviteJoiner::tick() {
     next_poll_ = now + 2000;  // the joiner polls every 2 s
   }
   attempts_ += dial_.tick(s_.tunnel, Purpose::InvitePake, ctx_, now);
+  // v0.1.22: also the invite's relay mailbox (the tunnel tries it only after relay_delay_ms).
+  if (s_.tunnel.rendezvous && now >= next_rdv_) {
+    next_rdv_ = now + kPunchRedialMs;
+    const Addr m = s_.tunnel.rendezvous(ctx_, false);
+    if (is_relay_mailbox(m)) {
+      s_.tunnel.connect({{CandType::Srflx, m}}, Purpose::InvitePake, ctx_, nullptr);
+      attempts_++;
+    }
+  }
 }
 
 void InviteJoiner::on_proof(ConnId conn, const PubKey& peer, const Bytes& msg) {

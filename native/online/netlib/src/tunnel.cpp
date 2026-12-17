@@ -776,6 +776,8 @@ void Tunnel::tick() {
         st_.probes_sent++;
       } else {
         for (const Candidate& k : a.cands) {
+          if (is_relay_mailbox(k.addr) && now - a.start < cfg_.relay_delay_ms) continue;
+          if (cfg_.relay_only && !is_relay_mailbox(k.addr)) continue;
           mux_.allow().add_permit(k.addr, now);
           Path p;
           p.addr = k.addr;

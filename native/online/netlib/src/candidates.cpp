@@ -105,6 +105,10 @@ std::vector<Candidate> CandidateGatherer::candidates() const {
   for (const Addr& a : ni.interfaces) {
     if (a.family == 4 && is_lan(a)) add(CandType::Lan, a.with_port(port));
   }
+  if (is_relay_mailbox(relay_)) {
+    if (out.size() >= kMaxCandidates) out.resize(kMaxCandidates - 1);
+    out.push_back({CandType::Srflx, relay_});
+  }
   if (out.size() > kMaxCandidates) out.resize(kMaxCandidates);
   update_hints();
   return out;

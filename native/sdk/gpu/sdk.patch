@@ -336,7 +336,7 @@
  #include <sstream>
  #include <utility>
  
-@@ -31,6 +47,128 @@
+@@ -31,6 +47,140 @@
  #include <rex/memory/utils.h>
  #include <rex/ui/d3d12/d3d12_presenter.h>
  #include <rex/ui/d3d12/d3d12_util.h>
@@ -445,6 +445,18 @@
 +namespace {
 +// Scene draws into the left / right eye half since the last swap.
 +uint32_t venom_true_stereo_eye_draws[2] = {};
++// True stereo is on for this session: the DISPLAY depth preview never captures or stores a fight
++// frame (they hold two eye views, or a paused frame of them), so the preview keeps its last mono
++// capture from a DEPTH MAP session.
++bool venom_true_stereo_session = false;
++// Whole-frame eyes: set by the stereo script's marker draws (-1 left, 1 right, 0 mono).
++bool venom_true_stereo_marked = false;
++int venom_true_stereo_phase = 0;
++// Depth-slider preview over a paused true-stereo fight: set per frame from the title's
++// venom_sbs_preview (1 BEHIND, 2 FRONT row focused); the eye frames are placed, then the menu is drawn.
++int venom_true_stereo_preview = 0;
++bool venom_true_stereo_after_place = false;
++int venom_true_stereo_pause_state = -1;  // after the mono marker: 0 waiting, 1 post quad seen, 2 skipping
 +}  // namespace
 +REXCVAR_DEFINE_INT32(venom_sbs_depth_debug, 0, "GPU/D3D12",
 +                     "Depth SBS: 0 stereo, 1 normalized depth, 2 parallax, 3 stereo + left red / "
@@ -465,7 +477,7 @@
  
  REXCVAR_DEFINE_BOOL(d3d12_bindless, true, "GPU/D3D12", "Use bindless resources where available")
      .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
-@@ -47,7 +185,1644 @@ REXCVAR_DEFINE_BOOL(d3d12_submit_on_primary_buffer_end, true, "GPU/D3D12",
+@@ -47,7 +197,1644 @@ REXCVAR_DEFINE_BOOL(d3d12_submit_on_primary_buffer_end, true, "GPU/D3D12",
                      "Submit command list when PM4 primary buffer ends")
      .lifecycle(rex::cvar::Lifecycle::kHotReload);
  
@@ -2110,7 +2122,7 @@
  
  // Generated with `xb buildshaders`.
  namespace shaders {
-@@ -64,8 +1839,662 @@ D3D12CommandProcessor::D3D12CommandProcessor(D3D12GraphicsSystem* graphics_syste
+@@ -64,8 +1851,662 @@ D3D12CommandProcessor::D3D12CommandProcessor(D3D12GraphicsSystem* graphics_syste
                                               system::KernelState* kernel_state)
      : CommandProcessor(graphics_system, kernel_state), deferred_command_list_(*this) {
    legacy_readback_memexport_cvar_name_ = "d3d12_readback_memexport";
@@ -2774,7 +2786,7 @@
  
  void D3D12CommandProcessor::UpdateDebugMarkersEnabled() {
    debug_markers_enabled_ = IsGpuDebugMarkersEnabled();
-@@ -901,6 +3330,7 @@ bool D3D12CommandProcessor::SetupContext() {
+@@ -901,6 +3342,7 @@ bool D3D12CommandProcessor::SetupContext() {
      REXGPU_ERROR("Failed to create the graphics command list");
      return false;
    }
@@ -2782,7 +2794,7 @@
    // Initially in open state, wait until a deferred command list submission.
    command_list_->Close();
    // Optional - added in Creators Update (SDK 10.0.15063.0).
-@@ -909,6 +3339,10 @@ bool D3D12CommandProcessor::SetupContext() {
+@@ -909,6 +3351,10 @@ bool D3D12CommandProcessor::SetupContext() {
    bindless_resources_used_ = REXCVAR_GET(d3d12_bindless) &&
                               provider.GetResourceBindingTier() >= D3D12_RESOURCE_BINDING_TIER_2;
  
@@ -2793,7 +2805,7 @@
    // Get the draw resolution scale for the render target cache and the texture
    // cache.
    uint32_t draw_resolution_scale_x, draw_resolution_scale_y;
-@@ -1681,6 +4115,10 @@ void D3D12CommandProcessor::ShutdownContext() {
+@@ -1681,6 +4127,10 @@ void D3D12CommandProcessor::ShutdownContext() {
  
    fxaa_source_texture_submission_ = 0;
    fxaa_source_texture_.Reset();
@@ -2804,7 +2816,7 @@
  
    fxaa_extreme_pipeline_.Reset();
    fxaa_pipeline_.Reset();
-@@ -1792,6 +4230,16 @@ void D3D12CommandProcessor::WriteRegister(uint32_t index, uint32_t value) {
+@@ -1792,6 +4242,16 @@ void D3D12CommandProcessor::WriteRegister(uint32_t index, uint32_t value) {
      cbuffer_binding_bool_loop_.up_to_date = false;
    } else if (index >= XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0 &&
               index <= XE_GPU_REG_SHADER_CONSTANT_FETCH_31_5) {
@@ -2821,7 +2833,7 @@
      cbuffer_binding_fetch_.up_to_date = false;
      if (texture_cache_ != nullptr) {
        texture_cache_->TextureFetchConstantWritten((index - XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0) /
-@@ -1870,6 +4318,26 @@ void D3D12CommandProcessor::WriteRegistersFromMem(uint32_t start_index, uint32_t
+@@ -1870,6 +4330,26 @@ void D3D12CommandProcessor::WriteRegistersFromMem(uint32_t start_index, uint32_t
    if (start_index >= XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0 &&
        end_index <= XE_GPU_REG_SHADER_CONSTANT_FETCH_31_5) {
      memory::copy_and_swap(register_file_->values + start_index, base, num_registers);
@@ -2848,7 +2860,7 @@
      cbuffer_binding_fetch_.up_to_date = false;
      uint32_t first_fetch_dword = start_index - XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0;
      uint32_t last_fetch_dword = end_index - XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0;
-@@ -1894,9 +4362,36 @@ void D3D12CommandProcessor::OnGammaRampPWLValueWritten() {
+@@ -1894,9 +4374,36 @@ void D3D12CommandProcessor::OnGammaRampPWLValueWritten() {
  void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbuffer_width,
                                        uint32_t frontbuffer_height) {
    SCOPE_profile_cpu_f("gpu");
@@ -2885,7 +2897,7 @@
    if (!graphics_system_)
      return;
    ui::Presenter* presenter = graphics_system_->presenter();
-@@ -1915,6 +4410,8 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -1915,6 +4422,8 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
    // resolve destination, or not otherwise).
    D3D12_SHADER_RESOURCE_VIEW_DESC swap_texture_srv_desc;
    xenos::TextureFormat frontbuffer_format;
@@ -2894,7 +2906,7 @@
    uint32_t frontbuffer_width_unscaled = 0, frontbuffer_height_unscaled = 0;
    ID3D12Resource* swap_texture_resource =
        texture_cache_->RequestSwapTexture(swap_texture_srv_desc, frontbuffer_format,
-@@ -1929,6 +4426,13 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -1929,6 +4438,13 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
      return;
    }
    D3D12_RESOURCE_DESC swap_texture_desc = swap_texture_resource->GetDesc();
@@ -2908,7 +2920,7 @@
    // The swap gamma / FXAA pass samples source texels by pixel index, but swap
    // textures may be allocation-padded. Prefer the active frontbuffer region
    // from the swap packet, scaled proportionally to the actual source texture.
-@@ -1985,10 +4489,137 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -1985,10 +4501,142 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
    uint32_t display_width = std::max(uint32_t(1), uint32_t(video_mode.display_width));
    uint32_t display_height = std::max(uint32_t(1), uint32_t(video_mode.display_height));
  
@@ -2927,6 +2939,9 @@
 +  // True stereo: this frame drew both eye halves of the scene, so it is already side-by-side.
 +  const bool true_stereo_frame = venom_true_stereo_eye_draws[0] && venom_true_stereo_eye_draws[1];
 +  venom_true_stereo_eye_draws[0] = venom_true_stereo_eye_draws[1] = 0;
++  venom_true_stereo_phase = 0;
++  venom_true_stereo_after_place = false;
++  venom_true_stereo_pause_state = -1;
 +  {
 +    static int logged_state = -1;
 +    static uint32_t logged_changes = 0;
@@ -2947,19 +2962,21 @@
 +  // r3: the title's fight state (0 no live round, 1 running, 2 paused) gates both sources.
 +  const int sbs_fight_live = ReadSbsFightLive();
 +  const bool sbs_preview_capture =
-+      flat_sbs_requested && !pair_present &&
++      flat_sbs_requested && !pair_present && !venom_true_stereo_session &&
 +      SbsPreviewCaptureWanted(depth_stereo_ready, frame_current_, sbs_fight_live);
 +  const int sbs_preview_mode = flat_sbs_requested && !pair_present ? ReadSbsPreviewMode() : 0;
 +  // Live in-match source (r2): every gameplay frame is stored (scene + its depth, below in the
 +  // swap); while this frame still has valid fight depth (in-match pause over the frozen fight)
 +  // the stored frame replaces preview.bin, with hysteresis.
 +  const bool sbs_fight_depth =
-+      flat_sbs_requested && !pair_present && SbsPreviewFightDepth(depth_stereo_ready, frame_current_);
++      flat_sbs_requested && !pair_present && !venom_true_stereo_session &&
++      SbsPreviewFightDepth(depth_stereo_ready, frame_current_);
 +  // r3: stored only while the round runs unpaused (the last one is the frozen pause frame); while
 +  // paused it is kept without the depth test (the menus' backdrops may have depth or not) and also
 +  // while SBS is switched off and on again in the pause Settings.
 +  const bool sbs_gameplay_frame =
-+      sbs_fight_live == 1 && SbsPreviewGameplayFrame(sbs_fight_depth, frame_current_);
++      sbs_fight_live == 1 && !venom_true_stereo_session &&
++      SbsPreviewGameplayFrame(sbs_fight_depth, frame_current_);
 +  const bool sbs_preview_live =
 +      SbsPreviewLiveUpdate(sbs_fight_live == 2
 +                               ? vsp::Get().live_stored
@@ -3048,7 +3065,7 @@
          const ui::d3d12::D3D12Provider& provider = GetD3D12Provider();
          ID3D12Device* device = provider.GetDevice();
  
-@@ -2089,9 +4720,9 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -2089,9 +4737,9 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
          }
  
          // Destination, source, and if bindful, gamma ramp.
@@ -3060,7 +3077,7 @@
                                                  apply_gamma_descriptors)) {
            return false;
          }
-@@ -2109,6 +4740,7 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -2109,6 +4757,7 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
          ID3D12Resource* guest_output_resource =
              static_cast<ui::d3d12::D3D12Presenter::D3D12GuestOutputRefreshContext&>(context)
                  .resource_uav_capable();
@@ -3068,7 +3085,7 @@
  
          if (use_fxaa) {
            fxaa_source_texture_submission_ = submission_current_;
-@@ -2134,8 +4766,8 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -2134,8 +4783,8 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
          device->CreateUnorderedAccessView(apply_gamma_dest, nullptr, &apply_gamma_dest_uav_desc,
                                            apply_gamma_descriptors[0].first);
  
@@ -3079,7 +3096,7 @@
  
          PushTransitionBarrier(gamma_ramp_buffer_.Get(), gamma_ramp_buffer_state_,
                                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-@@ -2243,17 +4875,256 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -2243,17 +4892,256 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
                                  apply_gamma_dest_initial_state);
          }
  
@@ -3336,7 +3353,7 @@
  }
  
  void D3D12CommandProcessor::OnPrimaryBufferEnd() {
-@@ -2268,6 +5139,41 @@ Shader* D3D12CommandProcessor::LoadShader(xenos::ShaderType shader_type, uint32_
+@@ -2268,6 +5156,41 @@ Shader* D3D12CommandProcessor::LoadShader(xenos::ShaderType shader_type, uint32_
    return pipeline_cache_->LoadShader(shader_type, host_address, dword_count);
  }
  
@@ -3378,7 +3395,7 @@
  bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint32_t index_count,
                                        IndexBufferInfo* index_buffer_info,
                                        bool major_mode_explicit) {
-@@ -2278,11 +5184,45 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2278,11 +5201,142 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    ID3D12Device* device = GetD3D12Provider().GetDevice();
    const RegisterFile& regs = *register_file_;
  
@@ -3410,6 +3427,103 @@
 +    }
 +  };
 +  trace_admission("entry");
++  // Venom true stereo: the right eye replays the left eye's shader constants draw for draw.
++  // Both eyes draw the same list of draws for the same game frame, but the game only sends the
++  // constants it thinks changed since its last draw, so the right eye otherwise inherits values left
++  // over from the left eye's post-processing and its characters are lit differently. The eye shift
++  // itself is done in the shader translator, not in these constants, so copying them is exact.
++  // REX_VENOM_TS_REPLAY: 0 off, 1 float/bool/loop constants (default), 2 also texture fetch constants.
++  {
++    static const int venom_replay = [] {
++      const char* v = std::getenv("REX_VENOM_TS_REPLAY");
++      return v ? std::atoi(v) : 1;
++    }();
++    struct VenomEyeDraw {
++      uint64_t vs, ps;
++      uint32_t count;
++      std::vector<uint32_t> r;
++    };
++    static std::vector<VenomEyeDraw> venom_left_draws;
++    static size_t venom_left_used = 0, venom_right_i = 0;
++    static int venom_replay_last_phase = 0;
++    static bool venom_replay_ok = false;
++    static uint64_t venom_replay_frames = 0, venom_replay_breaks = 0;
++    constexpr uint32_t kFloat = 512 * 4;
++    const uint32_t b0 = XE_GPU_REG_SHADER_CONSTANT_BOOL_000_031;
++    const uint32_t nbl = XE_GPU_REG_SHADER_CONSTANT_LOOP_31 - b0 + 1;
++    const uint32_t f0 = XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0;
++    constexpr uint32_t kFetch = 32 * 6;
++    const int ph = venom_true_stereo_phase;
++    if (venom_replay && venom_true_stereo_marked) {
++      static uint64_t venom_replay_log_frame = 0;
++      if (ph == 1 && venom_right_i == 1 && venom_replay_frames >= venom_replay_log_frame + 3600) {
++        venom_replay_log_frame = venom_replay_frames;
++        REXGPU_INFO("VENOM_TS_REPLAY frames={} unmatched draws={}", venom_replay_frames, venom_replay_breaks);
++      }
++      if (ph != venom_replay_last_phase) {
++        if (ph == -1) venom_left_used = 0;
++        if (ph == 1) {
++          venom_right_i = 0;
++          venom_replay_ok = venom_left_used > 0;
++          if (venom_replay_ok) ++venom_replay_frames;
++        }
++        venom_replay_last_phase = ph;
++      }
++      if (ph == -1) {
++        if (venom_left_used >= venom_left_draws.size()) venom_left_draws.emplace_back();
++        VenomEyeDraw& d = venom_left_draws[venom_left_used++];
++        d.vs = trace_vs_hash;
++        d.ps = trace_ps_hash;
++        d.count = index_count;
++        d.r.resize(kFloat + nbl + kFetch);
++        std::memcpy(d.r.data(), &register_file_->values[XE_GPU_REG_SHADER_CONSTANT_000_X], kFloat * 4);
++        std::memcpy(d.r.data() + kFloat, &register_file_->values[b0], nbl * 4);
++        std::memcpy(d.r.data() + kFloat + nbl, &register_file_->values[f0], kFetch * 4);
++      } else if (ph == 1 && venom_replay_ok) {
++        // Match this draw to the left eye's list by shader pair. A few draws (dynamic geometry,
++        // effects) can differ in count or be missing in one eye; then look a little further ahead in
++        // the left list, and if nothing matches, leave just this draw as the game set it.
++        size_t i = venom_right_i;
++        auto same = [&](size_t k) {
++          return k < venom_left_used && venom_left_draws[k].vs == trace_vs_hash &&
++                 venom_left_draws[k].ps == trace_ps_hash;
++        };
++        bool found = same(i);
++        if (!found) {
++          for (size_t k = i + 1; k < std::min(venom_left_used, i + 48); ++k) {
++            if (same(k)) {
++              i = k;
++              found = true;
++              break;
++            }
++          }
++          if (venom_replay_breaks++ < 12)
++            REXGPU_INFO("VENOM_TS_REPLAY unmatched right-eye draw {} vs={:016X} ps={:016X} count={} (left has "
++                        "vs={:016X} ps={:016X} count={}), {}", venom_right_i, trace_vs_hash, trace_ps_hash,
++                        index_count, i < venom_left_used ? venom_left_draws[i].vs : 0,
++                        i < venom_left_used ? venom_left_draws[i].ps : 0,
++                        i < venom_left_used ? venom_left_draws[i].count : 0,
++                        found ? "resynced ahead" : "left as is");
++        }
++        if (found) {
++          venom_right_i = i + 1;
++          const uint32_t* l = venom_left_draws[i].r.data();
++          for (uint32_t k = 0; k < kFloat; ++k)
++            if (register_file_->values[XE_GPU_REG_SHADER_CONSTANT_000_X + k] != l[k])
++              WriteRegister(XE_GPU_REG_SHADER_CONSTANT_000_X + k, l[k]);
++          for (uint32_t k = 0; k < nbl; ++k)
++            if (register_file_->values[b0 + k] != l[kFloat + k]) WriteRegister(b0 + k, l[kFloat + k]);
++          if (venom_replay > 1)
++            for (uint32_t k = 0; k < kFetch; ++k)
++              if (register_file_->values[f0 + k] != l[kFloat + nbl + k])
++                WriteRegister(f0 + k, l[kFloat + nbl + k]);
++        }
++      }
++      if (venom_replay_frames == 300 && ph == 1 && venom_right_i == 1)
++        REXGPU_INFO("VENOM_TS_REPLAY active: {} left-eye draws per frame, {} unmatched draws so far", venom_left_used,
++                    venom_replay_breaks);
++    }
++  }
 +
    xenos::EdramMode edram_mode = regs.Get<reg::RB_MODECONTROL>().edram_mode;
    if (edram_mode == xenos::EdramMode::kCopy) {
@@ -3424,7 +3538,7 @@
  
    bool surface_pitch_is_zero = regs.Get<reg::RB_SURFACE_INFO>().surface_pitch == 0;
  
-@@ -2290,6 +5230,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2290,6 +5344,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    auto vertex_shader = static_cast<D3D12Shader*>(active_vertex_shader());
    if (!vertex_shader) {
      // Always need a vertex shader.
@@ -3432,7 +3546,7 @@
      return false;
    }
    pipeline_cache_->AnalyzeShaderUcode(*vertex_shader);
-@@ -2301,6 +5242,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2301,6 +5356,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    if (surface_pitch_is_zero && is_rasterization_done) {
      // Doesn't actually draw.
      // Unlikely that zero would even really be legal though.
@@ -3440,7 +3554,7 @@
      return true;
    }
    D3D12Shader* pixel_shader = nullptr;
-@@ -2312,6 +5254,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2312,6 +5368,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
        if (pixel_shader) {
          pipeline_cache_->AnalyzeShaderUcode(*pixel_shader);
          if (!draw_util::IsPixelShaderNeededWithRasterization(*pixel_shader, regs)) {
@@ -3448,7 +3562,7 @@
            pixel_shader = nullptr;
          }
        }
-@@ -2321,6 +5264,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2321,6 +5378,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
      // cache.
      if (!memexport_used_vertex) {
        // This draw has no effect.
@@ -3456,7 +3570,7 @@
        return true;
      }
    }
-@@ -2328,16 +5272,19 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2328,16 +5386,19 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    bool memexport_used = memexport_used_vertex || memexport_used_pixel;
  
    if (!BeginSubmission(true)) {
@@ -3476,7 +3590,7 @@
      return true;
    }
  
-@@ -2366,6 +5313,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2366,6 +5427,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
                     : 0;
    if (!render_target_cache_->Update(is_rasterization_done, normalized_depth_control,
                                      normalized_color_mask, *vertex_shader)) {
@@ -3484,7 +3598,7 @@
      return false;
    }
  
-@@ -2392,14 +5340,122 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2392,14 +5454,122 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    }
    void* pipeline_handle;
    ID3D12RootSignature* root_signature;
@@ -3611,7 +3725,47 @@
      return true;
    }
  
-@@ -2469,6 +5525,123 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2458,6 +5628,39 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+   scissor.offset[1] *= draw_resolution_scale_y;
+   scissor.extent[0] *= draw_resolution_scale_x;
+   scissor.extent[1] *= draw_resolution_scale_y;
++  // Depth-slider preview over a paused true-stereo fight: the menu (drawn after the eye frames are
++  // placed, once per half) keeps only the focused slider row, so the fight shows around it with the
++  // live slider values.
++  if (venom_true_stereo_preview && venom_true_stereo_after_place) {
++    const int mode = venom_true_stereo_preview;
++    const vsp::Rect fallback = mode == 1 ? vsp::Rect{0.12f, 0.304f, 0.88f, 0.344f}
++                                         : vsp::Rect{0.12f, 0.345f, 0.88f, 0.385f};
++    vsp::Rect rect = vsp::ParseRect(mode == 1 ? REXCVAR_GET(venom_sbs_preview_rect_behind)
++                                              : REXCVAR_GET(venom_sbs_preview_rect_front),
++                                    fallback);
++    const std::string row_y_text = rex::cvar::GetFlagByName("venom_sbs_preview_row_y");
++    char* end = nullptr;
++    const float row_y = row_y_text.empty() ? -1.0f : std::strtof(row_y_text.c_str(), &end);
++    const float half = 0.5f * (rect.y1 - rect.y0);
++    if (end && end != row_y_text.c_str() && row_y - half >= 0.0f && row_y + half <= 1.0f) {
++      rect.y0 = row_y - half;
++      rect.y1 = row_y + half;
++    }
++    const float xo = regs.Get<float>(XE_GPU_REG_PA_CL_VPORT_XOFFSET);
++    const float hx = xo < 640.0f ? 0.0f : 640.0f;
++    const int64_t r0x = int64_t((hx + rect.x0 * 640.0f) * draw_resolution_scale_x);
++    const int64_t r1x = int64_t((hx + rect.x1 * 640.0f) * draw_resolution_scale_x);
++    const int64_t r0y = int64_t((2.0f + rect.y0 * 716.0f) * draw_resolution_scale_y);
++    const int64_t r1y = int64_t((2.0f + rect.y1 * 716.0f) * draw_resolution_scale_y);
++    const int64_t s0x = std::max<int64_t>(scissor.offset[0], r0x);
++    const int64_t s0y = std::max<int64_t>(scissor.offset[1], r0y);
++    const int64_t s1x = std::min<int64_t>(int64_t(scissor.offset[0]) + scissor.extent[0], r1x);
++    const int64_t s1y = std::min<int64_t>(int64_t(scissor.offset[1]) + scissor.extent[1], r1y);
++    scissor.offset[0] = uint32_t(std::max<int64_t>(s0x, 0));
++    scissor.offset[1] = uint32_t(std::max<int64_t>(s0y, 0));
++    scissor.extent[0] = uint32_t(std::max<int64_t>(s1x - s0x, 0));
++    scissor.extent[1] = uint32_t(std::max<int64_t>(s1y - s0y, 0));
++  }
+ 
+   // Update viewport, scissor, blend factor and stencil reference.
+   UpdateFixedFunctionState(viewport_info, scissor, primitive_polygonal, normalized_depth_control);
+@@ -2469,6 +5672,292 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
                               primitive_processing_result.host_shader_index_endian, viewport_info,
                               used_texture_mask, normalized_depth_control, normalized_color_mask);
  
@@ -3635,6 +3789,7 @@
 +          offset = o;
 +          convergence = c;
 +        }
++        venom_true_stereo_session = on;
 +        REXGPU_INFO("VENOM_STEREO_HALVES on={} offset={} convergence={}", on, offset,
 +                    convergence);
 +      }
@@ -3656,10 +3811,40 @@
 +            venom_halves.offset = o;
 +            venom_halves.convergence = c;
 +            venom_halves.on = o != 0.0f;
++            if (venom_halves.on) venom_true_stereo_session = true;
 +            REXGPU_INFO("VENOM_STEREO_HALVES live on={} offset={} convergence={}",
 +                        venom_halves.on, o, c);
 +          }
 +          std::fclose(f);
++        }
++      }
++    }
++    // The in-game depth sliders (SIDE-BY-SIDE 3D: BEHIND 0-15, FRONT 0-15, read every frame so a change
++    // shows at once): BEHIND sets how far the background sits behind the screen (per-eye shift at
++    // infinity 0.0025 x BEHIND of the eye width's half-range), FRONT sets the screen distance
++    // (convergence 8 x 2^((FRONT - 8) / 4)), so more FRONT brings more of the scene out of the screen.
++    // Defaults 10 / 8 give offset 0.2, convergence 8. A research live file overrides the sliders.
++    {
++      static const bool venom_halves_live = std::getenv("REX_VENOM_STEREO_HALVES_FILE") != nullptr;
++      static uint64_t venom_slider_frame = UINT64_MAX;
++      static uint32_t venom_slider_packed = UINT32_MAX;
++      if (venom_halves.on && !venom_halves_live && venom_slider_frame != frame_current_) {
++        venom_slider_frame = frame_current_;
++        const auto text = rex::cvar::GetFlagByName("venom_sbs_render_state");
++        uint32_t packed{};
++        const auto [end, status] =
++            std::from_chars(text.data(), text.data() + text.size(), packed);
++        if (status == std::errc{} && end == text.data() + text.size() && !(packed & ~0xFF1u) &&
++            packed != venom_slider_packed) {
++          venom_slider_packed = packed;
++          const int behind = (packed >> 4) & 15;
++          const int front = (packed >> 8) & 15;
++          const float conv = 8.0f * std::exp2((float(front) - 8.0f) / 4.0f);
++          const float off = std::max(0.0025f * float(behind) * conv, 0.0001f);
++          venom_halves.offset = off;
++          venom_halves.convergence = conv;
++          REXGPU_INFO("VENOM_TRUE_STEREO sliders behind={} front={} offset={} convergence={}", behind,
++                      front, off, conv);
 +        }
 +      }
 +    }
@@ -3668,13 +3853,150 @@
 +      const float xo = regs.Get<float>(XE_GPU_REG_PA_CL_VPORT_XOFFSET);
 +      const float ys = std::fabs(regs.Get<float>(XE_GPU_REG_PA_CL_VPORT_YSCALE));
 +      int eye = 0;
++      bool venom_marker_draw = false;
++      // Whole-frame eyes: the stereo frame script draws each eye as a full normal frame and marks
++      // which eye it is drawing with a tiny draw (viewport 2x2 left, 4x2 right, 6x2 mono). Once a
++      // marker is seen, the marked eye applies to every draw until the next marker (full-screen passes
++      // stay put in the shader, w = 1) and the half-viewport test below is not used.
++      if (std::fabs(ys - 1.0f) < 0.01f) {
++        const float axs0 = std::fabs(xs);
++        int mark = 2;
++        if (std::fabs(axs0 - 1.0f) < 0.01f) mark = -1;
++        else if (std::fabs(axs0 - 2.0f) < 0.01f) mark = 1;
++        else if (std::fabs(axs0 - 3.0f) < 0.01f) mark = 0;
++        else if (std::fabs(axs0 - 4.0f) < 0.01f) mark = -2;
++        else if (std::fabs(axs0 - 5.0f) < 0.01f) mark = 2;
++        if (mark != 2) {
++          if (!venom_true_stereo_marked) REXGPU_INFO("VENOM_TRUE_STEREO whole-frame eye markers seen");
++          venom_true_stereo_marked = true;
++          venom_true_stereo_phase = mark;
++          venom_marker_draw = true;
++        }
++      }
++      if (venom_true_stereo_marked) {
++        eye = venom_true_stereo_phase;
++        if (eye == -1 || eye == 1) ++venom_true_stereo_eye_draws[eye > 0 ? 1 : 0];
++        // Per-eye camera position for lighting: the game's camera block (vertex c36, pixel c36 = 292)
++        // holds the camera position that specular highlights and reflections are worked out from.
++        // Each eye gets it moved along the camera's right axis by the same amount as its parallax
++        // (offset / P00 world units), so highlights sit at the right depth instead of being glued to
++        // the surface. The right axis and P00 come from a draw whose world-view-projection (c0-c3)
++        // has the camera at w = 0 (a world-space draw).
++        RegisterFile& rf = *register_file_;
++        const uint32_t C = XE_GPU_REG_SHADER_CONSTANT_000_X;
++        // cam2: no fixed register layout. c36 (VS) / c292 (PS) count as this draw's camera position
++        // when the draw's own world-view-projection (c0-c3) puts that point at w = 0 (the eye lies in
++        // the w = 0 plane in any space: world or the object's). The eye then moves along this draw's
++        // own clip-x axis, axis = column0 / |column0|^2, so the move matches the geometry's shift
++        // in every space. PS c292 follows when it holds the same position as VS c36.
++        static const uint32_t cam_reg[2] = {36, 292};
++        static uint32_t cam_base[2][3] = {}, cam_written[2][3] = {};
++        static bool cam_known[2] = {};
++        uint32_t cur[2][3];
++        for (int b = 0; b < 2; ++b) {
++          bool same = cam_known[b];
++          for (int i = 0; i < 3; ++i) {
++            cur[b][i] = rf[C + cam_reg[b] * 4 + i];
++            same = same && cur[b][i] == cam_written[b][i];
++          }
++          if (!same) {
++            for (int i = 0; i < 3; ++i) cam_base[b][i] = cur[b][i];
++            cam_known[b] = false;
++          }
++        }
++        float axis[3] = {};
++        bool match = false;
++        {
++          float m[4][4];
++          for (int r = 0; r < 4; ++r)
++            for (int c = 0; c < 4; ++c) m[r][c] = rf.Get<float>(C + r * 4 + c);
++          float cam[3];
++          for (int i = 0; i < 3; ++i) std::memcpy(&cam[i], &cam_base[0][i], 4);
++          const float w = m[0][3] * cam[0] + m[1][3] * cam[1] + m[2][3] * cam[2] + m[3][3];
++          const float scale = std::fabs(m[0][3] * cam[0]) + std::fabs(m[1][3] * cam[1]) +
++                              std::fabs(m[2][3] * cam[2]) + std::fabs(m[3][3]);
++          const float a2 = m[0][0] * m[0][0] + m[1][0] * m[1][0] + m[2][0] * m[2][0];
++          if (std::isfinite(w) && std::isfinite(a2) && scale > 1e-3f && a2 > 1e-8f &&
++              std::fabs(w) < 2e-4f * scale) {
++            for (int i = 0; i < 3; ++i) axis[i] = m[i][0] / a2;
++            match = true;
++          }
++        }
++        static const int venom_cam2_on = [] {
++          const char* e = std::getenv("REX_VENOM_TS_CAM2");
++          return e ? std::atoi(e) : 1;
++        }();
++        const float move = venom_cam2_on && (eye == -1 || eye == 1) && match ? float(eye) * venom_halves.offset : 0.0f;
++        const bool ps_same = std::memcmp(cam_base[0], cam_base[1], sizeof(cam_base[0])) == 0;
++        for (int b = 0; b < 2; ++b) {
++          const bool apply = match && (b == 0 || ps_same);
++          bool changed = false;
++          for (int i = 0; i < 3; ++i) {
++            float v;
++            std::memcpy(&v, &cam_base[b][i], 4);
++            if (apply) v += move * axis[i];
++            uint32_t u;
++            std::memcpy(&u, &v, 4);
++            cam_written[b][i] = u;
++            if (cur[b][i] != u) {
++              rf[C + cam_reg[b] * 4 + i] = u;
++              changed = true;
++            }
++          }
++          cam_known[b] = true;
++          if (changed) {
++            if (b == 0) cbuffer_binding_float_vertex_.up_to_date = false;
++            else cbuffer_binding_float_pixel_.up_to_date = false;
++          }
++        }
++      }
++      if (venom_true_stereo_marked) {
++        static uint64_t pv_frame = UINT64_MAX;
++        if (pv_frame != frame_current_) {
++          pv_frame = frame_current_;
++          venom_true_stereo_preview = ReadSbsPreviewMode();
++        }
++        if (venom_marker_draw) {
++          venom_true_stereo_pause_state = venom_true_stereo_phase == 0 ? 0 : -1;
++        } else if (venom_true_stereo_preview && eye == 0 && venom_true_stereo_pause_state >= 0) {
++          // The pause screen's blur (after the post-effects quad: 320x180 blur passes, then a
++          // full-screen PAUSE quad) is skipped while a depth slider is focused, so the fight shows.
++          const bool full = std::fabs(std::fabs(xs) - 640.0f) < 1.0f && std::fabs(ys - 360.0f) < 1.0f;
++          const bool blur = std::fabs(std::fabs(xs) - 160.0f) < 1.0f && std::fabs(ys - 90.0f) < 1.0f;
++          int& st = venom_true_stereo_pause_state;
++          if (st == 0 && full) st = 1;
++          else if (st >= 1 && blur) { st = 2; return true; }
++          else if (st == 2 && full) { st = 3; return true; }
++        }
++      }
++      if (venom_true_stereo_marked && (eye == -2 || eye == 2) && !venom_marker_draw) {
++        venom_true_stereo_after_place = true;
++      }
++      if (venom_true_stereo_marked && (eye == -2 || eye == 2)) {
++        // Placing an eye frame (marker 8x2 left, 10x2 right): crop d of the eye's width at its outer
++        // edge and stretch the rest over the half. d = offset / (2 convergence) gives the screen depth.
++        const float d = std::clamp(venom_halves.offset / (2.0f * venom_halves.convergence), 0.0f, 0.2f);
++        const float c0 = 1.0f / (1.0f - d), c1 = (eye < 0 ? -d : d) / (1.0f - d);
++        uint32_t ctl[2] = {2, 0};
++        if (system_constants_.venom_stereo_clip_offset[0] != c0 ||
++            system_constants_.venom_stereo_clip_offset[1] != c1 ||
++            std::memcmp(system_constants_.venom_stereo_control, ctl, 8) != 0) {
++          system_constants_.venom_stereo_clip_offset[0] = c0;
++          system_constants_.venom_stereo_clip_offset[1] = c1;
++          std::memcpy(system_constants_.venom_stereo_control, ctl, 8);
++          cbuffer_binding_system_.up_to_date = false;
++        }
++        // One placement quad per marker; later draws (HUD) are mono.
++        if (!venom_marker_draw) venom_true_stereo_phase = 0;
++      } else {
 +      // Scene halves: 640x720 in the 1280x720 frame. Velocity halves (motion blur, step 4):
 +      // 256x512 in the 512x512 velocity target. Left half when XOFFSET < full width / 2.
 +      const float axs = std::fabs(xs);
 +      // Background halves (step 5): 320x360 in the 640x360 background buffer.
-+      if ((std::fabs(axs - 320.0f) < 2.0f && std::fabs(ys - 360.0f) < 2.0f) ||
++      if (!venom_true_stereo_marked &&
++          ((std::fabs(axs - 320.0f) < 2.0f && std::fabs(ys - 360.0f) < 2.0f) ||
 +          (std::fabs(axs - 128.0f) < 1.0f && std::fabs(ys - 256.0f) < 1.0f) ||
-+          (std::fabs(axs - 160.0f) < 1.0f && std::fabs(ys - 180.0f) < 1.0f)) {
++          (std::fabs(axs - 160.0f) < 1.0f && std::fabs(ys - 180.0f) < 1.0f))) {
 +        eye = xo < 2.0f * axs ? -1 : 1;
 +        if (std::fabs(axs - 320.0f) < 2.0f && std::fabs(ys - 360.0f) < 2.0f) {
 +          ++venom_true_stereo_eye_draws[eye > 0 ? 1 : 0];
@@ -3714,6 +4036,7 @@
 +                                                         venom_halves.convergence, 1, 0}
 +              : ::venom::sbs::StereoClipOffsetParameters{};
 +      SetVenomStereoConstants769(params, eye != 0);
++      }
 +    }
 +  }
 +
@@ -3735,7 +4058,7 @@
    // Update constant buffers, descriptors and root parameters.
    if (!UpdateBindings(vertex_shader, pixel_shader, root_signature, memexport_used)) {
      return false;
-@@ -2512,6 +5685,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2512,6 +6001,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
          continue;
        }
        if (!shared_memory_->RequestRange(vfetch_constant.address << 2, vfetch_constant.size << 2)) {
@@ -3743,7 +4066,7 @@
          REXGPU_ERROR(
              "Failed to request vertex buffer at 0x{:08X} (size {}) in the "
              "shared memory",
-@@ -2617,6 +5791,559 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2617,6 +6107,559 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    SetPrimitiveTopology(primitive_topology);
    // Must not call anything that may change the primitive topology from now on!
  
@@ -4303,7 +4626,7 @@
    // Draw.
    if (primitive_processing_result.index_buffer_type ==
        PrimitiveProcessor::ProcessedIndexBufferType::kNone) {
-@@ -2628,8 +6355,82 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2628,8 +6671,82 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
      SubmitBarriers();
      PROFILE_DRAW_CALL();
      PROFILE_VERTICES(primitive_processing_result.host_draw_vertex_count);
@@ -4388,7 +4711,7 @@
    } else {
      D3D12_INDEX_BUFFER_VIEW index_buffer_view;
      index_buffer_view.SizeInBytes = primitive_processing_result.host_draw_vertex_count;
-@@ -2687,13 +6488,37 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2687,13 +6804,37 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
      SubmitBarriers();
      PROFILE_DRAW_CALL();
      PROFILE_VERTICES(primitive_processing_result.host_draw_vertex_count);
@@ -4428,7 +4751,7 @@
    if (memexport_used) {
      // Make sure this memexporting draw is ordered with other work using shared
      // memory as a UAV.
-@@ -2871,25 +6696,46 @@ bool D3D12CommandProcessor::IssueDraw_MemexportReadbackFastPath(uint32_t total_s
+@@ -2871,25 +7012,46 @@ bool D3D12CommandProcessor::IssueDraw_MemexportReadbackFastPath(uint32_t total_s
  }
  
  bool D3D12CommandProcessor::IssueCopy() {
@@ -4484,7 +4807,7 @@
      return false;
    }
  
-@@ -3131,14 +6977,36 @@ void D3D12CommandProcessor::CheckSubmissionFence(uint64_t await_submission) {
+@@ -3131,14 +7293,36 @@ void D3D12CommandProcessor::CheckSubmissionFence(uint64_t await_submission) {
      await_submission = submission_current_ - 1;
    }
  
@@ -4524,7 +4847,7 @@
      }
    }
    if (submission_completed_ < await_submission) {
-@@ -3215,22 +7083,34 @@ void D3D12CommandProcessor::LogDeviceRemovalDiagnostics(ID3D12Device* device, HR
+@@ -3215,22 +7399,34 @@ void D3D12CommandProcessor::LogDeviceRemovalDiagnostics(ID3D12Device* device, HR
    }
    REXGPU_ERROR("D3D12 device removed: HRESULT 0x{:08X} - {}", static_cast<unsigned>(reason),
                 reason_str);
@@ -4561,7 +4884,7 @@
        uint32_t last = std::min(*node->pLastBreadcrumbValue, node->BreadcrumbCount);
        uint32_t start = last > 3 ? last - 3 : 0;
        uint32_t end = std::min(last + 1, node->BreadcrumbCount);
-@@ -3241,9 +7121,53 @@ void D3D12CommandProcessor::LogDeviceRemovalDiagnostics(ID3D12Device* device, HR
+@@ -3241,9 +7437,53 @@ void D3D12CommandProcessor::LogDeviceRemovalDiagnostics(ID3D12Device* device, HR
      }
    }
  
@@ -4617,7 +4940,7 @@
    }
  }
  
-@@ -3279,6 +7203,7 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
+@@ -3279,6 +7519,7 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
    // await the availability of the current frame.
    CheckSubmissionFence(is_opening_frame ? closed_frame_submissions_[frame_current_ % kQueueFrames]
                                          : 0);
@@ -4625,7 +4948,7 @@
    // TODO(Triang3l): If failed to await (completed submission < awaited frame
    // submission), do something like dropping the draw command that wanted to
    // open the frame.
-@@ -4474,8 +8399,40 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
+@@ -4474,8 +8715,40 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
      bool edram_rov_used =
          render_target_cache_->GetPath() == RenderTargetCache::Path::kPixelShaderInterlock;
  
@@ -4667,7 +4990,7 @@
      if (write_textures_vertex) {
        view_count_partial_update += texture_count_vertex;
      }
-@@ -4484,7 +8441,7 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
+@@ -4484,7 +8757,7 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
      }
      // Shared memory SRV and null UAV + null SRV and shared memory UAV +
      // textures.
@@ -4676,7 +4999,7 @@
      if (edram_rov_used) {
        // + EDRAM UAV in two tables (with the shared memory SRV and with the
        // shared memory UAV).
-@@ -4602,6 +8559,65 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
+@@ -4602,6 +8875,65 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
        current_graphics_root_up_to_date_ &=
            ~(1u << current_graphics_root_bindful_extras_.textures_pixel);
      }
@@ -4742,7 +5065,7 @@
      if (write_samplers_vertex) {
        assert_true(current_graphics_root_bindful_extras_.samplers_vertex !=
                    RootBindfulExtraParameterIndices::kUnavailable);
-@@ -5009,3 +9025,4 @@ void D3D12CommandProcessor::WriteGammaRampSRV(bool is_pwl,
+@@ -5009,3 +9341,4 @@ void D3D12CommandProcessor::WriteGammaRampSRV(bool is_pwl,
  }
  
  }  // namespace rex::graphics::d3d12
@@ -11361,11 +11684,10 @@
  
  #include <rex/assert.h>
  #include <rex/cvar.h>
-@@ -963,6 +964,106 @@
-                                 dxbc::Src::kXYZW));
+@@ -964,6 +965,145 @@ void DxbcShaderTranslator::CompleteVertexOrDomainShader() {
      ++ucp_clip_cull_distance_next_component_ref;
    }
-+
+ 
 +  // Apply the dedicated host stereo clip offset only to the recovered clip X.
 +  // Invalid inputs leave the position untouched; Y, Z, and W are never written.
 +  const uint32_t stereo_temp = PushSystemTemp(0, 4);
@@ -11374,6 +11696,28 @@
 +  const uint32_t stereo_parameters_finite = stereo_temp + 2;
 +  const uint32_t stereo_candidate = stereo_temp + 3;
 +  const dxbc::Src stereo_infinity(dxbc::Src::LF(std::numeric_limits<float>::infinity()));
++
++  // Venom true stereo, whole-frame eyes: control word 2 places one finished eye frame in its half
++  // (x = x * c0 + w * c1: a slight stretch that crops the eye's outer edge, which also sets the
++  // screen depth without leaving an empty strip between the eyes).
++  a_.OpIEq(dxbc::Dest::R(stereo_valid, 0b0001),
++           LoadSystemConstant(SystemConstants::Index::kVenomStereoControl,
++                              offsetof(SystemConstants, venom_stereo_control),
++                              dxbc::Src::kXXXX),
++           dxbc::Src::LU(2));
++  a_.OpIf(true, dxbc::Src::R(stereo_valid, dxbc::Src::kXXXX));
++  a_.OpMul(dxbc::Dest::R(stereo_candidate, 0b0001),
++           dxbc::Src::R(system_temp_position_, dxbc::Src::kWWWW),
++           LoadSystemConstant(SystemConstants::Index::kVenomStereoClipOffset,
++                              offsetof(SystemConstants, venom_stereo_clip_offset) + sizeof(float),
++                              dxbc::Src::kXXXX));
++  a_.OpMAd(dxbc::Dest::R(system_temp_position_, 0b0001),
++           dxbc::Src::R(system_temp_position_, dxbc::Src::kXXXX),
++           LoadSystemConstant(SystemConstants::Index::kVenomStereoClipOffset,
++                              offsetof(SystemConstants, venom_stereo_clip_offset),
++                              dxbc::Src::kXXXX),
++           dxbc::Src::R(stereo_candidate, dxbc::Src::kXXXX));
++  a_.OpEndIf();
 +
 +  // Require the dedicated enable word to be exactly 1 and reserved word 0 to be clear.
 +  a_.OpIEq(dxbc::Dest::R(stereo_valid, 0b0001),
@@ -11435,13 +11779,24 @@
 +  a_.OpIf(true, dxbc::Src::R(stereo_valid, dxbc::Src::kXXXX));
 +
 +  // Match the CPU reference order: x + offset * (w / convergence - 1).
-+  a_.OpDiv(dxbc::Dest::R(stereo_candidate, 0b0001),
-+           dxbc::Src::R(system_temp_position_, dxbc::Src::kWWWW),
++  // Whole-frame eyes: the eye shift is the parallax term only (-offset in clip space, an NDC shift of
++  // -offset / w). The convergence image shift (offset * w / convergence) is applied when the eyes are
++  // placed side by side, so no empty strip opens at the eye edges.
++  a_.OpMov(dxbc::Dest::R(stereo_candidate, 0b0001), dxbc::Src::LF(-1.0f));
++  // Venom true stereo: limit how far in front of the screen anything comes. The per-eye NDC shift
++  // is offset * (1/convergence - 1/w), unbounded as w -> 0 (a ring post right at the camera got 10-30%
++  // of the eye width, which eyes cannot fuse). Clamp (w / convergence - 1) to >= -2 w / convergence,
++  // so the out-of-screen shift is at most twice the behind-screen shift at infinity.
++  a_.OpDiv(dxbc::Dest::R(stereo_candidate, 0b0010), dxbc::Src::LF(-3.0f),
 +           LoadSystemConstant(SystemConstants::Index::kVenomStereoClipOffset,
 +                              offsetof(SystemConstants, venom_stereo_clip_offset) + sizeof(float),
 +                              dxbc::Src::kXXXX));
-+  a_.OpAdd(dxbc::Dest::R(stereo_candidate, 0b0001),
-+           dxbc::Src::R(stereo_candidate, dxbc::Src::kXXXX), dxbc::Src::LF(-1.0f));
++  a_.OpMul(dxbc::Dest::R(stereo_candidate, 0b0010),
++           dxbc::Src::R(stereo_candidate, dxbc::Src::kYYYY),
++           dxbc::Src::R(system_temp_position_, dxbc::Src::kWWWW));
++  a_.OpMax(dxbc::Dest::R(stereo_candidate, 0b0001),
++           dxbc::Src::R(stereo_candidate, dxbc::Src::kXXXX),
++           dxbc::Src::R(stereo_candidate, dxbc::Src::kYYYY));
 +  a_.OpMul(dxbc::Dest::R(stereo_candidate, 0b0001),
 +           LoadSystemConstant(SystemConstants::Index::kVenomStereoClipOffset,
 +                              offsetof(SystemConstants, venom_stereo_clip_offset),
@@ -11454,6 +11809,12 @@
 +  // Preserve the original clip X if the computed candidate is non-finite.
 +  a_.OpLT(dxbc::Dest::R(stereo_valid, 0b0001),
 +          dxbc::Src::R(stereo_candidate, dxbc::Src::kXXXX).Abs(), stereo_infinity);
++  // Venom true stereo: full-screen passes (post effects, blits, blur quads) output w = 1 exactly;
++  // they stay put so a whole-frame eye keeps its screen-space passes aligned.
++  a_.OpNE(dxbc::Dest::R(stereo_candidate, 0b0010),
++          dxbc::Src::R(system_temp_position_, dxbc::Src::kWWWW), dxbc::Src::LF(1.0f));
++  a_.OpAnd(dxbc::Dest::R(stereo_valid, 0b0001), dxbc::Src::R(stereo_valid, dxbc::Src::kXXXX),
++           dxbc::Src::R(stereo_candidate, dxbc::Src::kYYYY));
 +  a_.OpIf(true, dxbc::Src::R(stereo_valid, dxbc::Src::kXXXX));
 +  a_.OpMov(dxbc::Dest::R(system_temp_position_, 0b0001),
 +           dxbc::Src::R(stereo_candidate, dxbc::Src::kXXXX));
@@ -11465,10 +11826,11 @@
 +  a_.OpEndIf();
 +  a_.OpEndIf();
 +  PopSystemTemp(4);
- 
++
    // Apply scale for guest to host viewport and clip space conversion. Also, if
    // the vertex shader is multipass, the NDC scale constant can be used to set
-@@ -1982,6 +2083,8 @@
+   // position to NaN to kill all primitives.
+@@ -1982,6 +2122,8 @@ const DxbcShaderTranslator::SystemConstantRdef DxbcShaderTranslator::system_cons
      {"xe_edram_rt_blend_factors_ops", ShaderRdefTypeIndex::kUint4, sizeof(uint32_t) * 4},
  
      {"xe_edram_blend_constant", ShaderRdefTypeIndex::kFloat4, sizeof(float) * 4},
