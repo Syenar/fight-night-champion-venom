@@ -21,7 +21,7 @@ import hashlib
 import sys
 
 STOCK_SHA256 = '2d1c956b63b78e7661fde819156a4e1edcea7e157f187aa13704bd1a40912c2f'
-OUTPUT_SHA256 = 'cf6990c1f36f9867426354e53e68581bc45694c188ab681f80e749f3fd37dc2b'
+OUTPUT_SHA256 = 'e4d5efcdfab5b6b3835984b592441940832935609639c5c53885a9566ccf4be2'
 
 
 def fail(msg):
@@ -41,7 +41,8 @@ def replace_once(text, anchor, new):
     return text.replace(anchor, new)
 
 
-MARKS = {'Left': '2 2', 'Right': '4 2', 'Mono': '6 2', 'PlaceLeft': '8 2', 'PlaceRight': '10 2'}
+MARKS = {'Left': '2 2', 'Right': '4 2', 'Mono': '6 2', 'PlaceLeft': '8 2', 'PlaceRight': '10 2',
+         'CaptureBegin': '12 2', 'CaptureEnd': '14 2', 'Replay': '16 2'}
 
 
 def build(t):
@@ -114,14 +115,29 @@ def build(t):
                 '\tsetshader\t\tTransferShader\n'
                 '\trenderquad\n') % (x, tex)
 
-    new_proc = ('proc RenderFrame\n' + head + eye('Left') + post +
-                '\t// Venom true stereo: keep the finished left-eye frame\n'
-                '\tresolve\t\t\tVenomStereoLeftEye\n\n' +
-                eye('Right') + clean + '\n' + post + '\n' +
-                '\t// Venom true stereo: both eye frames side by side (each squeezed to 640x720)\n'
+    # GPU-side replay: the game draws the right eye (scene + post) once between capture markers; the
+    # GPU replays it for the left eye at the replay marker. The shadow map is drawn once and both
+    # passes read the kept copy (its stock texture is overwritten by the velocity pass).
+    one_eye = body.replace(shadow, shadow + keep +
+                           '\t\tsettexture\t\tstatic shadowTexture VenomShadowKeepDepth\n'
+                           '\t\tsettexture\t\tstatic flatShadowTexture VenomShadowKeep\n')
+    ssao_end = '\t\tcallproc\t\tGenerateSSAORestoreDepth\n\tendif\n'
+    if one_eye.count(ssao_end) != 1:
+        fail('SSAO block changed')
+    one_eye = one_eye.replace(ssao_end, ssao_end + '\tcallproc\t\tVenomStereoMark_CaptureBegin\n')
+    new_proc = ('proc RenderFrame\n' + head +
+                '\t// Venom true stereo: the right-eye frame, captured for the GPU replay\n' + one_eye +
+                '\tcallproc\t\tVenomStereoMark_Mono\n' + post +
+                '\tcallproc\t\tVenomStereoMark_CaptureEnd\n'
+                '\t// the markers leave their scratch surface bound: resolve from the frame\n'
+                '\tsettarget\t\t0 FrameBuffer\n\tsetdepth\t\tDepthBuffer\n'
+                '\tresolve\t\t\tVenomStereoRightEye\n'
+                '\t// Venom true stereo: the GPU replays the captured frame for the left eye here\n'
+                '\tcallproc\t\tVenomStereoMark_Replay\n' + clean + '\n' +
+                '\tsettarget\t\t0 FrameBuffer\n\tsetdepth\t\tDepthBuffer\n' +
                 '\tresolve\t\t\tFrameBufferTexture\n'
-                '\tcallproc\t\tVenomStereoMark_PlaceRight\n' + place('640', 'FrameBufferTexture') +
-                '\tcallproc\t\tVenomStereoMark_PlaceLeft\n' + place('0', 'VenomStereoLeftEye') +
+                '\tcallproc\t\tVenomStereoMark_PlaceRight\n' + place('640', 'VenomStereoRightEye') +
+                '\tcallproc\t\tVenomStereoMark_PlaceLeft\n' + place('0', 'FrameBufferTexture') +
                 '\tsettarget\t\t0 FrameBuffer\n'
                 '\tsetviewport\t\t0 0 FrameBuffer\n'
                 '\tsetdepth\t\tDepthBuffer\n' +
@@ -135,7 +151,7 @@ def build(t):
     marks = ('\n// Venom true stereo: eye markers. The GPU plugin reads the marker viewport (2x2 left,\n'
              '// 4x2 right, 6x2 mono); the 16x16 surface is scratch.\n'
              'var\tsurface\t\t\tVenomStereoMarkRT\tedram\t16 16 format\n'
-             'var\ttexture\t\t\tVenomStereoLeftEye\t$width0 $height0 format\n'
+             'var\ttexture\t\t\tVenomStereoRightEye\t$width0 $height0 format\n'
              'var\ttexture\t\t\tVenomShadowKeep\t\t512 512 A8R8G8B8\n'
              'var\ttexture\t\t\tVenomShadowKeepDepth\tfromtexture VenomShadowKeep depthformat 512 512\n\n')
     for name, vp in MARKS.items():
@@ -147,7 +163,24 @@ def build(t):
                   '\tsetshader\t\tTransferShader\n'
                   '\trenderquad\n'
                   'endproc\n\n') % (name, vp)
-    return t[:rs] + marks + new_proc + t[re_:]
+    out = t[:rs] + marks + new_proc + t[re_:]
+    # The velocity pass shares SharedTexture_1..3 with the shadow map and SSAO. The replayed eye reads
+    # the shadow map and SSAO after the velocity pass ran, so the velocity pass gets its own textures.
+    import re as _re
+    for n, name in ((1, 'Velocity_VelocityAndBlurBoxerTexture'), (2, 'Velocity_BlurEnvTexture'),
+                    (3, 'Velocity_MaskTexture')):
+        pat = _re.compile(r'(var\ttexture\t+' + name + r'\t+fromtexture )SharedTexture_%d( )' % n)
+        if len(pat.findall(out)) != 1:
+            fail('velocity texture line changed: ' + name)
+        out = pat.sub(r'\g<1>VenomVelocity_%d\g<2>' % n, out)
+    decl = ('// Venom true stereo: own textures for the velocity pass (the stock ones are the shadow / SSAO memory)\n'
+            'var texture\t\t\tVenomVelocity_1\t\t512 512 A8R8G8B8\n'
+            'var texture\t\t\tVenomVelocity_2\t\t512 512 A8R8G8B8\n'
+            'var texture\t\t\tVenomVelocity_3\t\t512 512 A8R8G8B8\n')
+    anchor = 'var texture\t\t\tSharedTexture_3\t\t512 512 A8R8G8B8\t// SSAO 2     & Velocity 3\n'
+    if out.count(anchor) != 1:
+        fail('shared texture declaration changed')
+    return out.replace(anchor, anchor + decl)
 
 
 def main():

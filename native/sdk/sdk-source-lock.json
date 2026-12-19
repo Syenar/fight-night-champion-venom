@@ -710,7 +710,7 @@
     },
     "gpu": {
       "patch": "gpu/sdk.patch",
-      "patchSha256": "92250f884d814656f08394d48624d43df95ae34ce959928173ccd05451f79ea9",
+      "patchSha256": "3919729a854abd36de548d95c7dfc7dd83ef748ce2ed07dd764ddb56c8e455c1",
       "files": [
         {
           "path": "CMakeLists.txt",
@@ -761,9 +761,15 @@
           "newFile": false
         },
         {
+          "path": "src/graphics/command_processor.cpp",
+          "beforeSha256": "53a982be7550aee8aa3194eb0741d69b55af41ab2db65e611cdacec42a67a125",
+          "afterSha256": "45b7452458d56f50198fe7896cfe077b21dc8676d0fb3c9d6dc6473ff68b3e0a",
+          "newFile": false
+        },
+        {
           "path": "src/graphics/d3d12/command_processor.cpp",
           "beforeSha256": "aeb26127de7b9dd0b797d6430187540e9b7ef970f2171e80a1819165318bdc58",
-          "afterSha256": "bf4500daa3f6b34da81420bf688a8f8698556ac84dc73c85fba41c20b8812265",
+          "afterSha256": "255e7c986cdf963791a2c65f18d455bb40f9974eea8aafd90620612c588f2249",
           "newFile": false
         },
         {
@@ -1010,7 +1016,7 @@
           "newFile": true
         }
       ],
-      "verification": "v0.1.11: v0.1.10 GPU patch + v0111-preview frozen paused-fight frame for the 3D slider preview (command_processor.cpp, venom_sbs_preview.inc); sections regenerated from pinned Git objects; v0.1.21: command_processor.cpp true stereo (venom_true_stereo per-eye draw shift, stereo frames presented as they are); v0.1.22: true stereo whole-frame eyes (eye markers, per-draw right-eye constant replay, per-eye camera, eye placement, slider preview)",
+      "verification": "v0.1.11: v0.1.10 GPU patch + v0111-preview frozen paused-fight frame for the 3D slider preview (command_processor.cpp, venom_sbs_preview.inc); sections regenerated from pinned Git objects; v0.1.21: command_processor.cpp true stereo (venom_true_stereo per-eye draw shift, stereo frames presented as they are); v0.1.22: true stereo whole-frame eyes (eye markers, per-draw right-eye constant replay, per-eye camera, eye placement, slider preview); v0.1.23: GPU-side true stereo replay (command_processor.cpp generic + d3d12)",
       "thirdPartyDependencyFilesVerified": 1147,
       "thirdPartyModifiedSources": [],
       "symlinksToMaterialize": [

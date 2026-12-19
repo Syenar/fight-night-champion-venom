@@ -306,6 +306,218 @@
  
  if(APPLE)
      # Apple's libc++ still gates std::jthread/std::stop_token behind the
+--- a/src/graphics/command_processor.cpp
++++ b/src/graphics/command_processor.cpp
+@@ -13,6 +13,7 @@
+ #include <cinttypes>
+ #include <cmath>
+ #include <cstring>
++#include <vector>
+ #include <string_view>
+ 
+ #include <fmt/format.h>
+@@ -101,6 +102,67 @@ ReadbackResolveMode ParseReadbackResolveMode(std::string_view value) {
+ 
+ }  // namespace
+ 
++// Venom true stereo, GPU-side replay. The stereo frame script draws the eye scene and its post
++// effects ONCE, between a "capture begin" and a "capture end" marker draw, and later asks for a replay
++// with a third marker. The command processor keeps the packets it executed in between (indirect
++// buffers flattened; packets that write guest memory, wait or signal the CPU left out) together with
++// the register state at the capture start, and at the replay marker runs them a second time for the
++// other eye. The game's CPU render work (render bins, job threads) is then done once per frame.
++// The D3D12 backend detects the markers (request) and sets the eye for the replay (on_replay).
++namespace venom_gpu_replay {
++int request = 0;  // set during a draw packet: 1 begin capture, 2 end capture, 3 replay
++bool capturing = false;
++bool replaying = false;
++bool valid = false;
++void (*on_replay)(bool begin) = nullptr;
++std::vector<uint32_t> packets;  // guest-endian dwords
++constexpr uint32_t kRegFirst = 0x2000;  // context registers and shader constants
++constexpr uint32_t kRegEnd = XE_GPU_REG_SHADER_CONSTANT_LOOP_31 + 1;
++std::vector<uint32_t> regs_begin;
++Shader* vs_begin = nullptr;
++Shader* ps_begin = nullptr;
++uint64_t bin_mask_begin = 0, bin_select_begin = 0;
++uint64_t captures = 0, replays = 0, aborted = 0, skipped_packets = 0;
++size_t last_dwords = 0;
++constexpr size_t kMaxDwords = size_t(32) << 20;  // 128 MB
++
++// Packets kept for the replay: register and constant writes (context range), draws and resolves,
++// shader loads, bin masks. Left out: anything that writes guest memory or talks to the CPU, waits,
++// swaps, and indirect-buffer calls (their contents are kept as they run).
++bool Recordable(uint32_t header) {
++  switch (header >> 30) {
++    case 0: {
++      const uint32_t base = header & 0x7FFF;
++      return base >= kRegFirst;
++    }
++    case 3: {
++      switch ((header >> 8) & 0x7F) {
++        case PM4_ME_INIT:
++        case PM4_NOP:
++        case PM4_INTERRUPT:
++        case PM4_XE_SWAP:
++        case PM4_INDIRECT_BUFFER:
++        case PM4_INDIRECT_BUFFER_PFD:
++        case PM4_WAIT_REG_MEM:
++        case PM4_REG_TO_MEM:
++        case PM4_MEM_WRITE:
++        case PM4_COND_WRITE:
++        case PM4_EVENT_WRITE_SHD:
++        case PM4_EVENT_WRITE_EXT:
++        case PM4_EVENT_WRITE_ZPD:
++        case PM4_CONTEXT_UPDATE:
++        case PM4_WAIT_FOR_IDLE:
++          return false;
++        default:
++          return true;
++      }
++    }
++    default:
++      return false;
++  }
++}
++}  // namespace venom_gpu_replay
++
+ CommandProcessor::CommandProcessor(GraphicsSystem* graphics_system,
+                                    system::KernelState* kernel_state)
+     : memory_(graphics_system->memory()),
+@@ -663,6 +725,8 @@ void CommandProcessor::ExecutePacket(uint32_t ptr, uint32_t count) {
+ }
+ 
+ bool CommandProcessor::ExecutePacket(memory::RingBuffer* reader) {
++  namespace vr = venom_gpu_replay;
++  const uint32_t start_offset = reader->read_offset();
+   const uint32_t packet = reader->ReadAndSwap<uint32_t>();
+   const uint32_t packet_type = packet >> 30;
+   if (packet == 0) {
+@@ -673,19 +737,120 @@ bool CommandProcessor::ExecutePacket(memory::RingBuffer* reader) {
+     REXGPU_WARN("GPU packet is CDCDCDCD - probably read uninitialized memory!");
+   }
+ 
++  const bool record = vr::capturing && !vr::replaying;
++  bool result;
+   switch (packet_type) {
+     case 0x00:
+-      return ExecutePacketType0(reader, packet);
++      result = ExecutePacketType0(reader, packet);
++      break;
+     case 0x01:
+-      return ExecutePacketType1(reader, packet);
++      result = ExecutePacketType1(reader, packet);
++      break;
+     case 0x02:
+-      return ExecutePacketType2(reader, packet);
++      result = ExecutePacketType2(reader, packet);
++      break;
+     case 0x03:
+-      return ExecutePacketType3(reader, packet);
++      result = ExecutePacketType3(reader, packet);
++      break;
+     default:
+       assert_unhandled_case(packet_type);
+       return false;
+   }
++
++  const int request = vr::request;
++  vr::request = 0;
++  if (record && vr::capturing) {
++    if (packet_type == 3 && ((packet >> 8) & 0x7F) == PM4_XE_SWAP) {
++      // The frame ended without a capture end marker: drop it.
++      vr::capturing = false;
++      vr::valid = false;
++      if (vr::aborted++ < 8) REXGPU_WARN("VENOM_GPU_REPLAY capture dropped: swap before the end marker");
++    } else if (request != 2 && vr::Recordable(packet)) {
++      const uint32_t capacity = reader->capacity();
++      const uint32_t end_offset = reader->read_offset();
++      const uint32_t bytes = (end_offset + capacity - start_offset) % capacity;
++      if (vr::packets.size() + bytes / 4 > vr::kMaxDwords) {
++        vr::capturing = false;
++        vr::valid = false;
++        if (vr::aborted++ < 8) REXGPU_WARN("VENOM_GPU_REPLAY capture dropped: over {} dwords", vr::kMaxDwords);
++      } else {
++        const uint8_t* base = reader->buffer();
++        const size_t old_size = vr::packets.size();
++        vr::packets.resize(old_size + bytes / 4);
++        uint8_t* out = reinterpret_cast<uint8_t*>(vr::packets.data() + old_size);
++        const uint32_t first = std::min(bytes, capacity - start_offset);
++        std::memcpy(out, base + start_offset, first);
++        if (bytes > first) std::memcpy(out + first, base, bytes - first);
++      }
++    } else if (request != 2) {
++      ++vr::skipped_packets;
++    }
++  }
++
++  if (request == 1 && !vr::replaying) {
++    // Capture begins after the marker draw: keep the state the captured packets start from.
++    vr::packets.clear();
++    vr::regs_begin.assign(register_file_->values + vr::kRegFirst, register_file_->values + vr::kRegEnd);
++    vr::vs_begin = active_vertex_shader_;
++    vr::ps_begin = active_pixel_shader_;
++    vr::bin_mask_begin = bin_mask_;
++    vr::bin_select_begin = bin_select_;
++    vr::capturing = true;
++    vr::valid = false;
++  } else if (request == 2 && !vr::replaying) {
++    if (vr::capturing) {
++      vr::capturing = false;
++      vr::valid = !vr::packets.empty();
++      vr::last_dwords = vr::packets.size();
++      if (vr::captures++ == 0 || vr::captures % 3600 == 0)
++        REXGPU_INFO("VENOM_GPU_REPLAY captured {} dwords (captures={} replays={} dropped={} packets left out={})",
++                    vr::packets.size(), vr::captures, vr::replays, vr::aborted, vr::skipped_packets);
++    }
++  } else if (request == 3 && !vr::replaying) {
++    if (!vr::valid) {
++      if (vr::aborted++ < 8) REXGPU_WARN("VENOM_GPU_REPLAY replay marker without a capture");
++    } else {
++      // Run the captured packets again from the captured start state, then put back the state the
++      // game expects after the replay marker.
++      const uint32_t n = vr::kRegEnd - vr::kRegFirst;
++      std::vector<uint32_t> regs_now(register_file_->values + vr::kRegFirst,
++                                     register_file_->values + vr::kRegEnd);
++      Shader* vs_now = active_vertex_shader_;
++      Shader* ps_now = active_pixel_shader_;
++      const uint64_t mask_now = bin_mask_, select_now = bin_select_;
++      for (uint32_t i = 0; i < n; ++i)
++        if (register_file_->values[vr::kRegFirst + i] != vr::regs_begin[i])
++          WriteRegister(vr::kRegFirst + i, vr::regs_begin[i]);
++      active_vertex_shader_ = vr::vs_begin;
++      active_pixel_shader_ = vr::ps_begin;
++      bin_mask_ = vr::bin_mask_begin;
++      bin_select_ = vr::bin_select_begin;
++      vr::replaying = true;
++      if (vr::on_replay) vr::on_replay(true);
++      const uint32_t bytes = uint32_t(vr::packets.size() * 4);
++      memory::RingBuffer replay(reinterpret_cast<uint8_t*>(vr::packets.data()), bytes);
++      replay.set_write_offset(bytes);
++      do {
++        if (!ExecutePacket(&replay)) {
++          REXGPU_ERROR("VENOM_GPU_REPLAY: failed to execute a replayed packet");
++          break;
++        }
++      } while (replay.read_count());
++      if (vr::on_replay) vr::on_replay(false);
++      vr::replaying = false;
++      for (uint32_t i = 0; i < n; ++i)
++        if (register_file_->values[vr::kRegFirst + i] != regs_now[i])
++          WriteRegister(vr::kRegFirst + i, regs_now[i]);
++      active_vertex_shader_ = vs_now;
++      active_pixel_shader_ = ps_now;
++      bin_mask_ = mask_now;
++      bin_select_ = select_now;
++      vr::valid = false;
++      if (vr::replays++ == 0)
++        REXGPU_INFO("VENOM_GPU_REPLAY first replay: {} dwords", vr::packets.size());
++    }
++  }
++  return result;
+ }
+ 
+ bool CommandProcessor::ExecutePacketType0(memory::RingBuffer* reader, uint32_t packet) {
 --- a/src/graphics/d3d12/command_processor.cpp
 +++ b/src/graphics/d3d12/command_processor.cpp
 @@ -1,3 +1,15 @@
@@ -336,7 +548,7 @@
  #include <sstream>
  #include <utility>
  
-@@ -31,6 +47,140 @@
+@@ -31,6 +47,150 @@
  #include <rex/memory/utils.h>
  #include <rex/ui/d3d12/d3d12_presenter.h>
  #include <rex/ui/d3d12/d3d12_util.h>
@@ -457,7 +669,17 @@
 +int venom_true_stereo_preview = 0;
 +bool venom_true_stereo_after_place = false;
 +int venom_true_stereo_pause_state = -1;  // after the mono marker: 0 waiting, 1 post quad seen, 2 skipping
++// GPU-side replay (stereo script with capture markers 12x2 begin, 14x2 end, 16x2 replay): the game
++// draws the right eye once and the command processor replays it for the left eye.
++bool venom_gpu_replay_mode = false;
++void VenomGpuReplayEye(bool begin) {
++  venom_true_stereo_phase = begin ? -1 : 0;
++}
 +}  // namespace
++namespace rex::graphics::venom_gpu_replay {
++extern int request;
++extern void (*on_replay)(bool begin);
++}  // namespace rex::graphics::venom_gpu_replay
 +REXCVAR_DEFINE_INT32(venom_sbs_depth_debug, 0, "GPU/D3D12",
 +                     "Depth SBS: 0 stereo, 1 normalized depth, 2 parallax, 3 stereo + left red / "
 +                     "right blue layout tint, 4 solid red/blue halves, 5 stereo cost + mono "
@@ -477,7 +699,7 @@
  
  REXCVAR_DEFINE_BOOL(d3d12_bindless, true, "GPU/D3D12", "Use bindless resources where available")
      .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
-@@ -47,7 +197,1644 @@ REXCVAR_DEFINE_BOOL(d3d12_submit_on_primary_buffer_end, true, "GPU/D3D12",
+@@ -47,7 +207,1644 @@ REXCVAR_DEFINE_BOOL(d3d12_submit_on_primary_buffer_end, true, "GPU/D3D12",
                      "Submit command list when PM4 primary buffer ends")
      .lifecycle(rex::cvar::Lifecycle::kHotReload);
  
@@ -2122,7 +2344,7 @@
  
  // Generated with `xb buildshaders`.
  namespace shaders {
-@@ -64,8 +1851,662 @@ D3D12CommandProcessor::D3D12CommandProcessor(D3D12GraphicsSystem* graphics_syste
+@@ -64,8 +1861,662 @@ D3D12CommandProcessor::D3D12CommandProcessor(D3D12GraphicsSystem* graphics_syste
                                               system::KernelState* kernel_state)
      : CommandProcessor(graphics_system, kernel_state), deferred_command_list_(*this) {
    legacy_readback_memexport_cvar_name_ = "d3d12_readback_memexport";
@@ -2786,7 +3008,7 @@
  
  void D3D12CommandProcessor::UpdateDebugMarkersEnabled() {
    debug_markers_enabled_ = IsGpuDebugMarkersEnabled();
-@@ -901,6 +3342,7 @@ bool D3D12CommandProcessor::SetupContext() {
+@@ -901,6 +3352,7 @@ bool D3D12CommandProcessor::SetupContext() {
      REXGPU_ERROR("Failed to create the graphics command list");
      return false;
    }
@@ -2794,7 +3016,7 @@
    // Initially in open state, wait until a deferred command list submission.
    command_list_->Close();
    // Optional - added in Creators Update (SDK 10.0.15063.0).
-@@ -909,6 +3351,10 @@ bool D3D12CommandProcessor::SetupContext() {
+@@ -909,6 +3361,10 @@ bool D3D12CommandProcessor::SetupContext() {
    bindless_resources_used_ = REXCVAR_GET(d3d12_bindless) &&
                               provider.GetResourceBindingTier() >= D3D12_RESOURCE_BINDING_TIER_2;
  
@@ -2805,7 +3027,7 @@
    // Get the draw resolution scale for the render target cache and the texture
    // cache.
    uint32_t draw_resolution_scale_x, draw_resolution_scale_y;
-@@ -1681,6 +4127,10 @@ void D3D12CommandProcessor::ShutdownContext() {
+@@ -1681,6 +4137,10 @@ void D3D12CommandProcessor::ShutdownContext() {
  
    fxaa_source_texture_submission_ = 0;
    fxaa_source_texture_.Reset();
@@ -2816,7 +3038,7 @@
  
    fxaa_extreme_pipeline_.Reset();
    fxaa_pipeline_.Reset();
-@@ -1792,6 +4242,16 @@ void D3D12CommandProcessor::WriteRegister(uint32_t index, uint32_t value) {
+@@ -1792,6 +4252,16 @@ void D3D12CommandProcessor::WriteRegister(uint32_t index, uint32_t value) {
      cbuffer_binding_bool_loop_.up_to_date = false;
    } else if (index >= XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0 &&
               index <= XE_GPU_REG_SHADER_CONSTANT_FETCH_31_5) {
@@ -2833,7 +3055,7 @@
      cbuffer_binding_fetch_.up_to_date = false;
      if (texture_cache_ != nullptr) {
        texture_cache_->TextureFetchConstantWritten((index - XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0) /
-@@ -1870,6 +4330,26 @@ void D3D12CommandProcessor::WriteRegistersFromMem(uint32_t start_index, uint32_t
+@@ -1870,6 +4340,26 @@ void D3D12CommandProcessor::WriteRegistersFromMem(uint32_t start_index, uint32_t
    if (start_index >= XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0 &&
        end_index <= XE_GPU_REG_SHADER_CONSTANT_FETCH_31_5) {
      memory::copy_and_swap(register_file_->values + start_index, base, num_registers);
@@ -2860,7 +3082,7 @@
      cbuffer_binding_fetch_.up_to_date = false;
      uint32_t first_fetch_dword = start_index - XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0;
      uint32_t last_fetch_dword = end_index - XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0;
-@@ -1894,9 +4374,36 @@ void D3D12CommandProcessor::OnGammaRampPWLValueWritten() {
+@@ -1894,9 +4384,36 @@ void D3D12CommandProcessor::OnGammaRampPWLValueWritten() {
  void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbuffer_width,
                                        uint32_t frontbuffer_height) {
    SCOPE_profile_cpu_f("gpu");
@@ -2897,7 +3119,7 @@
    if (!graphics_system_)
      return;
    ui::Presenter* presenter = graphics_system_->presenter();
-@@ -1915,6 +4422,8 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -1915,6 +4432,8 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
    // resolve destination, or not otherwise).
    D3D12_SHADER_RESOURCE_VIEW_DESC swap_texture_srv_desc;
    xenos::TextureFormat frontbuffer_format;
@@ -2906,7 +3128,7 @@
    uint32_t frontbuffer_width_unscaled = 0, frontbuffer_height_unscaled = 0;
    ID3D12Resource* swap_texture_resource =
        texture_cache_->RequestSwapTexture(swap_texture_srv_desc, frontbuffer_format,
-@@ -1929,6 +4438,13 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -1929,6 +4448,13 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
      return;
    }
    D3D12_RESOURCE_DESC swap_texture_desc = swap_texture_resource->GetDesc();
@@ -2920,7 +3142,7 @@
    // The swap gamma / FXAA pass samples source texels by pixel index, but swap
    // textures may be allocation-padded. Prefer the active frontbuffer region
    // from the swap packet, scaled proportionally to the actual source texture.
-@@ -1985,10 +4501,142 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -1985,10 +4511,142 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
    uint32_t display_width = std::max(uint32_t(1), uint32_t(video_mode.display_width));
    uint32_t display_height = std::max(uint32_t(1), uint32_t(video_mode.display_height));
  
@@ -3065,7 +3287,7 @@
          const ui::d3d12::D3D12Provider& provider = GetD3D12Provider();
          ID3D12Device* device = provider.GetDevice();
  
-@@ -2089,9 +4737,9 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -2089,9 +4747,9 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
          }
  
          // Destination, source, and if bindful, gamma ramp.
@@ -3077,7 +3299,7 @@
                                                  apply_gamma_descriptors)) {
            return false;
          }
-@@ -2109,6 +4757,7 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -2109,6 +4767,7 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
          ID3D12Resource* guest_output_resource =
              static_cast<ui::d3d12::D3D12Presenter::D3D12GuestOutputRefreshContext&>(context)
                  .resource_uav_capable();
@@ -3085,7 +3307,7 @@
  
          if (use_fxaa) {
            fxaa_source_texture_submission_ = submission_current_;
-@@ -2134,8 +4783,8 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -2134,8 +4793,8 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
          device->CreateUnorderedAccessView(apply_gamma_dest, nullptr, &apply_gamma_dest_uav_desc,
                                            apply_gamma_descriptors[0].first);
  
@@ -3096,7 +3318,7 @@
  
          PushTransitionBarrier(gamma_ramp_buffer_.Get(), gamma_ramp_buffer_state_,
                                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-@@ -2243,17 +4892,256 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -2243,17 +4902,256 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
                                  apply_gamma_dest_initial_state);
          }
  
@@ -3353,7 +3575,7 @@
  }
  
  void D3D12CommandProcessor::OnPrimaryBufferEnd() {
-@@ -2268,6 +5156,41 @@ Shader* D3D12CommandProcessor::LoadShader(xenos::ShaderType shader_type, uint32_
+@@ -2268,6 +5166,41 @@ Shader* D3D12CommandProcessor::LoadShader(xenos::ShaderType shader_type, uint32_
    return pipeline_cache_->LoadShader(shader_type, host_address, dword_count);
  }
  
@@ -3395,7 +3617,7 @@
  bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint32_t index_count,
                                        IndexBufferInfo* index_buffer_info,
                                        bool major_mode_explicit) {
-@@ -2278,11 +5201,142 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2278,11 +5211,169 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    ID3D12Device* device = GetD3D12Provider().GetDevice();
    const RegisterFile& regs = *register_file_;
  
@@ -3454,7 +3676,7 @@
 +    const uint32_t f0 = XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0;
 +    constexpr uint32_t kFetch = 32 * 6;
 +    const int ph = venom_true_stereo_phase;
-+    if (venom_replay && venom_true_stereo_marked) {
++    if (venom_replay && venom_true_stereo_marked && !venom_gpu_replay_mode) {
 +      static uint64_t venom_replay_log_frame = 0;
 +      if (ph == 1 && venom_right_i == 1 && venom_replay_frames >= venom_replay_log_frame + 3600) {
 +        venom_replay_log_frame = venom_replay_frames;
@@ -3531,6 +3753,33 @@
 +    trace_admission("resolve");
      return IssueCopy();
    }
++  // Venom true stereo, GPU-side replay markers (viewport 12x2 capture begin, 14x2 capture end,
++  // 16x2 replay). They only signal the command processor and are not drawn, so the scratch surface
++  // never touches the frame in EDRAM.
++  if (REXCVAR_GET(venom_true_stereo) &&
++      std::fabs(std::fabs(regs.Get<float>(XE_GPU_REG_PA_CL_VPORT_YSCALE)) - 1.0f) < 0.01f) {
++    const float axs = std::fabs(regs.Get<float>(XE_GPU_REG_PA_CL_VPORT_XSCALE));
++    int mark = 0;
++    if (std::fabs(axs - 6.0f) < 0.01f) mark = 1;
++    else if (std::fabs(axs - 7.0f) < 0.01f) mark = 2;
++    else if (std::fabs(axs - 8.0f) < 0.01f) mark = 3;
++    if (mark) {
++      namespace vr = ::rex::graphics::venom_gpu_replay;
++      if (!venom_gpu_replay_mode) {
++        venom_gpu_replay_mode = true;
++        vr::on_replay = VenomGpuReplayEye;
++        REXGPU_INFO("VENOM_GPU_REPLAY markers seen: the left eye is replayed on the GPU side");
++      }
++      if (mark == 1) {
++        // The game draws the right eye.
++        if (!venom_true_stereo_marked) REXGPU_INFO("VENOM_TRUE_STEREO whole-frame eye markers seen");
++        venom_true_stereo_marked = true;
++        venom_true_stereo_phase = 1;
++      }
++      vr::request = mark;
++      return true;
++    }
++  }
 +  // v019-graphics: draw census / research skip list (crowd search).
 +  if (vgo::FilterDraw(trace_vs_hash, trace_ps_hash, index_count, trace_tex)) {
 +    return true;
@@ -3538,7 +3787,7 @@
  
    bool surface_pitch_is_zero = regs.Get<reg::RB_SURFACE_INFO>().surface_pitch == 0;
  
-@@ -2290,6 +5344,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2290,6 +5381,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    auto vertex_shader = static_cast<D3D12Shader*>(active_vertex_shader());
    if (!vertex_shader) {
      // Always need a vertex shader.
@@ -3546,7 +3795,7 @@
      return false;
    }
    pipeline_cache_->AnalyzeShaderUcode(*vertex_shader);
-@@ -2301,6 +5356,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2301,6 +5393,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    if (surface_pitch_is_zero && is_rasterization_done) {
      // Doesn't actually draw.
      // Unlikely that zero would even really be legal though.
@@ -3554,7 +3803,7 @@
      return true;
    }
    D3D12Shader* pixel_shader = nullptr;
-@@ -2312,6 +5368,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2312,6 +5405,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
        if (pixel_shader) {
          pipeline_cache_->AnalyzeShaderUcode(*pixel_shader);
          if (!draw_util::IsPixelShaderNeededWithRasterization(*pixel_shader, regs)) {
@@ -3562,7 +3811,7 @@
            pixel_shader = nullptr;
          }
        }
-@@ -2321,6 +5378,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2321,6 +5415,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
      // cache.
      if (!memexport_used_vertex) {
        // This draw has no effect.
@@ -3570,7 +3819,7 @@
        return true;
      }
    }
-@@ -2328,16 +5386,19 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2328,16 +5423,19 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    bool memexport_used = memexport_used_vertex || memexport_used_pixel;
  
    if (!BeginSubmission(true)) {
@@ -3590,7 +3839,7 @@
      return true;
    }
  
-@@ -2366,6 +5427,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2366,6 +5464,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
                     : 0;
    if (!render_target_cache_->Update(is_rasterization_done, normalized_depth_control,
                                      normalized_color_mask, *vertex_shader)) {
@@ -3598,7 +3847,7 @@
      return false;
    }
  
-@@ -2392,14 +5454,122 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2392,14 +5491,122 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    }
    void* pipeline_handle;
    ID3D12RootSignature* root_signature;
@@ -3725,7 +3974,7 @@
      return true;
    }
  
-@@ -2458,6 +5628,39 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2458,6 +5665,39 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    scissor.offset[1] *= draw_resolution_scale_y;
    scissor.extent[0] *= draw_resolution_scale_x;
    scissor.extent[1] *= draw_resolution_scale_y;
@@ -3765,7 +4014,7 @@
  
    // Update viewport, scissor, blend factor and stencil reference.
    UpdateFixedFunctionState(viewport_info, scissor, primitive_polygonal, normalized_depth_control);
-@@ -2469,6 +5672,292 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2469,6 +5709,292 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
                               primitive_processing_result.host_shader_index_endian, viewport_info,
                               used_texture_mask, normalized_depth_control, normalized_color_mask);
  
@@ -4058,7 +4307,7 @@
    // Update constant buffers, descriptors and root parameters.
    if (!UpdateBindings(vertex_shader, pixel_shader, root_signature, memexport_used)) {
      return false;
-@@ -2512,6 +6001,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2512,6 +6038,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
          continue;
        }
        if (!shared_memory_->RequestRange(vfetch_constant.address << 2, vfetch_constant.size << 2)) {
@@ -4066,7 +4315,7 @@
          REXGPU_ERROR(
              "Failed to request vertex buffer at 0x{:08X} (size {}) in the "
              "shared memory",
-@@ -2617,6 +6107,559 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2617,6 +6144,559 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    SetPrimitiveTopology(primitive_topology);
    // Must not call anything that may change the primitive topology from now on!
  
@@ -4626,7 +4875,7 @@
    // Draw.
    if (primitive_processing_result.index_buffer_type ==
        PrimitiveProcessor::ProcessedIndexBufferType::kNone) {
-@@ -2628,8 +6671,82 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2628,8 +6708,82 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
      SubmitBarriers();
      PROFILE_DRAW_CALL();
      PROFILE_VERTICES(primitive_processing_result.host_draw_vertex_count);
@@ -4711,7 +4960,7 @@
    } else {
      D3D12_INDEX_BUFFER_VIEW index_buffer_view;
      index_buffer_view.SizeInBytes = primitive_processing_result.host_draw_vertex_count;
-@@ -2687,13 +6804,37 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2687,13 +6841,37 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
      SubmitBarriers();
      PROFILE_DRAW_CALL();
      PROFILE_VERTICES(primitive_processing_result.host_draw_vertex_count);
@@ -4751,7 +5000,7 @@
    if (memexport_used) {
      // Make sure this memexporting draw is ordered with other work using shared
      // memory as a UAV.
-@@ -2871,25 +7012,46 @@ bool D3D12CommandProcessor::IssueDraw_MemexportReadbackFastPath(uint32_t total_s
+@@ -2871,25 +7049,46 @@ bool D3D12CommandProcessor::IssueDraw_MemexportReadbackFastPath(uint32_t total_s
  }
  
  bool D3D12CommandProcessor::IssueCopy() {
@@ -4807,7 +5056,7 @@
      return false;
    }
  
-@@ -3131,14 +7293,36 @@ void D3D12CommandProcessor::CheckSubmissionFence(uint64_t await_submission) {
+@@ -3131,14 +7330,36 @@ void D3D12CommandProcessor::CheckSubmissionFence(uint64_t await_submission) {
      await_submission = submission_current_ - 1;
    }
  
@@ -4847,7 +5096,7 @@
      }
    }
    if (submission_completed_ < await_submission) {
-@@ -3215,22 +7399,34 @@ void D3D12CommandProcessor::LogDeviceRemovalDiagnostics(ID3D12Device* device, HR
+@@ -3215,22 +7436,34 @@ void D3D12CommandProcessor::LogDeviceRemovalDiagnostics(ID3D12Device* device, HR
    }
    REXGPU_ERROR("D3D12 device removed: HRESULT 0x{:08X} - {}", static_cast<unsigned>(reason),
                 reason_str);
@@ -4884,7 +5133,7 @@
        uint32_t last = std::min(*node->pLastBreadcrumbValue, node->BreadcrumbCount);
        uint32_t start = last > 3 ? last - 3 : 0;
        uint32_t end = std::min(last + 1, node->BreadcrumbCount);
-@@ -3241,9 +7437,53 @@ void D3D12CommandProcessor::LogDeviceRemovalDiagnostics(ID3D12Device* device, HR
+@@ -3241,9 +7474,53 @@ void D3D12CommandProcessor::LogDeviceRemovalDiagnostics(ID3D12Device* device, HR
      }
    }
  
@@ -4940,7 +5189,7 @@
    }
  }
  
-@@ -3279,6 +7519,7 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
+@@ -3279,6 +7556,7 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
    // await the availability of the current frame.
    CheckSubmissionFence(is_opening_frame ? closed_frame_submissions_[frame_current_ % kQueueFrames]
                                          : 0);
@@ -4948,7 +5197,7 @@
    // TODO(Triang3l): If failed to await (completed submission < awaited frame
    // submission), do something like dropping the draw command that wanted to
    // open the frame.
-@@ -4474,8 +8715,40 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
+@@ -4474,8 +8752,40 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
      bool edram_rov_used =
          render_target_cache_->GetPath() == RenderTargetCache::Path::kPixelShaderInterlock;
  
@@ -4990,7 +5239,7 @@
      if (write_textures_vertex) {
        view_count_partial_update += texture_count_vertex;
      }
-@@ -4484,7 +8757,7 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
+@@ -4484,7 +8794,7 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
      }
      // Shared memory SRV and null UAV + null SRV and shared memory UAV +
      // textures.
@@ -4999,7 +5248,7 @@
      if (edram_rov_used) {
        // + EDRAM UAV in two tables (with the shared memory SRV and with the
        // shared memory UAV).
-@@ -4602,6 +8875,65 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
+@@ -4602,6 +8912,65 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
        current_graphics_root_up_to_date_ &=
            ~(1u << current_graphics_root_bindful_extras_.textures_pixel);
      }
@@ -5065,7 +5314,7 @@
      if (write_samplers_vertex) {
        assert_true(current_graphics_root_bindful_extras_.samplers_vertex !=
                    RootBindfulExtraParameterIndices::kUnavailable);
-@@ -5009,3 +9341,4 @@ void D3D12CommandProcessor::WriteGammaRampSRV(bool is_pwl,
+@@ -5009,3 +9378,4 @@ void D3D12CommandProcessor::WriteGammaRampSRV(bool is_pwl,
  }
  
  }  // namespace rex::graphics::d3d12
