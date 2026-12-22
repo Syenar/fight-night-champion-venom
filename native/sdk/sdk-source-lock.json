@@ -710,7 +710,7 @@
     },
     "gpu": {
       "patch": "gpu/sdk.patch",
-      "patchSha256": "3919729a854abd36de548d95c7dfc7dd83ef748ce2ed07dd764ddb56c8e455c1",
+      "patchSha256": "d4ee8d3b3ee355e6bec29ac34c732e8c4b52e1c82085525d6e0fecd19a47797c",
       "files": [
         {
           "path": "CMakeLists.txt",
@@ -769,7 +769,7 @@
         {
           "path": "src/graphics/d3d12/command_processor.cpp",
           "beforeSha256": "aeb26127de7b9dd0b797d6430187540e9b7ef970f2171e80a1819165318bdc58",
-          "afterSha256": "255e7c986cdf963791a2c65f18d455bb40f9974eea8aafd90620612c588f2249",
+          "afterSha256": "813a947337e2f02678ce9a253408b6c0a1fbb1215b739ed5c9650dc205a92167",
           "newFile": false
         },
         {
@@ -1016,7 +1016,7 @@
           "newFile": true
         }
       ],
-      "verification": "v0.1.11: v0.1.10 GPU patch + v0111-preview frozen paused-fight frame for the 3D slider preview (command_processor.cpp, venom_sbs_preview.inc); sections regenerated from pinned Git objects; v0.1.21: command_processor.cpp true stereo (venom_true_stereo per-eye draw shift, stereo frames presented as they are); v0.1.22: true stereo whole-frame eyes (eye markers, per-draw right-eye constant replay, per-eye camera, eye placement, slider preview); v0.1.23: GPU-side true stereo replay (command_processor.cpp generic + d3d12)",
+      "verification": "v0.1.11: v0.1.10 GPU patch + v0111-preview frozen paused-fight frame for the 3D slider preview (command_processor.cpp, venom_sbs_preview.inc); sections regenerated from pinned Git objects; v0.1.21: command_processor.cpp true stereo (venom_true_stereo per-eye draw shift, stereo frames presented as they are); v0.1.22: true stereo whole-frame eyes (eye markers, per-draw right-eye constant replay, per-eye camera, eye placement, slider preview); v0.1.23: GPU-side true stereo replay (command_processor.cpp generic + d3d12); v0.1.24: no resolve readback in true-stereo fight frames (d3d12 command_processor.cpp)",
       "thirdPartyDependencyFilesVerified": 1147,
       "thirdPartyModifiedSources": [],
       "symlinksToMaterialize": [
