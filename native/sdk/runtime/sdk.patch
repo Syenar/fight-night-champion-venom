@@ -1287,7 +1287,7 @@
      # Apple's libc++ still gates std::jthread/std::stop_token behind the
 --- a/src/filesystem/virtual_file_system.cpp
 +++ b/src/filesystem/virtual_file_system.cpp
-@@ -10,18 +10,198 @@
+@@ -10,18 +10,200 @@
   */
  
  #include <rex/filesystem/vfs.h>
@@ -1300,6 +1300,8 @@
  
  #include <rex/filesystem/devices/host_path_entry.h>
 +#include <rex/filesystem/devices/host_path_device.h>
++
++#include "venom_background_cache.h"
 +
 +REXCVAR_DEFINE_STRING(venom_offline_xp_ui_root, "", "Venom/Research",
 +                     "Private root of the exact TU2 offline Boosts screen asset");
@@ -1486,7 +1488,7 @@
  VirtualFileSystem::VirtualFileSystem() {}
  
  VirtualFileSystem::~VirtualFileSystem() {
-@@ -115,6 +295,123 @@ Entry* VirtualFileSystem::ResolvePath(const std::string_view path) {
+@@ -115,6 +297,123 @@ Entry* VirtualFileSystem::ResolvePath(const std::string_view path) {
      normalized_path = resolved_path;
    }
  
@@ -1610,7 +1612,7 @@
    // Find the device.
    auto it = std::find_if(devices_.cbegin(), devices_.cend(), [&](const auto& d) {
      return rex::string::utf8_starts_with_case(normalized_path, d->mount_path());
-@@ -196,6 +493,16 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
+@@ -196,6 +495,16 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
                                       FileDisposition creation_disposition, uint32_t desired_access,
                                       bool is_directory, bool is_non_directory, File** out_file,
                                       FileAction* out_action) {
@@ -1627,7 +1629,7 @@
    // TODO(gibbed): should 'is_directory' remain as a bool or should it be
    // flipped to a generic FileAttributeFlags?
  
-@@ -215,8 +522,72 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
+@@ -215,8 +524,72 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
    Entry* parent_entry = nullptr;
    Entry* entry = nullptr;
  
@@ -1701,7 +1703,17 @@
      parent_entry = !root_entry ? ResolvePath(base_path) : root_entry->ResolvePath(base_path);
      if (!parent_entry) {
        *out_action = FileAction::kDoesNotExist;
-@@ -247,6 +618,43 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
+@@ -239,7 +612,8 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
+       const auto* host_path_entry = dynamic_cast<const HostPathEntry*>(parent_entry);
+       if (host_path_entry) {
+         const auto file_path = host_path_entry->host_path() / rex::to_path(entry->name());
+-        if (!std::filesystem::exists(file_path)) {
++        // For the cache device the list is right, and the disk may lag behind it.
++        if (!venom::BackgroundCache::Handles(parent_entry->device()) && !std::filesystem::exists(file_path)) {
+           entry->Delete();
+           entry = nullptr;
+         }
+@@ -247,6 +621,43 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
      }
    }
  
@@ -6482,3 +6494,679 @@
  
    // Called from the guest thread. The rest of the capture path stays on the UI
    // thread, since every Window call in it reaches SDL.
+--- /dev/null
++++ b/src/core/venom_background_log.h
+@@ -0,0 +1,108 @@
++// Venom: writes the log file on its own thread. The file sink writes and flushes every line on the thread that logged it, and
++// while another program keeps the drive busy Windows holds such a write back for hundreds of milliseconds. The render thread
++// logs once a second and the GPU thread logs too, so the picture stood still for that long.
++// Order, time stamps and thread ids are kept. Lines are flushed as soon as they are written, as before.
++#pragma once
++
++#include <chrono>
++#include <condition_variable>
++#include <memory>
++#include <mutex>
++#include <thread>
++#include <utility>
++#include <vector>
++
++#include <spdlog/details/log_msg_buffer.h>
++#include <spdlog/sinks/sink.h>
++
++namespace rex::venom_background_log {
++
++class BackgroundSink final : public spdlog::sinks::sink {
++ public:
++  explicit BackgroundSink(spdlog::sink_ptr inner) : s_(std::make_shared<State>()) {
++    set_level(spdlog::level::trace);
++    s_->inner = std::move(inner);
++    // Detached: at process exit Windows ends it wherever it is, so nothing may join it. The state stays alive with the thread.
++    std::thread([s = s_] { Run(*s); }).detach();
++  }
++  ~BackgroundSink() override {
++    Drain(std::chrono::seconds(2));
++    std::lock_guard lock(s_->m);
++    s_->stop = true;
++    s_->wake.notify_all();
++  }
++
++  void log(const spdlog::details::log_msg& msg) override {
++    {
++      std::unique_lock lock(s_->m);
++      // Memory limit. Lines are never dropped: past it, logging waits for the disk as it used to.
++      s_->done.wait(lock, [&] { return s_->queue.size() < kMaxQueued; });
++      s_->queue.emplace_back(msg);
++      ++s_->queued;
++    }
++    s_->wake.notify_one();
++    // The program may be about to end.
++    if (msg.level >= spdlog::level::critical) Drain(std::chrono::seconds(2));
++  }
++  // Called after every line (flush_on). The worker flushes by itself; Drain() is the real "everything is in the file".
++  void flush() override {}
++  void set_pattern(const std::string& pattern) override {
++    std::lock_guard lock(s_->write);
++    s_->inner->set_pattern(pattern);
++  }
++  void set_formatter(std::unique_ptr<spdlog::formatter> f) override {
++    std::lock_guard lock(s_->write);
++    s_->inner->set_formatter(std::move(f));
++  }
++
++  // Waits until every line logged before this call is in the file. False when the disk took longer than the limit.
++  bool Drain(std::chrono::milliseconds limit) {
++    std::unique_lock lock(s_->m);
++    const uint64_t target = s_->queued;
++    return s_->done.wait_for(lock, limit, [&] { return s_->written >= target; });
++  }
++
++ private:
++  static constexpr size_t kMaxQueued = 65536;
++  struct State {
++    spdlog::sink_ptr inner;
++    std::mutex m, write;
++    std::condition_variable wake, done;
++    std::vector<spdlog::details::log_msg_buffer> queue;
++    uint64_t queued = 0, written = 0;
++    bool stop = false;
++  };
++  static void Run(State& s) {
++    std::vector<spdlog::details::log_msg_buffer> batch;
++    for (;;) {
++      {
++        std::unique_lock lock(s.m);
++        s.wake.wait(lock, [&] { return s.stop || !s.queue.empty(); });
++        if (s.queue.empty()) return;
++        batch.swap(s.queue);
++      }
++      {
++        std::lock_guard lock(s.write);
++        for (const auto& msg : batch) {
++          try {
++            s.inner->log(msg);
++          } catch (...) {  // disk full and the like: the logger ignored these too
++          }
++        }
++        try {
++          s.inner->flush();
++        } catch (...) {
++        }
++      }
++      {
++        std::lock_guard lock(s.m);
++        s.written += batch.size();
++      }
++      s.done.notify_all();
++      batch.clear();
++    }
++  }
++  std::shared_ptr<State> s_;
++};
++
++}  // namespace rex::venom_background_log
+--- /dev/null
++++ b/src/filesystem/venom_background_cache.h
+@@ -0,0 +1,371 @@
++// Venom: the game records its instant replay to the cache: device during every round. On a busy hard disk each
++// create, delete or write could take hundreds of ms, and creates and deletes run under the process-wide lock, so the
++// whole game froze. Changes to files on that device are queued here and done in order by one thread. The game sees the
++// new state at once; a read of a file waits until the queued changes to that file are done.
++#pragma once
++
++#include <algorithm>
++#include <atomic>
++#include <chrono>
++#include <condition_variable>
++#include <cstring>
++#include <deque>
++#include <filesystem>
++#include <functional>
++#include <memory>
++#include <mutex>
++#include <span>
++#include <string>
++#include <thread>
++#include <unordered_map>
++#include <vector>
++
++#include <rex/cvar.h>
++#include <rex/filesystem.h>
++#include <rex/filesystem/device.h>
++#include <rex/filesystem/entry.h>
++#include <rex/filesystem/file.h>
++#include <rex/logging.h>
++#include <rex/string.h>
++
++REXCVAR_DECLARE(bool, venom_background_cache);
++REXCVAR_DECLARE(int32_t, venom_slow_file_ms);
++
++namespace rex::filesystem::venom {
++
++// Logs a file operation that took longer than venom_slow_file_ms (0 = off).
++class SlowFileTimer {
++ public:
++  SlowFileTimer(const char* what, const std::filesystem::path& path)
++      : what_(what), path_(path), limit_(REXCVAR_GET(venom_slow_file_ms)) {
++    if (limit_ > 0) start_ = std::chrono::steady_clock::now();
++  }
++  ~SlowFileTimer() {
++    if (limit_ <= 0) return;
++    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
++                        std::chrono::steady_clock::now() - start_).count();
++    if (ms >= limit_) REXLOG_INFO("VENOM_SLOW_FILE op={} ms={} path={}", what_, ms, rex::path_to_utf8(path_));
++  }
++
++ private:
++  const char* what_;
++  const std::filesystem::path& path_;
++  int32_t limit_;
++  std::chrono::steady_clock::time_point start_;
++};
++
++struct CacheFileState {
++  bool exists = true;
++  bool failed = false;     // a queued change to this file failed
++  uint64_t size = 0;
++  uint32_t open_count = 0;
++  uint64_t last_ticket = 0;  // the newest queued change to this file
++};
++
++class BackgroundCache {
++ public:
++  static constexpr size_t kMaxPendingBytes = 128 * 1024 * 1024;
++
++  static BackgroundCache& Get() {
++    static BackgroundCache* instance = new BackgroundCache();  // never freed: used until the process ends
++    return *instance;
++  }
++
++  static bool Handles(const Device* device) {
++    if (!device || device->is_read_only() || device->mount_path() != "\\Device\\VenomGuestCache") return false;  // venom_app.h
++    static const bool enabled = REXCVAR_GET(venom_background_cache);  // fixed for the run
++    if (!enabled) return false;
++    if (Get().direct_) {
++      Get().Drain();
++      return false;
++    }
++    return true;
++  }
++
++  // What the game must see for a path with changes made here: 1 exists, 0 deleted, -1 not known here.
++  int Known(const std::filesystem::path& path, uint64_t* out_size = nullptr) {
++    std::lock_guard lock(mutex_);
++    auto it = files_.find(Key(path));
++    if (it == files_.end()) return -1;
++    if (out_size) *out_size = it->second->size;
++    return it->second->exists ? 1 : 0;
++  }
++
++  // Forgets paths after a change made directly on the disk. Only valid after Drain().
++  void Forget(const std::filesystem::path& path) {
++    std::lock_guard lock(mutex_);
++    const auto key = Key(path);
++    for (auto it = files_.begin(); it != files_.end();) {
++      const bool below = it->first.size() > key.size() && it->first.compare(0, key.size(), key) == 0 &&
++                         (it->first[key.size()] == L'\\' || it->first[key.size()] == L'/');
++      if (it->first == key || below) it = files_.erase(it); else ++it;
++    }
++  }
++
++  // listed_size: the size in the game's file list, which is complete for this device from the start of the run.
++  std::shared_ptr<CacheFileState> Track(const std::filesystem::path& path, uint64_t listed_size) {
++    std::lock_guard lock(mutex_);
++    auto& slot = files_[Key(path)];
++    if (!slot) {
++      slot = std::make_shared<CacheFileState>();
++      slot->size = listed_size;
++    }
++    return slot;
++  }
++
++  void Create(const std::filesystem::path& path) {
++    std::unique_lock lock(mutex_);
++    auto& slot = files_[Key(path)];
++    if (!slot) slot = std::make_shared<CacheFileState>();
++    slot->exists = true;
++    slot->failed = false;
++    slot->size = 0;
++    Push(lock, slot, 0, [path] { return MakeEmpty(path); });
++  }
++
++  // After a rename the game's file list no longer matches the folders one to one, so the rest of the run works
++  // directly on the disk. Files still open finish each change before they return.
++  void GoDirect() {
++    REXLOG_INFO("VENOM_BACKGROUND_CACHE off for the rest of this run (a cache file was renamed)");
++    direct_ = true;
++    Drain();
++    std::lock_guard lock(mutex_);
++    files_.clear();
++  }
++
++  // Like the direct way, fails while the file is open.
++  bool Truncate(const std::filesystem::path& path, uint64_t listed_size) {
++    auto state = Track(path, listed_size);
++    std::unique_lock lock(mutex_);
++    if (!state->exists || state->open_count) return false;
++    state->failed = false;
++    state->size = 0;
++    Push(lock, state, 0, [path] { return MakeEmpty(path); });
++    return true;
++  }
++
++  // Fails while the file is open too.
++  bool Delete(const std::filesystem::path& path, uint64_t listed_size) {
++    auto state = Track(path, listed_size);
++    std::unique_lock lock(mutex_);
++    if (!state->exists || state->open_count) return false;
++    state->exists = false;
++    state->size = 0;
++    Push(lock, state, 0, [path] {
++      SlowFileTimer timer("queued delete", path);
++      std::error_code ec;
++      if (!std::filesystem::remove(path, ec) && ec) {
++        // Another program may hold it open. The game already sees it as gone, and a new file replaces it.
++        REXLOG_WARN("VENOM_BACKGROUND_CACHE could not delete a cache file: {}", ec.message());
++      }
++      return true;
++    });
++    return true;
++  }
++
++  // Queues a change to an open file. Waits only when too much data is pending.
++  bool Change(const std::shared_ptr<CacheFileState>& state, size_t bytes, std::function<bool()> work,
++              const std::function<void(CacheFileState&)>& apply) {
++    std::unique_lock lock(mutex_);
++    done_.wait(lock, [&] { return pending_bytes_ == 0 || pending_bytes_ + bytes <= kMaxPendingBytes; });
++    if (state->failed) return false;
++    apply(*state);
++    Push(lock, state, bytes, std::move(work));
++    if (direct_) {
++      const uint64_t ticket = state->last_ticket;
++      done_.wait(lock, [&] { return finished_ >= ticket; });
++      return !state->failed;
++    }
++    return true;
++  }
++
++  void WaitFor(const std::shared_ptr<CacheFileState>& state) {
++    std::unique_lock lock(mutex_);
++    const uint64_t ticket = state->last_ticket;
++    done_.wait(lock, [&] { return finished_ >= ticket; });
++  }
++
++  void Drain() {
++    std::unique_lock lock(mutex_);
++    const uint64_t ticket = issued_;
++    done_.wait(lock, [&] { return finished_ >= ticket; });
++  }
++
++  void AddOpen(CacheFileState& state) {
++    std::lock_guard lock(mutex_);
++    ++state.open_count;
++  }
++  void RemoveOpen(CacheFileState& state) {
++    std::lock_guard lock(mutex_);
++    --state.open_count;
++  }
++
++ private:
++  struct Work {
++    std::shared_ptr<CacheFileState> state;
++    size_t bytes;
++    std::function<bool()> run;
++  };
++
++  BackgroundCache() {
++    REXLOG_INFO("VENOM_BACKGROUND_CACHE on: replay files are saved in the background");
++    std::thread([this] { Run(); }).detach();
++  }
++
++  static std::wstring Key(const std::filesystem::path& path) {
++    std::wstring key = path.lexically_normal().wstring();
++    for (auto& c : key) {
++      if (c >= L'A' && c <= L'Z') c += L'a' - L'A';
++      if (c == L'/') c = L'\\';
++    }
++    return key;
++  }
++
++  static bool MakeEmpty(const std::filesystem::path& path) {
++    SlowFileTimer timer("queued create", path);
++    auto file = OpenFile(path, "wb");
++    if (!file) return false;
++    fclose(file);
++    return true;
++  }
++
++  void Push(std::unique_lock<std::mutex>&, const std::shared_ptr<CacheFileState>& state, size_t bytes,
++            std::function<bool()> run) {
++    state->last_ticket = ++issued_;
++    pending_bytes_ += bytes;
++    queue_.push_back({state, bytes, std::move(run)});
++    wake_.notify_one();
++  }
++
++  void Run() {
++    std::unique_lock lock(mutex_);
++    while (true) {
++      wake_.wait(lock, [&] { return !queue_.empty(); });
++      Work work = std::move(queue_.front());
++      queue_.pop_front();
++      lock.unlock();
++      const bool ok = work.run();
++      work.run = nullptr;  // frees the data, and closes the file for a queued close
++      lock.lock();
++      if (!ok) {
++        work.state->failed = true;
++        REXLOG_WARN("VENOM_BACKGROUND_CACHE a queued change to a cache file failed");
++      }
++      pending_bytes_ -= work.bytes;
++      ++finished_;
++      done_.notify_all();
++    }
++  }
++
++  std::mutex mutex_;
++  std::condition_variable wake_;
++  std::condition_variable done_;
++  std::deque<Work> queue_;
++  std::unordered_map<std::wstring, std::shared_ptr<CacheFileState>> files_;
++  size_t pending_bytes_ = 0;
++  std::atomic<bool> direct_{false};
++  uint64_t issued_ = 0;
++  uint64_t finished_ = 0;
++};
++
++class BackgroundCacheFile final : public File {
++ public:
++  // Null when the file cannot be opened.
++  static BackgroundCacheFile* Open(uint32_t access, Entry* entry, const std::filesystem::path& path) {
++    auto& cache = BackgroundCache::Get();
++    auto state = cache.Track(path, entry->size());
++    if (cache.Known(path) == 0) return nullptr;
++    auto file = new BackgroundCacheFile(access, entry, path, state);
++    if (access & kWriteAccess) {
++      auto handle = file->handle_;
++      cache.Change(state, 0,
++                   [handle, path, access] {
++                     SlowFileTimer timer("queued open", path);
++                     handle->file = FileHandle::OpenExisting(path, access, false);
++                     return handle->file != nullptr;
++                   },
++                   [](CacheFileState&) {});
++    } else {
++      cache.WaitFor(state);
++      SlowFileTimer timer("open", path);
++      file->handle_->file = FileHandle::OpenExisting(path, access, false);
++      if (!file->handle_->file) {
++        delete file;
++        return nullptr;
++      }
++    }
++    return file;
++  }
++
++  ~BackgroundCacheFile() override {
++    auto& cache = BackgroundCache::Get();
++    if (file_access_ & kWriteAccess) {
++      // Closed by the worker, after the writes before it.
++      cache.Change(state_, 0, [handle = std::move(handle_)] { handle->file.reset(); return true; },
++                   [](CacheFileState&) {});
++    } else {
++      handle_.reset();
++    }
++    cache.RemoveOpen(*state_);
++  }
++
++  void Destroy() override { delete this; }
++
++  X_STATUS ReadSync(std::span<uint8_t> buffer, size_t offset, size_t* out_bytes_read) override {
++    if (!(file_access_ & (FileAccess::kGenericRead | FileAccess::kFileReadData))) return X_STATUS_ACCESS_DENIED;
++    *out_bytes_read = 0;
++    SlowFileTimer timer("read", path_);
++    BackgroundCache::Get().WaitFor(state_);
++    if (!handle_->file) return X_STATUS_END_OF_FILE;
++    return handle_->file->Read(offset, buffer.data(), buffer.size(), out_bytes_read) ? X_STATUS_SUCCESS
++                                                                                     : X_STATUS_END_OF_FILE;
++  }
++
++  X_STATUS WriteSync(std::span<const uint8_t> buffer, size_t offset, size_t* out_bytes_written) override {
++    if (!(file_access_ & kWriteAccess)) return X_STATUS_ACCESS_DENIED;
++    *out_bytes_written = 0;
++    auto data = std::make_shared<std::vector<uint8_t>>(buffer.begin(), buffer.end());
++    const size_t length = data->size();
++    const bool queued = BackgroundCache::Get().Change(
++        state_, length,
++        [handle = handle_, data, offset, path = path_] {
++          SlowFileTimer timer("queued write", path);
++          size_t written = 0;
++          return handle->file && handle->file->Write(offset, data->data(), data->size(), &written) &&
++                 written == data->size();
++        },
++        [&](CacheFileState& s) { if (length) s.size = std::max<uint64_t>(s.size, uint64_t(offset) + length); });
++    if (!queued) return X_STATUS_END_OF_FILE;
++    *out_bytes_written = length;
++    return X_STATUS_SUCCESS;
++  }
++
++  X_STATUS SetLength(size_t length) override {
++    if (!(file_access_ & (FileAccess::kGenericWrite | FileAccess::kFileWriteData))) return X_STATUS_ACCESS_DENIED;
++    const bool queued = BackgroundCache::Get().Change(
++        state_, 0,
++        [handle = handle_, length, path = path_] {
++          SlowFileTimer timer("queued length", path);
++          return handle->file && handle->file->SetLength(length);
++        },
++        [&](CacheFileState& s) { s.size = length; });
++    return queued ? X_STATUS_SUCCESS : X_STATUS_END_OF_FILE;
++  }
++
++ private:
++  static constexpr uint32_t kWriteAccess =
++      FileAccess::kGenericWrite | FileAccess::kFileWriteData | FileAccess::kFileAppendData;
++  struct Handle { std::unique_ptr<FileHandle> file; };
++
++  BackgroundCacheFile(uint32_t access, Entry* entry, const std::filesystem::path& path,
++                      std::shared_ptr<CacheFileState> state)
++      : File(access, entry), path_(path), state_(std::move(state)), handle_(std::make_shared<Handle>()) {
++    BackgroundCache::Get().AddOpen(*state_);
++  }
++
++  std::filesystem::path path_;
++  std::shared_ptr<CacheFileState> state_;
++  std::shared_ptr<Handle> handle_;
++};
++
++}  // namespace rex::filesystem::venom
+--- a/src/filesystem/devices/host_path_device.cpp
++++ b/src/filesystem/devices/host_path_device.cpp
+@@ -19,6 +19,8 @@
+ #include <rex/math.h>
+ #include <rex/string/utf8.h>
+ 
++#include "../venom_background_cache.h"
++
+ namespace rex::filesystem {
+ 
+ HostPathDevice::HostPathDevice(const std::string_view mount_path,
+@@ -30,7 +32,9 @@ HostPathDevice::HostPathDevice(const std::string_view mount_path,
+       read_only_(read_only),
+       allow_share_delete_(allow_share_delete) {}
+ 
+-HostPathDevice::~HostPathDevice() = default;
++HostPathDevice::~HostPathDevice() {
++  if (venom::BackgroundCache::Handles(this)) venom::BackgroundCache::Get().Drain();
++}
+ 
+ bool HostPathDevice::Initialize() {
+   if (!std::filesystem::exists(host_path_)) {
+@@ -79,6 +83,9 @@ Entry* HostPathDevice::ResolvePath(const std::string_view path) {
+       // archives costs milliseconds a walk. Only casing mismatch reaches
+       // the scan below.
+       const auto exact_path = current_entry->host_path() / rex::to_path(part);
++      // Everything on this device was listed at the start, and only the game changes it: not listed is not there.
++      // The disk itself may lag behind.
++      if (venom::BackgroundCache::Handles(this)) return nullptr;
+       rex::filesystem::FileInfo exact_info;
+       if (rex::filesystem::GetInfo(exact_path, &exact_info)) {
+         auto* exact_child = HostPathEntry::Create(this, current_entry, exact_path, exact_info);
+--- a/src/filesystem/devices/host_path_entry.cpp
++++ b/src/filesystem/devices/host_path_entry.cpp
+@@ -20,6 +20,15 @@
+ #include <rex/memory/mapped_memory.h>
+ #include <rex/string.h>
+ 
++#include "../venom_background_cache.h"
++
++REXCVAR_DEFINE_BOOL(venom_background_cache, true, "Venom/Performance",
++                    "Save the game's instant replay files in the background, so a slow disk cannot freeze the game "
++                    "(restart to apply)");
++REXCVAR_DEFINE_INT32(venom_slow_file_ms, 0, "Venom/Research",
++                     "Log file operations that take at least this many ms (0 = off)")
++    .range(0, 10000);
++
+ namespace rex::filesystem {
+ 
+ HostPathEntry::HostPathEntry(Device* device, Entry* parent, const std::string_view path,
+@@ -50,12 +59,28 @@ HostPathEntry* HostPathEntry::Create(Device* device, Entry* parent,
+   return entry;
+ }
+ 
++using venom::BackgroundCache;
++using venom::SlowFileTimer;
++
++// 100 ns units since 1601, as in FILETIME.
++static uint64_t GuestTimeNow() {
++  return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
++                      std::chrono::system_clock::now().time_since_epoch()).count() / 100) + 116444736000000000ull;
++}
++
+ X_STATUS HostPathEntry::Open(uint32_t desired_access, File** out_file) {
+   if (is_read_only() &&
+       (desired_access & (FileAccess::kFileWriteData | FileAccess::kFileAppendData))) {
+     REXFS_ERROR("Attempting to open file for write access on read-only device");
+     return X_STATUS_ACCESS_DENIED;
+   }
++  if (BackgroundCache::Handles(device_) && !(attributes_ & kFileAttributeDirectory)) {
++    auto* file = venom::BackgroundCacheFile::Open(desired_access, this, host_path_);
++    if (!file) return X_STATUS_NO_SUCH_FILE;
++    *out_file = file;
++    return X_STATUS_SUCCESS;
++  }
++  SlowFileTimer timer("open", host_path_);
+   auto file_handle = rex::filesystem::FileHandle::OpenExisting(
+       host_path_, desired_access, static_cast<HostPathDevice*>(device_)->allow_share_delete());
+   if (!file_handle) {
+@@ -68,6 +93,7 @@ X_STATUS HostPathEntry::Open(uint32_t desired_access, File** out_file) {
+ 
+ std::unique_ptr<memory::MappedMemory> HostPathEntry::OpenMapped(memory::MappedMemory::Mode mode,
+                                                                 size_t offset, size_t length) {
++  if (BackgroundCache::Handles(device_)) BackgroundCache::Get().Drain();
+   return memory::MappedMemory::Open(host_path_, mode, offset, length);
+ }
+ 
+@@ -75,6 +101,13 @@ bool HostPathEntry::Truncate() {
+   if (is_read_only() || (attributes_ & kFileAttributeDirectory)) {
+     return false;
+   }
++  if (BackgroundCache::Handles(device_)) {
++    if (!BackgroundCache::Get().Truncate(host_path_, size_)) return false;
++    size_ = 0;
++    allocation_size_ = 0;
++    return true;
++  }
++  SlowFileTimer timer("truncate", host_path_);
+   auto file = rex::filesystem::OpenFile(host_path_, "wb");
+   if (!file) {
+     return false;
+@@ -88,6 +121,22 @@ bool HostPathEntry::Truncate() {
+ std::unique_ptr<Entry> HostPathEntry::CreateEntryInternal(const std::string_view name,
+                                                           uint32_t attributes) {
+   auto full_path = host_path_ / rex::to_path(name);
++  if (BackgroundCache::Handles(device_)) {
++    if (attributes & kFileAttributeDirectory) {
++      BackgroundCache::Get().Drain();
++      BackgroundCache::Get().Forget(full_path);
++    } else {
++      BackgroundCache::Get().Create(full_path);
++      const uint64_t now = GuestTimeNow();
++      rex::filesystem::FileInfo new_info{};
++      new_info.type = rex::filesystem::FileInfo::Type::kFile;
++      new_info.name = full_path.filename();
++      new_info.path = full_path.parent_path();
++      new_info.create_timestamp = new_info.access_timestamp = new_info.write_timestamp = now;
++      return std::unique_ptr<Entry>(HostPathEntry::Create(device_, this, full_path, new_info));
++    }
++  }
++  SlowFileTimer timer("create", full_path);
+   if (attributes & kFileAttributeDirectory) {
+     if (!std::filesystem::create_directories(full_path)) {
+       return nullptr;
+@@ -108,6 +157,12 @@ std::unique_ptr<Entry> HostPathEntry::CreateEntryInternal(const std::string_view
+ 
+ bool HostPathEntry::DeleteEntryInternal(Entry* entry) {
+   auto full_path = host_path_ / rex::to_path(entry->name());
++  if (BackgroundCache::Handles(device_)) {
++    if (!(entry->attributes() & kFileAttributeDirectory)) return BackgroundCache::Get().Delete(full_path, entry->size());
++    BackgroundCache::Get().Drain();
++    BackgroundCache::Get().Forget(full_path);
++  }
++  SlowFileTimer timer("delete", full_path);
+   std::error_code ec;  // avoid exception on remove/remove_all failure
+   if (entry->attributes() & kFileAttributeDirectory) {
+     // Delete entire directory and contents.
+@@ -125,6 +180,9 @@ X_STATUS HostPathEntry::RenameEntryInternal(const std::vector<std::string_view>&
+     new_host_path /= rex::to_path(path_part);
+   }
+ 
++  if (BackgroundCache::Handles(device_)) {
++    BackgroundCache::Get().GoDirect();
++  }
+   std::error_code ec;
+   std::filesystem::rename(host_path_, new_host_path, ec);
+   if (ec) {
+@@ -138,6 +196,16 @@ X_STATUS HostPathEntry::RenameEntryInternal(const std::vector<std::string_view>&
+ }
+ 
+ void HostPathEntry::update() {
++  if (BackgroundCache::Handles(device_)) {
++    uint64_t known_size = 0;
++    if (const int known = BackgroundCache::Get().Known(host_path_, &known_size); known >= 0) {
++      if (known) {
++        size_ = known_size;
++        allocation_size_ = rex::round_up(size_t(known_size), device()->bytes_per_sector());
++      }
++      return;
++    }
++  }
+   rex::filesystem::FileInfo file_info;
+   if (!rex::filesystem::GetInfo(host_path_, &file_info)) {
+     return;
+--- a/src/filesystem/devices/host_path_file.cpp
++++ b/src/filesystem/devices/host_path_file.cpp
+@@ -12,6 +12,8 @@
+ #include <rex/filesystem/devices/host_path_entry.h>
+ #include <rex/filesystem/devices/host_path_file.h>
+ 
++#include "../venom_background_cache.h"
++
+ namespace rex::filesystem {
+ 
+ HostPathFile::HostPathFile(uint32_t file_access, HostPathEntry* entry,
+@@ -30,6 +32,7 @@ X_STATUS HostPathFile::ReadSync(std::span<uint8_t> buffer, size_t byte_offset,
+     return X_STATUS_ACCESS_DENIED;
+   }
+ 
++  venom::SlowFileTimer timer("read", file_handle_->path());
+   if (file_handle_->Read(byte_offset, buffer.data(), buffer.size(), out_bytes_read)) {
+     return X_STATUS_SUCCESS;
+   } else {
+@@ -44,6 +47,7 @@ X_STATUS HostPathFile::WriteSync(std::span<const uint8_t> buffer, size_t byte_of
+     return X_STATUS_ACCESS_DENIED;
+   }
+ 
++  venom::SlowFileTimer timer("write", file_handle_->path());
+   if (file_handle_->Write(byte_offset, buffer.data(), buffer.size(), out_bytes_written)) {
+     return X_STATUS_SUCCESS;
+   } else {

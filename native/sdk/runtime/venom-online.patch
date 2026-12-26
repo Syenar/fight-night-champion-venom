@@ -98,21 +98,35 @@ index c5a2c5d125f38fd3653ee490fd091c8a294f21b6..6415663107c24821c76b67c2327cab99
      return result;
    }
 diff --git a/src/core/logging.cpp b/src/core/logging.cpp
-index 1645848c3e14dbfe99db458bc5c8b4d46d041b1b..7dcb29cc0408a7489a10525310a94267c02a1373 100644
+index 1645848c3e14dbfe99db458bc5c8b4d46d041b1b..1e68ae0343fc95acb085333cd381997a7446a9e3 100644
 --- a/src/core/logging.cpp
 +++ b/src/core/logging.cpp
-@@ -27,6 +27,8 @@
+@@ -27,6 +27,9 @@
  #include <rex/platform.h>
  #include <rex/platform/env.h>
  
++#include "venom_background_log.h"
 +#include "venom_log_privacy.h"  // Venom privacy pass (friends build)
 +
  #if REX_PLATFORM_WIN32
  #include <spdlog/sinks/msvc_sink.h>
  #else
-@@ -65,6 +67,20 @@ spdlog::sink_ptr g_console_sink;
+@@ -48,6 +51,10 @@ REXCVAR_DEFINE_INT32(log_flush_interval, 0, "Log", "Periodic flush interval in s
+     .range(0, 60)
+     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+ 
++REXCVAR_DEFINE_BOOL(venom_background_log, true, "Log",
++                    "Write the log file on its own thread, so a busy drive can't hold up the game")
++    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
++
+ REXCVAR_DEFINE_INT32(log_max_file_size_mb, 5, "Log", "Max log file size in MB before rotation")
+     .range(1, 100)
+     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+@@ -64,7 +71,22 @@ std::vector<LogCategoryEntry> g_registry;
+ spdlog::sink_ptr g_console_sink;
  spdlog::sink_ptr g_file_sink;
  spdlog::sink_ptr g_early_sink;
++std::shared_ptr<venom_background_log::BackgroundSink> g_background_sink;  // inside g_file_sink
  std::vector<spdlog::sink_ptr> g_extra_sinks;
 +// Venom privacy pass: sinks added later (AddSink, ReplaceConsoleSink) are wrapped too; the map
 +// finds the wrapper again for RemoveSink.
@@ -131,7 +145,7 @@ index 1645848c3e14dbfe99db458bc5c8b4d46d041b1b..7dcb29cc0408a7489a10525310a94267
  bool g_early_initialized = false;
  bool g_initialized = false;
  std::mutex g_mutex;
-@@ -155,7 +171,7 @@ void InitLoggingEarly() {
+@@ -155,7 +177,7 @@ void InitLoggingEarly() {
  #endif
    sink->set_level(spdlog::level::trace);
    sink->set_pattern("[%l] [%n] %v");
@@ -140,7 +154,7 @@ index 1645848c3e14dbfe99db458bc5c8b4d46d041b1b..7dcb29cc0408a7489a10525310a94267
  
    g_config.default_level = kDefaultLogLevel;
  
-@@ -213,7 +229,7 @@ void InitLogging(const LogConfig& config) {
+@@ -213,7 +235,7 @@ void InitLogging(const LogConfig& config) {
      auto sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
      sink->set_level(spdlog::level::trace);
      sink->set_pattern(config.console_pattern);
@@ -149,12 +163,17 @@ index 1645848c3e14dbfe99db458bc5c8b4d46d041b1b..7dcb29cc0408a7489a10525310a94267
    }
  
    // File sink (rotating) with sequential naming fallback
-@@ -231,10 +247,11 @@ void InitLogging(const LogConfig& config) {
+@@ -231,10 +253,16 @@ void InitLogging(const LogConfig& config) {
          static_cast<size_t>(REXCVAR_GET(log_max_files)), false);
      sink->set_level(spdlog::level::trace);
      sink->set_pattern(config.file_pattern);
 -    g_file_sink = sink;
-+    g_file_sink = venom_privacy::Wrap(sink);
++    if (REXCVAR_GET(venom_background_log)) {
++      g_background_sink = std::make_shared<venom_background_log::BackgroundSink>(sink);
++      g_file_sink = venom_privacy::Wrap(g_background_sink);
++    } else {
++      g_file_sink = venom_privacy::Wrap(sink);
++    }
    }
  
 -  g_extra_sinks = config.extra_sinks;
@@ -163,7 +182,31 @@ index 1645848c3e14dbfe99db458bc5c8b4d46d041b1b..7dcb29cc0408a7489a10525310a94267
  
    // Rebuild all loggers with new sinks
    for (auto& entry : g_registry) {
-@@ -416,6 +433,7 @@ void RegisterLogLevelCallback() {
+@@ -277,11 +305,14 @@ void ShutdownLogging() {
+   for (auto& entry : g_registry)
+     if (entry.logger)
+       entry.logger->flush();
++  if (g_background_sink)
++    g_background_sink->Drain(std::chrono::seconds(2));
+ 
+   spdlog::shutdown();
+   g_registry.clear();
+   g_console_sink.reset();
+   g_file_sink.reset();
++  g_background_sink.reset();
+   g_early_sink.reset();
+   g_extra_sinks.clear();
+   g_initialized = false;
+@@ -293,6 +324,8 @@ void FlushLogging() {
+   for (auto& entry : g_registry)
+     if (entry.logger)
+       entry.logger->flush();
++  if (g_background_sink)
++    g_background_sink->Drain(std::chrono::seconds(2));
+ }
+ 
+ LogCategoryId RegisterLogCategory(const char* name) {
+@@ -416,6 +449,7 @@ void RegisterLogLevelCallback() {
  
  void AddSink(spdlog::sink_ptr sink) {
    std::lock_guard lock(g_mutex);
@@ -171,7 +214,7 @@ index 1645848c3e14dbfe99db458bc5c8b4d46d041b1b..7dcb29cc0408a7489a10525310a94267
    g_extra_sinks.push_back(sink);
    for (auto& entry : g_registry) {
      if (entry.logger)
-@@ -425,6 +443,7 @@ void AddSink(spdlog::sink_ptr sink) {
+@@ -425,6 +459,7 @@ void AddSink(spdlog::sink_ptr sink) {
  
  void AddSink(LogCategoryId category, spdlog::sink_ptr sink) {
    std::lock_guard lock(g_mutex);
@@ -179,7 +222,7 @@ index 1645848c3e14dbfe99db458bc5c8b4d46d041b1b..7dcb29cc0408a7489a10525310a94267
    if (category.id < g_registry.size()) {
      if (auto& logger = g_registry[category.id].logger) {
        logger->sinks().push_back(sink);
-@@ -434,6 +453,7 @@ void AddSink(LogCategoryId category, spdlog::sink_ptr sink) {
+@@ -434,6 +469,7 @@ void AddSink(LogCategoryId category, spdlog::sink_ptr sink) {
  
  void RemoveSink(spdlog::sink_ptr sink) {
    std::lock_guard lock(g_mutex);
@@ -187,7 +230,7 @@ index 1645848c3e14dbfe99db458bc5c8b4d46d041b1b..7dcb29cc0408a7489a10525310a94267
    std::erase(g_extra_sinks, sink);
    for (auto& entry : g_registry) {
      if (entry.logger)
-@@ -443,6 +463,7 @@ void RemoveSink(spdlog::sink_ptr sink) {
+@@ -443,6 +479,7 @@ void RemoveSink(spdlog::sink_ptr sink) {
  
  void RemoveSink(LogCategoryId category, spdlog::sink_ptr sink) {
    std::lock_guard lock(g_mutex);
@@ -195,7 +238,7 @@ index 1645848c3e14dbfe99db458bc5c8b4d46d041b1b..7dcb29cc0408a7489a10525310a94267
    if (category.id < g_registry.size()) {
      if (auto& logger = g_registry[category.id].logger) {
        std::erase(logger->sinks(), sink);
-@@ -452,6 +473,7 @@ void RemoveSink(LogCategoryId category, spdlog::sink_ptr sink) {
+@@ -452,6 +489,7 @@ void RemoveSink(LogCategoryId category, spdlog::sink_ptr sink) {
  
  void ReplaceConsoleSink(spdlog::sink_ptr sink) {
    std::lock_guard lock(g_mutex);

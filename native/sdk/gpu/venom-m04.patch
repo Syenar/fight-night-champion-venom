@@ -87,7 +87,7 @@
  };
 --- a/include/rex/ppc/vector_fma.h
 +++ b/include/rex/ppc/vector_fma.h
-@@ -1,26 +1,29 @@
+@@ -1,26 +1,33 @@
  #pragma once
  
 -#include <cmath>
@@ -102,8 +102,8 @@
  // cannot overwrite an operand before all lanes have been evaluated.
  // Preserve the caller's FPSCR rounding and FTZ/DAZ policy.
 +//
-+// Venom M0.4: always the software fused multiply-add from venom_fp.h. It returns the
-+// same value as an FMA3 VFMADD under the live MXCSR, but never calls UCRT fmaf (whose
++// Venom M0.4: fused multiply-add with fixed results. VFMADD where the processor has it, the
++// integer path of venom_fp.h otherwise and for NaN lanes; both give the same bits. It never calls UCRT fmaf (whose
 +// result depended on the installed UCRT and on CPU dispatch, and whose non-FMA3 path
 +// ignored FTZ/DAZ) and never depends on whether the build enabled -mfma.
  inline simde__m128 vector_fma(simde__m128 a, simde__m128 b, simde__m128 c) {
@@ -111,6 +111,10 @@
 -  // Compile-time hardware feature only; the existing SSSE3 target uses fallback.
 -  return simde_mm_fmadd_ps(a, b, c);
 -#else
++  if (venom_fp::kHasFma3) [[likely]] {
++    const __m128 r = venom_fp::hw_fma_ps(a, b, c);
++    if (_mm_movemask_ps(_mm_cmpunord_ps(r, r)) == 0) [[likely]] return r;
++  }
    alignas(16) float av[4], bv[4], cv[4], out[4];
    simde_mm_store_ps(av, a);
    simde_mm_store_ps(bv, b);
@@ -127,7 +131,7 @@
  inline simde__m128 vector_fms(simde__m128 a, simde__m128 b, simde__m128 c) {
 --- /dev/null
 +++ b/include/rex/ppc/venom_fp.h
-@@ -0,0 +1,697 @@
+@@ -0,0 +1,757 @@
 +/**
 + * @file        rex/ppc/venom_fp.h
 + * @brief       Venom deterministic floating-point library (Venom Online M0.4, U12).
@@ -186,6 +190,34 @@
 +enum : uint32_t { kRoundNearest = 0, kRoundDown = 1, kRoundUp = 2, kRoundZero = 3 };
 +
 +inline uint32_t read_csr() noexcept { return _mm_getcsr(); }
++
++/// FMA3 usable (CPUID.1:ECX.FMA and the OS saves AVX state). VFMADD is an exactly specified
++/// IEEE operation under the live MXCSR, so it returns the bits of the integer path below for
++/// every non-NaN result; NaN results always take the integer path, whose operand choice is
++/// fixed. A processor without FMA3 therefore computes the same values, only slower.
++inline bool detect_fma3() noexcept {
++  uint32_t a = 1, b = 0, c = 0, d = 0;
++  __asm__("cpuid" : "+a"(a), "=b"(b), "+c"(c), "=d"(d));
++  constexpr uint32_t kNeed = (1u << 12) | (1u << 27) | (1u << 28);  // FMA, OSXSAVE, AVX
++  if ((c & kNeed) != kNeed) return false;
++  uint32_t lo = 0, hi = 0;
++  __asm__("xgetbv" : "=a"(lo), "=d"(hi) : "c"(0));
++  return (lo & 6u) == 6u;
++}
++inline const bool kHasFma3 = detect_fma3();
++// Assembler forms: the build's instruction baseline stays SSE4.1.
++inline float hw_fmaf(float a, float b, float c) noexcept {
++  __asm__("vfmadd213ss %2, %1, %0" : "+x"(a) : "x"(b), "x"(c));
++  return a;
++}
++inline double hw_fma(double a, double b, double c) noexcept {
++  __asm__("vfmadd213sd %2, %1, %0" : "+x"(a) : "x"(b), "x"(c));
++  return a;
++}
++inline __m128 hw_fma_ps(__m128 a, __m128 b, __m128 c) noexcept {
++  __asm__("vfmadd213ps %2, %1, %0" : "+x"(a) : "x"(b), "x"(c));
++  return a;
++}
 +
 +namespace detail {
 +
@@ -706,7 +738,6 @@
 +  if ((u & 0x7FFFFFFFu) == 0) return std::bit_cast<float>(0xFF800000u);  // -inf
 +  if (u >> 31) return std::bit_cast<float>(0xFFC00000u);                 // negative
 +  if (mag == 0x7F800000u) return x;                                      // +inf
-+  ScopedDefaultCsr env;
 +  int bexp = int(mag >> 23);
 +  uint32_t frac = mag & 0x7FFFFFu;
 +  if (bexp == 0) {  // normalize a denormal
@@ -720,6 +751,31 @@
 +    m *= 0.5;
 +    ++e;
 +  }
++  if ((_mm_getcsr() & kCsrRcMask) == 0) {
++    // Plain double evaluation (relative error below 2^-48; all values normal or zero, so
++    // FTZ/DAZ cannot act). Used only when every value within 2^-45 of it rounds to the same
++    // binary32, i.e. when it is certainly the correctly rounded result found below.
++    const double q = (m - 1.0) / (m + 1.0);
++    const double z = q * q;
++    double p = 1.0 / 25;
++    p = p * z + 1.0 / 23;
++    p = p * z + 1.0 / 21;
++    p = p * z + 1.0 / 19;
++    p = p * z + 1.0 / 17;
++    p = p * z + 1.0 / 15;
++    p = p * z + 1.0 / 13;
++    p = p * z + 1.0 / 11;
++    p = p * z + 1.0 / 9;
++    p = p * z + 1.0 / 7;
++    p = p * z + 1.0 / 5;
++    p = p * z + 1.0 / 3;
++    p = p * z + 1.0;
++    const double y = double(e) + (q * p) * 2.8853900817779268;  // 2/ln 2
++    const float lo = _mm_cvtss_f32(_mm_cvtsd_ss(_mm_setzero_ps(), _mm_set_sd(y * (1.0 - 0x1p-45))));
++    const float hi = _mm_cvtss_f32(_mm_cvtsd_ss(_mm_setzero_ps(), _mm_set_sd(y * (1.0 + 0x1p-45))));
++    if (lo == hi) [[likely]] return lo;
++  }
++  ScopedDefaultCsr env;
 +  // ln(m) = 2 atanh(t), t = (m-1)/(m+1); m-1 and m+1 are exact.
 +  const DD t = dd_div(DD{m - 1.0, 0.0}, DD{m + 1.0, 0.0});
 +  const DD t2 = dd_mul(t, t);
@@ -800,9 +856,17 @@
 +}
 +
 +inline double venom_fma(double a, double b, double c) noexcept {
++  if (kHasFma3) [[likely]] {
++    const double r = hw_fma(a, b, c);
++    if (r == r) [[likely]] return r;
++  }
 +  return venom_fma_live(a, b, c, read_csr());
 +}
 +inline float venom_fmaf(float a, float b, float c) noexcept {
++  if (kHasFma3) [[likely]] {
++    const float r = hw_fmaf(a, b, c);
++    if (r == r) [[likely]] return r;
++  }
 +  return venom_fmaf_live(a, b, c, read_csr());
 +}
 +

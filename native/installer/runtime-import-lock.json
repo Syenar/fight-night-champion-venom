@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "sdkSourceLockSha256": "3fd6aa0c22d3085a26c0dd041cc3361f4dcbb7b4a8a3909c22b24a886b23211d",
+  "sdkSourceLockSha256": "fd7b9d095858059941ad385b5b16374ca0064184bb559b16aa854de0c73159c3",
   "rexruntimerd.dll": {
     "rexgluerd.exe": [
       "??0Module@runtime@rex@@QEAA@PEAVFunctionDispatcher@12@@Z",
@@ -61,6 +61,7 @@
       "??0StringBuffer@string@rex@@QEAA@_K@Z",
       "??0XHostThread@system@rex@@QEAA@PEAVKernelState@12@IIV?$function@$$A6AHXZ@std@@@Z",
       "??1D3D12DescriptorHeapPool@d3d12@ui@rex@@QEAA@XZ",
+      "??1GraphicsUploadBufferPool@ui@rex@@UEAA@XZ",
       "??1RenderDocAPI@ui@rex@@QEAA@XZ",
       "??1StringBuffer@string@rex@@QEAA@XZ",
       "?AddVirtualMappedRange@Memory@memory@rex@@QEAA_NIIIPEAXP6AI00I@ZP6AX00II@Z@Z",
@@ -83,6 +84,7 @@
       "?CreateComputePipeline@util@d3d12@ui@rex@@YAPEAUID3D12PipelineState@@PEAUID3D12Device@@PEBX_KPEAUID3D12RootSignature@@@Z",
       "?CreateIfConnected@RenderDocAPI@ui@rex@@SA?AV?$unique_ptr@VRenderDocAPI@ui@rex@@U?$default_delete@VRenderDocAPI@ui@rex@@@std@@@std@@XZ",
       "?CreateManualResetEvent@Event@thread@rex@@SA?AV?$unique_ptr@VEvent@thread@rex@@U?$default_delete@VEvent@thread@rex@@@std@@@std@@_N@Z",
+      "?CreatePageImplementation@D3D12UploadBufferPool@d3d12@ui@rex@@MEAAPEAUPage@GraphicsUploadBufferPool@34@XZ",
       "?CreateRootSignature@util@d3d12@ui@rex@@YAPEAUID3D12RootSignature@@AEBVD3D12Provider@234@AEBUD3D12_ROOT_SIGNATURE_DESC@@@Z",
       "?EnablePhysicalMemoryAccessCallbacks@Memory@memory@rex@@QEAAXII_N0@Z",
       "?EndRead@RingBuffer@memory@rex@@QEAAXUReadRange@123@@Z",
@@ -92,6 +94,7 @@
       "?Float32To20e4@xenos@graphics@rex@@YAIM_N@Z",
       "?Float7e3To32@xenos@graphics@rex@@YAMI@Z",
       "?FloatToD3D11Fixed16p8@ui@rex@@YAHM@Z",
+      "?FlushPageWrites@GraphicsUploadBufferPool@ui@rex@@MEAAXPEAUPage@123@_K1@Z",
       "?Get@FormatInfo@graphics@rex@@SAPEBU123@I@Z",
       "?GetClampModesForDimension@texture_util@graphics@rex@@YAXAEBTxe_gpu_texture_fetch_t@xenos@23@AEAW4ClampMode@523@11@Z",
       "?GetColorRenderTargetFormatName@xenos@graphics@rex@@YAPEBDW4ColorRenderTargetFormat@123@@Z",

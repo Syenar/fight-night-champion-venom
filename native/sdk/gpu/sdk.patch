@@ -536,7 +536,7 @@
  /**
   ******************************************************************************
   * Xenia : Xbox 360 Emulator Research Project                                 *
-@@ -11,7 +23,11 @@
+@@ -11,10 +23,15 @@
  
  #include <algorithm>
  #include <cstdarg>
@@ -548,7 +548,11 @@
  #include <sstream>
  #include <utility>
  
-@@ -31,6 +47,153 @@
++#include "venom_guarded_upload_pool.h"
+ #include <rex/assert.h>
+ #include <rex/cvar.h>
+ #include <rex/dbg.h>
+@@ -31,6 +48,157 @@
  #include <rex/memory/utils.h>
  #include <rex/ui/d3d12/d3d12_presenter.h>
  #include <rex/ui/d3d12/d3d12_util.h>
@@ -648,6 +652,10 @@
 +// into its own half of the frame. IssueDraw gives draws whose viewport is one eye's half that eye's
 +// clip-space shift; IssueSwap presents a frame that drew both eye halves of the scene as it is (it is
 +// already side-by-side: no flat duplicate, no depth stereo). Menus keep the depth-based SBS.
++REXCVAR_DEFINE_BOOL(venom_skip_scene_readback, true, "GPU/D3D12",
++                    "Do not copy the game's per-frame scene textures back to the CPU (see "
++                    "venom_scene_readback.h); false: every resolve follows readback_resolve.")
++    .lifecycle(rex::cvar::Lifecycle::kHotReload);
 +REXCVAR_DEFINE_BOOL(venom_true_stereo, false, "GPU/D3D12",
 +                    "True stereo fights: shift per-eye draws of the stereo frame script (next start).");
 +REXCVAR_DEFINE_DOUBLE(venom_true_stereo_offset, 0.2, "GPU/D3D12",
@@ -702,7 +710,7 @@
  
  REXCVAR_DEFINE_BOOL(d3d12_bindless, true, "GPU/D3D12", "Use bindless resources where available")
      .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
-@@ -47,7 +210,1644 @@ REXCVAR_DEFINE_BOOL(d3d12_submit_on_primary_buffer_end, true, "GPU/D3D12",
+@@ -47,7 +215,1645 @@ REXCVAR_DEFINE_BOOL(d3d12_submit_on_primary_buffer_end, true, "GPU/D3D12",
                      "Submit command list when PM4 primary buffer ends")
      .lifecycle(rex::cvar::Lifecycle::kHotReload);
  
@@ -772,6 +780,7 @@
 +#include <wrl/client.h>
 +#include "venom_sbs_depth_stereo.h"
 +#include "venom_sbs_ui_mask.h"
++#include "venom_scene_readback.h"
 +#include "shaders/venom_depth_decode_cs.h"
 +#include "shaders/venom_depth_range_cs.h"
 +#include "shaders/venom_depth_dibr_cs.h"
@@ -2347,7 +2356,7 @@
  
  // Generated with `xb buildshaders`.
  namespace shaders {
-@@ -64,8 +1864,662 @@ D3D12CommandProcessor::D3D12CommandProcessor(D3D12GraphicsSystem* graphics_syste
+@@ -64,8 +1870,662 @@ D3D12CommandProcessor::D3D12CommandProcessor(D3D12GraphicsSystem* graphics_syste
                                               system::KernelState* kernel_state)
      : CommandProcessor(graphics_system, kernel_state), deferred_command_list_(*this) {
    legacy_readback_memexport_cvar_name_ = "d3d12_readback_memexport";
@@ -3011,7 +3020,7 @@
  
  void D3D12CommandProcessor::UpdateDebugMarkersEnabled() {
    debug_markers_enabled_ = IsGpuDebugMarkersEnabled();
-@@ -901,6 +3355,7 @@ bool D3D12CommandProcessor::SetupContext() {
+@@ -901,6 +3361,7 @@ bool D3D12CommandProcessor::SetupContext() {
      REXGPU_ERROR("Failed to create the graphics command list");
      return false;
    }
@@ -3019,7 +3028,7 @@
    // Initially in open state, wait until a deferred command list submission.
    command_list_->Close();
    // Optional - added in Creators Update (SDK 10.0.15063.0).
-@@ -909,6 +3364,10 @@ bool D3D12CommandProcessor::SetupContext() {
+@@ -909,6 +3370,10 @@ bool D3D12CommandProcessor::SetupContext() {
    bindless_resources_used_ = REXCVAR_GET(d3d12_bindless) &&
                               provider.GetResourceBindingTier() >= D3D12_RESOURCE_BINDING_TIER_2;
  
@@ -3030,7 +3039,16 @@
    // Get the draw resolution scale for the render target cache and the texture
    // cache.
    uint32_t draw_resolution_scale_x, draw_resolution_scale_y;
-@@ -1681,6 +4140,10 @@ void D3D12CommandProcessor::ShutdownContext() {
+@@ -942,7 +3407,7 @@ bool D3D12CommandProcessor::SetupContext() {
+   }
+ 
+   // Initialize resource binding.
+-  constant_buffer_pool_ = std::make_unique<ui::d3d12::D3D12UploadBufferPool>(
++  constant_buffer_pool_ = std::make_unique<::venom::GuardedUploadBufferPool>(
+       provider, std::max(ui::d3d12::D3D12UploadBufferPool::kDefaultPageSize,
+                          sizeof(float) * 4 * D3D12_REQ_CONSTANT_BUFFER_ELEMENT_COUNT));
+   if (bindless_resources_used_) {
+@@ -1681,6 +4146,10 @@ void D3D12CommandProcessor::ShutdownContext() {
  
    fxaa_source_texture_submission_ = 0;
    fxaa_source_texture_.Reset();
@@ -3041,7 +3059,7 @@
  
    fxaa_extreme_pipeline_.Reset();
    fxaa_pipeline_.Reset();
-@@ -1792,6 +4255,16 @@ void D3D12CommandProcessor::WriteRegister(uint32_t index, uint32_t value) {
+@@ -1792,6 +4261,16 @@ void D3D12CommandProcessor::WriteRegister(uint32_t index, uint32_t value) {
      cbuffer_binding_bool_loop_.up_to_date = false;
    } else if (index >= XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0 &&
               index <= XE_GPU_REG_SHADER_CONSTANT_FETCH_31_5) {
@@ -3058,7 +3076,7 @@
      cbuffer_binding_fetch_.up_to_date = false;
      if (texture_cache_ != nullptr) {
        texture_cache_->TextureFetchConstantWritten((index - XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0) /
-@@ -1870,6 +4343,26 @@ void D3D12CommandProcessor::WriteRegistersFromMem(uint32_t start_index, uint32_t
+@@ -1870,6 +4349,26 @@ void D3D12CommandProcessor::WriteRegistersFromMem(uint32_t start_index, uint32_t
    if (start_index >= XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0 &&
        end_index <= XE_GPU_REG_SHADER_CONSTANT_FETCH_31_5) {
      memory::copy_and_swap(register_file_->values + start_index, base, num_registers);
@@ -3085,7 +3103,7 @@
      cbuffer_binding_fetch_.up_to_date = false;
      uint32_t first_fetch_dword = start_index - XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0;
      uint32_t last_fetch_dword = end_index - XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0;
-@@ -1894,9 +4387,36 @@ void D3D12CommandProcessor::OnGammaRampPWLValueWritten() {
+@@ -1894,9 +4393,36 @@ void D3D12CommandProcessor::OnGammaRampPWLValueWritten() {
  void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbuffer_width,
                                        uint32_t frontbuffer_height) {
    SCOPE_profile_cpu_f("gpu");
@@ -3122,7 +3140,7 @@
    if (!graphics_system_)
      return;
    ui::Presenter* presenter = graphics_system_->presenter();
-@@ -1915,6 +4435,8 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -1915,6 +4441,8 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
    // resolve destination, or not otherwise).
    D3D12_SHADER_RESOURCE_VIEW_DESC swap_texture_srv_desc;
    xenos::TextureFormat frontbuffer_format;
@@ -3131,7 +3149,7 @@
    uint32_t frontbuffer_width_unscaled = 0, frontbuffer_height_unscaled = 0;
    ID3D12Resource* swap_texture_resource =
        texture_cache_->RequestSwapTexture(swap_texture_srv_desc, frontbuffer_format,
-@@ -1929,6 +4451,13 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -1929,6 +4457,13 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
      return;
    }
    D3D12_RESOURCE_DESC swap_texture_desc = swap_texture_resource->GetDesc();
@@ -3145,7 +3163,7 @@
    // The swap gamma / FXAA pass samples source texels by pixel index, but swap
    // textures may be allocation-padded. Prefer the active frontbuffer region
    // from the swap packet, scaled proportionally to the actual source texture.
-@@ -1985,10 +4514,142 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -1985,10 +4520,142 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
    uint32_t display_width = std::max(uint32_t(1), uint32_t(video_mode.display_width));
    uint32_t display_height = std::max(uint32_t(1), uint32_t(video_mode.display_height));
  
@@ -3290,7 +3308,7 @@
          const ui::d3d12::D3D12Provider& provider = GetD3D12Provider();
          ID3D12Device* device = provider.GetDevice();
  
-@@ -2089,9 +4750,9 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -2089,9 +4756,9 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
          }
  
          // Destination, source, and if bindful, gamma ramp.
@@ -3302,7 +3320,7 @@
                                                  apply_gamma_descriptors)) {
            return false;
          }
-@@ -2109,6 +4770,7 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -2109,6 +4776,7 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
          ID3D12Resource* guest_output_resource =
              static_cast<ui::d3d12::D3D12Presenter::D3D12GuestOutputRefreshContext&>(context)
                  .resource_uav_capable();
@@ -3310,7 +3328,7 @@
  
          if (use_fxaa) {
            fxaa_source_texture_submission_ = submission_current_;
-@@ -2134,8 +4796,8 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -2134,8 +4802,8 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
          device->CreateUnorderedAccessView(apply_gamma_dest, nullptr, &apply_gamma_dest_uav_desc,
                                            apply_gamma_descriptors[0].first);
  
@@ -3321,7 +3339,7 @@
  
          PushTransitionBarrier(gamma_ramp_buffer_.Get(), gamma_ramp_buffer_state_,
                                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-@@ -2243,17 +4905,256 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -2243,17 +4911,256 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
                                  apply_gamma_dest_initial_state);
          }
  
@@ -3578,7 +3596,7 @@
  }
  
  void D3D12CommandProcessor::OnPrimaryBufferEnd() {
-@@ -2268,6 +5169,41 @@ Shader* D3D12CommandProcessor::LoadShader(xenos::ShaderType shader_type, uint32_
+@@ -2268,6 +5175,41 @@ Shader* D3D12CommandProcessor::LoadShader(xenos::ShaderType shader_type, uint32_
    return pipeline_cache_->LoadShader(shader_type, host_address, dword_count);
  }
  
@@ -3620,7 +3638,7 @@
  bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint32_t index_count,
                                        IndexBufferInfo* index_buffer_info,
                                        bool major_mode_explicit) {
-@@ -2278,11 +5214,170 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2278,11 +5220,170 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    ID3D12Device* device = GetD3D12Provider().GetDevice();
    const RegisterFile& regs = *register_file_;
  
@@ -3791,7 +3809,7 @@
  
    bool surface_pitch_is_zero = regs.Get<reg::RB_SURFACE_INFO>().surface_pitch == 0;
  
-@@ -2290,6 +5385,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2290,6 +5391,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    auto vertex_shader = static_cast<D3D12Shader*>(active_vertex_shader());
    if (!vertex_shader) {
      // Always need a vertex shader.
@@ -3799,7 +3817,7 @@
      return false;
    }
    pipeline_cache_->AnalyzeShaderUcode(*vertex_shader);
-@@ -2301,6 +5397,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2301,6 +5403,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    if (surface_pitch_is_zero && is_rasterization_done) {
      // Doesn't actually draw.
      // Unlikely that zero would even really be legal though.
@@ -3807,7 +3825,7 @@
      return true;
    }
    D3D12Shader* pixel_shader = nullptr;
-@@ -2312,6 +5409,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2312,6 +5415,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
        if (pixel_shader) {
          pipeline_cache_->AnalyzeShaderUcode(*pixel_shader);
          if (!draw_util::IsPixelShaderNeededWithRasterization(*pixel_shader, regs)) {
@@ -3815,7 +3833,7 @@
            pixel_shader = nullptr;
          }
        }
-@@ -2321,6 +5419,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2321,6 +5425,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
      // cache.
      if (!memexport_used_vertex) {
        // This draw has no effect.
@@ -3823,7 +3841,7 @@
        return true;
      }
    }
-@@ -2328,16 +5427,19 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2328,16 +5433,19 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    bool memexport_used = memexport_used_vertex || memexport_used_pixel;
  
    if (!BeginSubmission(true)) {
@@ -3843,7 +3861,7 @@
      return true;
    }
  
-@@ -2366,6 +5468,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2366,6 +5474,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
                     : 0;
    if (!render_target_cache_->Update(is_rasterization_done, normalized_depth_control,
                                      normalized_color_mask, *vertex_shader)) {
@@ -3851,7 +3869,7 @@
      return false;
    }
  
-@@ -2392,14 +5495,122 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2392,14 +5501,122 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    }
    void* pipeline_handle;
    ID3D12RootSignature* root_signature;
@@ -3978,7 +3996,7 @@
      return true;
    }
  
-@@ -2458,6 +5669,39 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2458,6 +5675,39 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    scissor.offset[1] *= draw_resolution_scale_y;
    scissor.extent[0] *= draw_resolution_scale_x;
    scissor.extent[1] *= draw_resolution_scale_y;
@@ -4018,7 +4036,7 @@
  
    // Update viewport, scissor, blend factor and stencil reference.
    UpdateFixedFunctionState(viewport_info, scissor, primitive_polygonal, normalized_depth_control);
-@@ -2469,6 +5713,292 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2469,6 +5719,292 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
                               primitive_processing_result.host_shader_index_endian, viewport_info,
                               used_texture_mask, normalized_depth_control, normalized_color_mask);
  
@@ -4311,7 +4329,7 @@
    // Update constant buffers, descriptors and root parameters.
    if (!UpdateBindings(vertex_shader, pixel_shader, root_signature, memexport_used)) {
      return false;
-@@ -2512,6 +6042,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2512,6 +6048,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
          continue;
        }
        if (!shared_memory_->RequestRange(vfetch_constant.address << 2, vfetch_constant.size << 2)) {
@@ -4319,7 +4337,7 @@
          REXGPU_ERROR(
              "Failed to request vertex buffer at 0x{:08X} (size {}) in the "
              "shared memory",
-@@ -2617,6 +6148,559 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2617,6 +6154,559 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    SetPrimitiveTopology(primitive_topology);
    // Must not call anything that may change the primitive topology from now on!
  
@@ -4879,7 +4897,7 @@
    // Draw.
    if (primitive_processing_result.index_buffer_type ==
        PrimitiveProcessor::ProcessedIndexBufferType::kNone) {
-@@ -2628,8 +6712,82 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2628,8 +6718,82 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
      SubmitBarriers();
      PROFILE_DRAW_CALL();
      PROFILE_VERTICES(primitive_processing_result.host_draw_vertex_count);
@@ -4964,7 +4982,7 @@
    } else {
      D3D12_INDEX_BUFFER_VIEW index_buffer_view;
      index_buffer_view.SizeInBytes = primitive_processing_result.host_draw_vertex_count;
-@@ -2687,13 +6845,37 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2687,13 +6851,37 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
      SubmitBarriers();
      PROFILE_DRAW_CALL();
      PROFILE_VERTICES(primitive_processing_result.host_draw_vertex_count);
@@ -5004,7 +5022,7 @@
    if (memexport_used) {
      // Make sure this memexporting draw is ordered with other work using shared
      // memory as a UAV.
-@@ -2871,25 +7053,54 @@ bool D3D12CommandProcessor::IssueDraw_MemexportReadbackFastPath(uint32_t total_s
+@@ -2871,25 +7059,72 @@ bool D3D12CommandProcessor::IssueDraw_MemexportReadbackFastPath(uint32_t total_s
  }
  
  bool D3D12CommandProcessor::IssueCopy() {
@@ -5021,6 +5039,10 @@
 +  uint32_t trace_ordinal = 0;
 +  const bool trace_record = Sbs317TraceBeginRecord(frame_current_, true, trace_ordinal);
    ReadbackResolveMode readback_mode = GetReadbackResolveMode(REXCVAR_GET(d3d12_readback_resolve));
+-  if (readback_mode == ReadbackResolveMode::kDisabled) {
+-    uint32_t written_address, written_length;
+-    return render_target_cache_->Resolve(*memory_, *shared_memory_, *texture_cache_,
+-                                         written_address, written_length);
 +  // Venom true stereo GPU replay: in a true-stereo fight frame (eye markers seen this frame or the one
 +  // before) no resolve is read back to the CPU. The fight frame's resolves (shadow map, ambient shading,
 +  // post effects, eye placement, front buffer) feed only later GPU passes, and the synchronous readback
@@ -5029,12 +5051,26 @@
 +  // readback mode is unchanged.
 +  if (venom_gpu_replay_mode && frame_current_ <= venom_gpu_replay_marker_frame + 1)
 +    readback_mode = ReadbackResolveMode::kDisabled;
-   if (readback_mode == ReadbackResolveMode::kDisabled) {
--    uint32_t written_address, written_length;
--    return render_target_cache_->Resolve(*memory_, *shared_memory_, *texture_cache_,
--                                         written_address, written_length);
--  }
++  // The same for every other scene (normal and depth-based 3D fights, intros, replays, menus): the scene
++  // textures the game resolves into every frame feed only later GPU passes. The gear textures and all
++  // other one-off resolves are still read back.
++  if (readback_mode != ReadbackResolveMode::kDisabled) {
++    static ::venom::scene_readback::Tracker venom_scene_targets;
++    const auto dest_pitch = regs.Get<reg::RB_COPY_DEST_PITCH>();
++    const bool scene_target = venom_scene_targets.IsSceneTarget(
++        frame_current_, regs[XE_GPU_REG_RB_COPY_DEST_BASE], dest_pitch.copy_dest_pitch,
++        dest_pitch.copy_dest_height);
++    if (scene_target && REXCVAR_GET(venom_skip_scene_readback)) {
++      static bool logged = false;
++      if (!logged) {
++        logged = true;
++        REXGPU_INFO("VENOM_SCENE_READBACK scene textures are no longer read back (frame {})", frame_current_);
++      }
++      readback_mode = ReadbackResolveMode::kDisabled;
++    }
+   }
 -  return IssueCopy_ReadbackResolvePath();
++  if (readback_mode == ReadbackResolveMode::kDisabled) {
 +    uint32_t written_address = 0;
 +    uint32_t written_length = 0;
 +    const bool resolve_success = render_target_cache_->Resolve(
@@ -5068,7 +5104,7 @@
      return false;
    }
  
-@@ -3131,14 +7342,36 @@ void D3D12CommandProcessor::CheckSubmissionFence(uint64_t await_submission) {
+@@ -3131,14 +7366,36 @@ void D3D12CommandProcessor::CheckSubmissionFence(uint64_t await_submission) {
      await_submission = submission_current_ - 1;
    }
  
@@ -5108,7 +5144,7 @@
      }
    }
    if (submission_completed_ < await_submission) {
-@@ -3215,22 +7448,34 @@ void D3D12CommandProcessor::LogDeviceRemovalDiagnostics(ID3D12Device* device, HR
+@@ -3215,22 +7472,34 @@ void D3D12CommandProcessor::LogDeviceRemovalDiagnostics(ID3D12Device* device, HR
    }
    REXGPU_ERROR("D3D12 device removed: HRESULT 0x{:08X} - {}", static_cast<unsigned>(reason),
                 reason_str);
@@ -5145,7 +5181,7 @@
        uint32_t last = std::min(*node->pLastBreadcrumbValue, node->BreadcrumbCount);
        uint32_t start = last > 3 ? last - 3 : 0;
        uint32_t end = std::min(last + 1, node->BreadcrumbCount);
-@@ -3241,9 +7486,53 @@ void D3D12CommandProcessor::LogDeviceRemovalDiagnostics(ID3D12Device* device, HR
+@@ -3241,9 +7510,53 @@ void D3D12CommandProcessor::LogDeviceRemovalDiagnostics(ID3D12Device* device, HR
      }
    }
  
@@ -5201,7 +5237,7 @@
    }
  }
  
-@@ -3279,6 +7568,7 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
+@@ -3279,6 +7592,7 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
    // await the availability of the current frame.
    CheckSubmissionFence(is_opening_frame ? closed_frame_submissions_[frame_current_ % kQueueFrames]
                                          : 0);
@@ -5209,7 +5245,7 @@
    // TODO(Triang3l): If failed to await (completed submission < awaited frame
    // submission), do something like dropping the draw command that wanted to
    // open the frame.
-@@ -4474,8 +8764,40 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
+@@ -4474,8 +8788,40 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
      bool edram_rov_used =
          render_target_cache_->GetPath() == RenderTargetCache::Path::kPixelShaderInterlock;
  
@@ -5251,7 +5287,7 @@
      if (write_textures_vertex) {
        view_count_partial_update += texture_count_vertex;
      }
-@@ -4484,7 +8806,7 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
+@@ -4484,7 +8830,7 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
      }
      // Shared memory SRV and null UAV + null SRV and shared memory UAV +
      // textures.
@@ -5260,7 +5296,7 @@
      if (edram_rov_used) {
        // + EDRAM UAV in two tables (with the shared memory SRV and with the
        // shared memory UAV).
-@@ -4602,6 +8924,65 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
+@@ -4602,6 +8948,65 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
        current_graphics_root_up_to_date_ &=
            ~(1u << current_graphics_root_bindful_extras_.textures_pixel);
      }
@@ -5326,22 +5362,23 @@
      if (write_samplers_vertex) {
        assert_true(current_graphics_root_bindful_extras_.samplers_vertex !=
                    RootBindfulExtraParameterIndices::kUnavailable);
-@@ -5009,3 +9390,4 @@ void D3D12CommandProcessor::WriteGammaRampSRV(bool is_pwl,
+@@ -5009,3 +9414,4 @@ void D3D12CommandProcessor::WriteGammaRampSRV(bool is_pwl,
  }
  
  }  // namespace rex::graphics::d3d12
 +
 --- a/src/graphics/d3d12/deferred_command_list.cpp
 +++ b/src/graphics/d3d12/deferred_command_list.cpp
-@@ -1,3 +1,7 @@
+@@ -1,3 +1,8 @@
 +#include "dred_barrier_join.h"
 +#include <array>
++#include "../venom_upload_hoist.h"
 +#include <rex/cvar.h>
 +#include <rex/logging.h>
  /**
   ******************************************************************************
   * Xenia : Xbox 360 Emulator Research Project                                 *
-@@ -16,7 +20,126 @@
+@@ -16,7 +21,126 @@
  #include <rex/graphics/flags.h>
  #include <rex/math.h>
  
@@ -5468,7 +5505,7 @@
  
  DeferredCommandList::DeferredCommandList(const D3D12CommandProcessor& command_processor,
                                           size_t initial_size)
-@@ -36,6 +159,23 @@
+@@ -36,6 +160,24 @@ void DeferredCommandList::Execute(ID3D12GraphicsCommandList* command_list,
    const uintmax_t* stream = command_stream_.data();
    size_t stream_remaining = command_stream_.size();
    ID3D12PipelineState* current_pipeline_state = nullptr;
@@ -5489,10 +5526,11 @@
 +    op.draw_vertices = 0;
 +    return &op;
 +  };
++  ::venom::upload_hoist::Emit(command_list);
    while (stream_remaining != 0) {
      const CommandHeader& header = *reinterpret_cast<const CommandHeader*>(stream);
      stream += kCommandHeaderSizeElements;
-@@ -43,18 +183,21 @@
+@@ -43,18 +185,21 @@ void DeferredCommandList::Execute(ID3D12GraphicsCommandList* command_list,
      switch (header.command) {
        case Command::kD3DClearDepthStencilView: {
          auto& args = *reinterpret_cast<const ClearDepthStencilViewHeader*>(stream);
@@ -5514,7 +5552,7 @@
          command_list->ClearUnorderedAccessViewUint(
              args.view_gpu_handle_in_current_heap, args.view_cpu_handle, args.resource,
              args.values_uint, args.num_rects,
-@@ -62,33 +205,45 @@
+@@ -62,33 +207,45 @@ void DeferredCommandList::Execute(ID3D12GraphicsCommandList* command_list,
        } break;
        case Command::kD3DCopyBufferRegion: {
          auto& args = *reinterpret_cast<const D3DCopyBufferRegionArguments*>(stream);
@@ -5537,13 +5575,13 @@
 +        record(D3D12_AUTO_BREADCRUMB_OP_COPYTEXTUREREGION);
          command_list->CopyTextureRegion(&args.dst, args.dst_x, args.dst_y, args.dst_z, &args.src,
                                          args.has_src_box ? &args.src_box : nullptr);
-+      } break;
+       } break;
 +      case Command::kD3DResolveSubresource: {
 +        auto& args = *reinterpret_cast<const D3DResolveSubresourceArguments*>(stream);
 +        record(D3D12_AUTO_BREADCRUMB_OP_RESOLVESUBRESOURCE);
 +        command_list->ResolveSubresource(args.destination, args.destination_subresource,
 +                                         args.source, args.source_subresource, args.format);
-       } break;
++      } break;
        case Command::kD3DDispatch: {
          if (current_pipeline_state != nullptr) {
            auto& args = *reinterpret_cast<const D3DDispatchArguments*>(stream);
@@ -5562,7 +5600,7 @@
                                               args.start_index_location, args.base_vertex_location,
                                               args.start_instance_location);
          }
-@@ -96,7 +251,12 @@
+@@ -96,7 +253,12 @@ void DeferredCommandList::Execute(ID3D12GraphicsCommandList* command_list,
        case Command::kD3DDrawInstanced: {
          if (current_pipeline_state != nullptr) {
            auto& args = *reinterpret_cast<const D3DDrawInstancedArguments*>(stream);
@@ -5576,7 +5614,7 @@
                                        args.start_vertex_location, args.start_instance_location);
          }
        } break;
-@@ -110,6 +270,7 @@
+@@ -110,6 +272,7 @@ void DeferredCommandList::Execute(ID3D12GraphicsCommandList* command_list,
        } break;
        case Command::kD3DResolveQueryData: {
          auto& args = *reinterpret_cast<const D3DResolveQueryDataArguments*>(stream);
@@ -5584,7 +5622,7 @@
          command_list->ResolveQueryData(args.query_heap, args.type, args.start_index,
                                         args.num_queries, args.destination_buffer,
                                         args.aligned_destination_buffer_offset);
-@@ -136,6 +297,7 @@
+@@ -136,6 +299,7 @@ void DeferredCommandList::Execute(ID3D12GraphicsCommandList* command_list,
        } break;
        case Command::kD3DOMSetRenderTargets: {
          auto& args = *reinterpret_cast<const D3DOMSetRenderTargetsArguments*>(stream);
@@ -5592,7 +5630,7 @@
          command_list->OMSetRenderTargets(
              args.num_render_target_descriptors, args.render_target_descriptors,
              args.rts_single_handle_to_descriptor_range ? TRUE : FALSE,
-@@ -146,11 +308,37 @@
+@@ -146,11 +310,37 @@ void DeferredCommandList::Execute(ID3D12GraphicsCommandList* command_list,
        } break;
        case Command::kD3DResourceBarrier: {
          static_assert(alignof(D3D12_RESOURCE_BARRIER) <= alignof(uintmax_t));
@@ -5635,7 +5673,7 @@
        } break;
        case Command::kRSSetScissorRect: {
          command_list->RSSetScissorRects(1, reinterpret_cast<const D3D12_RECT*>(stream));
-@@ -289,3 +477,4 @@
+@@ -289,3 +479,4 @@ void* DeferredCommandList::WriteCommand(Command command, size_t arguments_size_b
  }
  
  }  // namespace rex::graphics::d3d12
@@ -5649,7 +5687,7 @@
  /**
   ******************************************************************************
   * Xenia : Xbox 360 Emulator Research Project                                 *
-@@ -10,19 +13,26 @@
+@@ -10,19 +13,27 @@
   */
  
  #include "thirdparty/dxbc/DXBCChecksum.h"
@@ -5669,6 +5707,7 @@
  #include <utility>
 +#include <windows.h>
  
++#include "venom_guarded_upload_pool.h"
  #include <rex/assert.h>
  #include <rex/cvar.h>
 +
@@ -5676,7 +5715,7 @@
  #include <rex/graphics/d3d12/command_processor.h>
  #include <rex/graphics/d3d12/deferred_command_list.h>
  #include <rex/graphics/d3d12/render_target_cache.h>
-@@ -38,6 +48,18 @@
+@@ -38,6 +49,18 @@
  #include <rex/ui/d3d12/d3d12_provider.h>
  #include <rex/ui/d3d12/d3d12_util.h>
  
@@ -5695,7 +5734,7 @@
  REXCVAR_DEFINE_BOOL(native_stencil_value_output_d3d12_intel, false, "GPU/D3D12",
                      "Native stencil value output for Intel D3D12");
  
-@@ -45,8 +67,1244 @@ REXCVAR_DEFINE_STRING(render_target_path_d3d12, "", "GPU/D3D12",
+@@ -45,8 +68,1244 @@ REXCVAR_DEFINE_STRING(render_target_path_d3d12, "", "GPU/D3D12",
                        "D3D12 render target implementation path")
      .lifecycle(rex::cvar::Lifecycle::kInitOnly);
  
@@ -6940,7 +6979,7 @@
  namespace rex::graphics::d3d12 {
  
  // Generated with `xb buildshaders`.
-@@ -137,33 +1395,1144 @@ const uint32_t D3D12RenderTargetCache::kTransferUsedRootParameters[size_t(
+@@ -137,33 +1396,1144 @@ const uint32_t D3D12RenderTargetCache::kTransferUsedRootParameters[size_t(
          kTransferUsedRootParameterHostDepthAddressConstantBit,
  };
  
@@ -8112,7 +8151,7 @@
  
  D3D12RenderTargetCache::~D3D12RenderTargetCache() {
    Shutdown(true);
-@@ -172,6 +2541,126 @@ D3D12RenderTargetCache::~D3D12RenderTargetCache() {
+@@ -172,6 +2542,126 @@ D3D12RenderTargetCache::~D3D12RenderTargetCache() {
  bool D3D12RenderTargetCache::Initialize() {
    const ui::d3d12::D3D12Provider& provider = command_processor_.GetD3D12Provider();
    ID3D12Device* device = provider.GetDevice();
@@ -8239,7 +8278,7 @@
  
    if (REXCVAR_GET(render_target_path_d3d12) == "rtv") {
      path_ = Path::kHostRenderTargets;
-@@ -202,6 +2691,12 @@ bool D3D12RenderTargetCache::Initialize() {
+@@ -202,6 +2692,12 @@ bool D3D12RenderTargetCache::Initialize() {
      path_ = Path::kHostRenderTargets;
    }
  
@@ -8252,7 +8291,16 @@
    // Create the buffer for reinterpreting EDRAM contents.
    uint32_t edram_buffer_size =
        xenos::kEdramSizeBytes * (draw_resolution_scale_x() * draw_resolution_scale_y());
-@@ -960,6 +3455,58 @@ bool D3D12RenderTargetCache::Initialize() {
+@@ -571,7 +3067,7 @@ bool D3D12RenderTargetCache::Initialize() {
+         L"Host Depth Store 4xMSAA");
+ 
+     // Transfer and clear vertex buffer, for quads of up to tile granularity.
+-    transfer_vertex_buffer_pool_ = std::make_unique<ui::d3d12::D3D12UploadBufferPool>(
++    transfer_vertex_buffer_pool_ = std::make_unique<::venom::GuardedUploadBufferPool>(
+         provider, std::max(ui::d3d12::D3D12UploadBufferPool::kDefaultPageSize,
+                            sizeof(float) * 2 * 6 * Transfer::kMaxCutoutBorderRectangles *
+                                xenos::kEdramTileCount));
+@@ -960,6 +3456,58 @@ bool D3D12RenderTargetCache::Initialize() {
  }
  
  void D3D12RenderTargetCache::Shutdown(bool from_destructor) {
@@ -8311,7 +8359,7 @@
    ui::d3d12::util::ReleaseAndNull(resolve_rov_clear_64bpp_pipeline_);
    ui::d3d12::util::ReleaseAndNull(resolve_rov_clear_32bpp_pipeline_);
    ui::d3d12::util::ReleaseAndNull(resolve_rov_clear_root_signature_);
-@@ -1043,6 +3590,177 @@ void D3D12RenderTargetCache::CompletedSubmissionUpdated() {
+@@ -1043,6 +3591,177 @@ void D3D12RenderTargetCache::CompletedSubmissionUpdated() {
    if (transfer_vertex_buffer_pool_) {
      transfer_vertex_buffer_pool_->Reclaim(command_processor_.GetCompletedSubmission());
    }
@@ -8489,7 +8537,7 @@
  }
  
  void D3D12RenderTargetCache::BeginSubmission() {
-@@ -1069,6 +3787,236 @@ bool D3D12RenderTargetCache::Update(bool is_rasterization_done,
+@@ -1069,6 +3788,236 @@ bool D3D12RenderTargetCache::Update(bool is_rasterization_done,
            last_update_accumulated_render_targets();
        PerformTransfersAndResolveClears(1 + xenos::kMaxColorRenderTargets,
                                         depth_and_color_render_targets, last_update_transfers());
@@ -8726,7 +8774,7 @@
        SetCommandListRenderTargets(depth_and_color_render_targets);
      } break;
      case Path::kPixelShaderInterlock: {
-@@ -1183,6 +4131,43 @@ bool D3D12RenderTargetCache::Resolve(const memory::Memory& memory, D3D12SharedMe
+@@ -1183,6 +4132,43 @@ bool D3D12RenderTargetCache::Resolve(const memory::Memory& memory, D3D12SharedMe
    DeferredCommandList& command_list = command_processor_.GetDeferredCommandList();
  
    // Copying.
@@ -8770,7 +8818,7 @@
    bool copied = false;
    if (resolve_info.copy_dest_extent_length) {
      draw_util::ResolveCopyShaderConstants copy_shader_constants;
-@@ -1194,6 +4179,14 @@ bool D3D12RenderTargetCache::Resolve(const memory::Memory& memory, D3D12SharedMe
+@@ -1194,6 +4180,14 @@ bool D3D12RenderTargetCache::Resolve(const memory::Memory& memory, D3D12SharedMe
      if (copy_shader != draw_util::ResolveCopyShaderIndex::kUnknown) {
        const draw_util::ResolveCopyShaderInfo& copy_shader_info =
            draw_util::resolve_copy_shader_info[size_t(copy_shader)];
@@ -8785,7 +8833,7 @@
        bool direct_resolved = false;
        if (GetPath() == Path::kHostRenderTargets) {
          if (REXCVAR_GET(direct_host_resolve)) {
-@@ -1220,6 +4213,32 @@ bool D3D12RenderTargetCache::Resolve(const memory::Memory& memory, D3D12SharedMe
+@@ -1220,6 +4214,32 @@ bool D3D12RenderTargetCache::Resolve(const memory::Memory& memory, D3D12SharedMe
          }
        }
  
@@ -8818,7 +8866,7 @@
        // Make sure there is memory to write to.
        bool copy_dest_committed;
        if (draw_resolution_scaled) {
-@@ -1315,6 +4334,663 @@ bool D3D12RenderTargetCache::Resolve(const memory::Memory& memory, D3D12SharedMe
+@@ -1315,6 +4335,663 @@ bool D3D12RenderTargetCache::Resolve(const memory::Memory& memory, D3D12SharedMe
            written_address_out = resolve_info.copy_dest_extent_start;
            written_length_out = resolve_info.copy_dest_extent_length;
            copied = true;
@@ -9482,7 +9530,7 @@
          }
        } else {
          REXGPU_ERROR(
-@@ -3790,22 +7466,288 @@ ID3D12PipelineState* const* D3D12RenderTargetCache::GetOrCreateTransferPipelines
+@@ -3790,22 +7467,288 @@ ID3D12PipelineState* const* D3D12RenderTargetCache::GetOrCreateTransferPipelines
            uint32_t(1) << uint32_t(key.dest_msaa_samples), dest_format_name, uint32_t(key.mode));
      }
    }
@@ -9787,7 +9835,7 @@
    D3D12_RECT clear_rect;
    if (resolve_clear_needed) {
      // Assuming the rectangle is already clamped by the setup function from the
-@@ -3933,6 +7875,18 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
+@@ -3933,6 +7876,18 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
      if (!resolve_clear_needed && dest_transfers.empty()) {
        continue;
      }
@@ -9806,7 +9854,7 @@
      // Transition the sources, only if not going to be used as destinations
      // earlier.
      for (const Transfer& transfer : render_target_transfers[i]) {
-@@ -3952,10 +7906,33 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
+@@ -3952,10 +7907,33 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
        }
        if (!source_previously_used_as_dest) {
          auto& source_d3d12_rt = *static_cast<D3D12RenderTarget*>(transfer.source);
@@ -9844,7 +9892,7 @@
        }
        // transfer.host_depth_source == dest_rt means the EDRAM buffer will be
        // used instead, no need to transition.
-@@ -3963,10 +7940,9 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
+@@ -3963,10 +7941,9 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
            !host_depth_source_previously_used_as_dest) {
          auto& host_depth_source_d3d12_rt =
              *static_cast<D3D12RenderTarget*>(transfer.host_depth_source);
@@ -9858,7 +9906,7 @@
        }
      }
      // Transition the destination, only if not going to be used as a source
-@@ -3984,8 +7960,8 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
+@@ -3984,8 +7961,8 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
        D3D12_RESOURCE_STATES dest_state = dest_d3d12_rt.key().is_depth
                                               ? D3D12_RESOURCE_STATE_DEPTH_WRITE
                                               : D3D12_RESOURCE_STATE_RENDER_TARGET;
@@ -9869,7 +9917,7 @@
      }
    }
    if (host_depth_store_set_up) {
-@@ -4057,6 +8033,300 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
+@@ -4057,6 +8034,300 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
        }
      }
    }
@@ -10170,7 +10218,7 @@
    uint32_t descriptor_count = uint32_t(current_temporary_descriptors_cpu_.size());
    current_temporary_descriptors_gpu_.resize(descriptor_count);
    if (!command_processor_.RequestOneUseSingleViewDescriptors(
-@@ -4303,10 +8573,11 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
+@@ -4303,10 +8574,11 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
  
          // Late barriers in case there was cross-copying that prevented merging
          // of barriers.
@@ -10186,7 +10234,7 @@
          if (host_depth_source_d3d12_rt) {
            if (transfer_shader_key.host_depth_source_is_copy) {
              // Reading copied host depth from the EDRAM buffer.
-@@ -4537,6 +8808,33 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
+@@ -4537,6 +8809,33 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
  
          // Draw the transfer rectangles.
          command_processor_.SubmitBarriers();
@@ -10220,7 +10268,7 @@
          for (uint32_t j = 0; j <= uint32_t(is_stencil_bit) * 7; ++j) {
            if (is_stencil_bit) {
              uint32_t transfer_stencil_bit = uint32_t(1) << j;
-@@ -4546,7 +8844,563 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
+@@ -4546,7 +8845,563 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
                  sizeof(transfer_stencil_bit) / sizeof(uint32_t), &transfer_stencil_bit, 0);
            }
            command_processor_.SetExternalPipeline(transfer_pipelines[j]);
@@ -10784,7 +10832,7 @@
          }
        }
      }
-@@ -4554,6 +9408,44 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
+@@ -4554,6 +9409,44 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
      // Perform the clear.
      if (resolve_clear_needed) {
        uint64_t clear_value = render_target_resolve_clear_values[i];
@@ -10829,7 +10877,7 @@
        if (dest_rt_key.is_depth) {
          uint32_t depth_guest_clear_value = (uint32_t(clear_value) >> 8) & 0xFFFFFF;
          float depth_host_clear_value = 0.0f;
-@@ -4575,6 +9467,22 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
+@@ -4575,6 +9468,22 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
                                                D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL,
                                                depth_host_clear_value, UINT(clear_value) & 0xFF, 1,
                                                &clear_rect);
@@ -10852,7 +10900,7 @@
        } else {
          float color_clear_value[4] = {};
          bool clear_via_drawing = false;
-@@ -4652,6 +9560,11 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
+@@ -4652,6 +9561,11 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
              dest_d3d12_rt.SetResourceState(D3D12_RESOURCE_STATE_RENDER_TARGET),
              D3D12_RESOURCE_STATE_RENDER_TARGET);
          if (clear_via_drawing) {
@@ -10864,7 +10912,7 @@
            D3D12_CPU_DESCRIPTOR_HANDLE clear_rtv_handle =
                dest_d3d12_rt.descriptor_load_separate().IsValid()
                    ? dest_d3d12_rt.descriptor_load_separate().GetHandle()
-@@ -4683,12 +9596,257 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
+@@ -4683,12 +9597,257 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
                    ? dest_d3d12_rt.descriptor_load_separate().GetHandle()
                    : dest_d3d12_rt.descriptor_draw().GetHandle(),
                color_clear_value, 1, &clear_rect);
@@ -11122,7 +11170,7 @@
  void D3D12RenderTargetCache::SetCommandListRenderTargets(
      RenderTarget* const* depth_and_color_render_targets) {
    assert_true(GetPath() == Path::kHostRenderTargets);
-@@ -5589,6 +10747,95 @@ bool D3D12RenderTargetCache::DumpRenderTargets(uint32_t dump_base, uint32_t dump
+@@ -5589,6 +10748,95 @@ bool D3D12RenderTargetCache::DumpRenderTargets(uint32_t dump_base, uint32_t dump
    if (dump_rectangles_.empty()) {
      return true;
    }
@@ -11218,7 +11266,7 @@
  
    // Clear previously set temporary indices.
    for (const ResolveCopyDumpRectangle& rectangle : dump_rectangles_) {
-@@ -5790,10 +11037,124 @@ bool D3D12RenderTargetCache::DumpRenderTargets(uint32_t dump_base, uint32_t dump
+@@ -5790,10 +11038,124 @@ bool D3D12RenderTargetCache::DumpRenderTargets(uint32_t dump_base, uint32_t dump
        command_list.D3DDispatch((dispatch.width_tiles * draw_resolution_scale_x())
                                     << uint32_t(!format_is_64bpp),
                                 dispatch.height_tiles * draw_resolution_scale_y(), 1);
@@ -24866,3 +24914,304 @@
 +      0,   0,   0,   0,   0,   0, 
 +      1,   0,   0,   0
 +};
+--- a/src/graphics/shared_memory.cpp
++++ b/src/graphics/shared_memory.cpp
+@@ -19,6 +19,7 @@
+ #include <rex/graphics/shared_memory.h>
+ #include <rex/math.h>
+ #include <rex/memory.h>
++#include "venom_upload_hoist.h"
+ 
+ namespace rex::graphics {
+ 
+@@ -263,6 +264,8 @@ void SharedMemory::RangeWrittenByGpu(uint32_t start, uint32_t length) {
+   uint32_t page_first = start >> page_size_log2_;
+   uint32_t page_last = end >> page_size_log2_;
+ 
++  ::venom::upload_hoist::MarkUsed(start, length);
++
+   // Trigger modification callbacks so, for instance, resolved data is loaded to
+   // the texture.
+   FireWatches(page_first, page_last, true);
+@@ -461,11 +464,12 @@ bool SharedMemory::RequestRanges(const std::pair<uint32_t, uint32_t>* ranges, si
+   COUNT_profile_set("gpu/shared_memory/request_ranges_upload_count",
+                     uint32_t(upload_ranges_.size()));
+ 
+-  if (upload_ranges_.empty()) {
+-    return true;
++  const bool uploaded = upload_ranges_.empty() || UploadRanges(upload_ranges_);
++  // From here on the open submission may read or write these pages.
++  for (const std::pair<uint32_t, uint32_t>& range : merged_ranges) {
++    ::venom::upload_hoist::MarkUsed(range.first, range.second);
+   }
+-
+-  return UploadRanges(upload_ranges_);
++  return uploaded;
+ }
+ 
+ bool SharedMemory::RequestRange(uint32_t start, uint32_t length) {
+--- /dev/null
++++ b/src/graphics/venom_upload_hoist.h
+@@ -0,0 +1,64 @@
++// Venom: uploads of guest memory pages that nothing in the open submission has used yet are copied once at the start
++// of that submission, instead of between draws (each copy there makes the GPU finish all drawing first).
++// A page counts as used from its first request or GPU write in the submission; later uploads of it stay in order.
++// Command processor thread only.
++#pragma once
++#include <array>
++#include <cstdint>
++#include <utility>
++#include <vector>
++#include <d3d12.h>
++namespace venom::upload_hoist {
++struct Copy {
++  ID3D12Resource* source;
++  uint64_t source_offset, dest_offset, bytes;
++};
++inline std::array<uint64_t, (UINT64_C(1) << 29 >> 12) / 64> used{};  // 512 MB in 4 KB units
++inline std::vector<Copy> copies;
++inline ID3D12Resource* buffer = nullptr;
++inline const D3D12_RESOURCE_STATES* state = nullptr;             // the buffer's tracked state
++inline D3D12_RESOURCE_STATES start_state = D3D12_RESOURCE_STATE_COMMON;  // that state when the submission began
++inline bool ready = false;                                      // start_state is known
++
++template <typename F>
++inline bool EachWord(uint64_t start, uint64_t bytes, F&& f) {
++  if (!bytes) return false;
++  const uint64_t first = start >> 12, last = (start + bytes - 1) >> 12;
++  for (uint64_t w = first >> 6; w <= last >> 6 && w < used.size(); ++w) {
++    uint64_t mask = UINT64_MAX;
++    if (w == first >> 6) mask &= UINT64_MAX << (first & 63);
++    if (w == last >> 6) mask &= UINT64_MAX >> (63 - (last & 63));
++    if (f(used[w], mask)) return true;
++  }
++  return false;
++}
++inline void MarkUsed(uint64_t start, uint64_t bytes) {
++  EachWord(start, bytes, [](uint64_t& word, uint64_t mask) { word |= mask; return false; });
++}
++inline bool AnyUsed(uint64_t start, uint64_t bytes) {
++  return EachWord(start, bytes, [](uint64_t& word, uint64_t mask) { return (word & mask) != 0; });
++}
++// Called while the submission's command list is written: puts the copies first and starts the next submission's record.
++inline uint32_t Emit(ID3D12GraphicsCommandList* list) {
++  const uint32_t count = uint32_t(copies.size());
++  if (count) {
++    D3D12_RESOURCE_BARRIER barrier{};
++    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
++    barrier.Transition.pResource = buffer;
++    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
++    barrier.Transition.StateBefore = start_state;
++    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_DEST;
++    if (start_state != D3D12_RESOURCE_STATE_COPY_DEST) list->ResourceBarrier(1, &barrier);
++    for (const Copy& c : copies) list->CopyBufferRegion(buffer, c.dest_offset, c.source, c.source_offset, c.bytes);
++    std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
++    if (start_state != D3D12_RESOURCE_STATE_COPY_DEST) list->ResourceBarrier(1, &barrier);
++    copies.clear();
++  }
++  used.fill(0);
++  if (state) {
++    start_state = *state;
++    ready = true;
++  }
++  return count;
++}
++}  // namespace venom::upload_hoist
+--- a/src/graphics/d3d12/primitive_processor.cpp
++++ b/src/graphics/d3d12/primitive_processor.cpp
+@@ -14,6 +14,7 @@
+ #include <memory>
+ #include <utility>
+ 
++#include "venom_guarded_upload_pool.h"
+ #include <rex/assert.h>
+ #include <rex/graphics/d3d12/command_processor.h>
+ #include <rex/graphics/d3d12/deferred_command_list.h>
+@@ -33,7 +34,7 @@ bool D3D12PrimitiveProcessor::Initialize() {
+     Shutdown();
+     return false;
+   }
+-  frame_index_buffer_pool_ = std::make_unique<ui::d3d12::D3D12UploadBufferPool>(
++  frame_index_buffer_pool_ = std::make_unique<::venom::GuardedUploadBufferPool>(
+       command_processor_.GetD3D12Provider(),
+       std::max(size_t(kMinRequiredConvertedIndexBufferSize),
+                ui::GraphicsUploadBufferPool::kDefaultPageSize));
+--- a/src/graphics/d3d12/shared_memory.cpp
++++ b/src/graphics/d3d12/shared_memory.cpp
+@@ -13,6 +13,7 @@
+ #include <utility>
+ #include <vector>
+ 
++#include "venom_guarded_upload_pool.h"
+ #include <rex/assert.h>
+ #include <rex/cvar.h>
+ #include <rex/graphics/d3d12/command_processor.h>
+@@ -20,6 +21,11 @@
+ #include <rex/logging.h>
+ #include <rex/math.h>
+ #include <rex/ui/d3d12/d3d12_util.h>
++#include "../venom_upload_hoist.h"
++
++REXCVAR_DEFINE_BOOL(venom_hoist_uploads, true, "Venom/Graphics",
++                    "Copy guest memory that the open submission has not used yet at its start, not between draws")
++    .lifecycle(rex::cvar::Lifecycle::kHotReload);
+ 
+ REXCVAR_DEFINE_BOOL(d3d12_tiled_shared_memory, true, "GPU/D3D12",
+                     "Use tiled shared memory on D3D12")
+@@ -134,7 +140,7 @@ bool D3D12SharedMemory::Initialize() {
+                                     uint32_t(BufferDescriptorIndex::kR32G32B32A32UintUAV)),
+       buffer_, DXGI_FORMAT_R32G32B32A32_UINT, kBufferSize >> 4);
+ 
+-  upload_buffer_pool_ = std::make_unique<ui::d3d12::D3D12UploadBufferPool>(
++  upload_buffer_pool_ = std::make_unique<::venom::GuardedUploadBufferPool>(
+       provider, rex::align(ui::d3d12::D3D12UploadBufferPool::kDefaultPageSize,
+                            size_t(1) << page_size_log2()));
+ 
+@@ -142,6 +148,9 @@ bool D3D12SharedMemory::Initialize() {
+ }
+ 
+ void D3D12SharedMemory::Shutdown(bool from_destructor) {
++  ::venom::upload_hoist::copies.clear();
++  ::venom::upload_hoist::state = nullptr;
++  ::venom::upload_hoist::ready = false;
+   upload_buffer_pool_.reset();
+ 
+   ui::d3d12::util::ReleaseAndNull(buffer_descriptor_heap_);
+@@ -306,10 +315,20 @@ bool D3D12SharedMemory::UploadRanges(
+   if (upload_page_ranges.empty()) {
+     return true;
+   }
+-  CommitUAVWritesAndTransitionBuffer(D3D12_RESOURCE_STATE_COPY_DEST);
+-  command_processor_.SubmitBarriers();
++  namespace hoist = ::venom::upload_hoist;
++  hoist::buffer = buffer_;
++  hoist::state = &buffer_state_;
++  bool transitioned = false;
+   auto& command_list = command_processor_.GetDeferredCommandList();
+   for (auto upload_range : upload_page_ranges) {
++    const bool at_start = hoist::ready && REXCVAR_GET(venom_hoist_uploads) &&
++                          !hoist::AnyUsed(uint64_t(upload_range.first) << page_size_log2(),
++                                          uint64_t(upload_range.second) << page_size_log2());
++    if (!at_start && !transitioned) {
++      transitioned = true;
++      CommitUAVWritesAndTransitionBuffer(D3D12_RESOURCE_STATE_COPY_DEST);
++      command_processor_.SubmitBarriers();
++    }
+     uint32_t upload_range_start = upload_range.first;
+     uint32_t upload_range_length = upload_range.second;
+     while (upload_range_length != 0) {
+@@ -327,9 +346,14 @@ bool D3D12SharedMemory::UploadRanges(
+       std::memcpy(upload_buffer_mapping,
+                   memory().TranslatePhysical(upload_range_start << page_size_log2()),
+                   upload_buffer_size);
+-      command_list.D3DCopyBufferRegion(buffer_, upload_range_start << page_size_log2(),
+-                                       upload_buffer, UINT64(upload_buffer_offset),
+-                                       UINT64(upload_buffer_size));
++      if (at_start) {
++        hoist::copies.push_back({upload_buffer, uint64_t(upload_buffer_offset),
++                                 uint64_t(upload_range_start) << page_size_log2(), uint64_t(upload_buffer_size)});
++      } else {
++        command_list.D3DCopyBufferRegion(buffer_, upload_range_start << page_size_log2(),
++                                         upload_buffer, UINT64(upload_buffer_offset),
++                                         UINT64(upload_buffer_size));
++      }
+       uint32_t upload_buffer_pages = uint32_t(upload_buffer_size >> page_size_log2());
+       upload_range_start += upload_buffer_pages;
+       upload_range_length -= upload_buffer_pages;
+--- /dev/null
++++ b/src/graphics/d3d12/venom_guarded_upload_pool.h
+@@ -0,0 +1,24 @@
++// Venom: upload pages with spare memory behind them.
++// Root constant buffers are bound by address only, so the GPU does not stop at their end. Guest shaders that index
++// float constants with a0 can ask for up to c[510] of the 256 bound, and drivers may prefetch as well. When the block is
++// the last one in its page, such a read leaves the page. That is unnoticed while another resource follows it in the
++// address space, and a page fault (device removed) once that neighbor has been freed.
++// 64 KB is the most a constant buffer view can span.
++#pragma once
++#include <rex/ui/d3d12/d3d12_upload_buffer_pool.h>
++namespace venom {
++class GuardedUploadBufferPool final : public rex::ui::d3d12::D3D12UploadBufferPool {
++ public:
++  static constexpr size_t kGuardBytes = 64 * 1024;
++  using D3D12UploadBufferPool::D3D12UploadBufferPool;
++
++ protected:
++  Page* CreatePageImplementation() override {
++    // The buffer gets the guard, and the allocator keeps handing out only the original size.
++    page_size_ += kGuardBytes;
++    Page* page = D3D12UploadBufferPool::CreatePageImplementation();
++    page_size_ -= kGuardBytes;
++    return page;
++  }
++};
++}  // namespace venom
+--- /dev/null
++++ b/src/graphics/d3d12/venom_scene_readback.h
+@@ -0,0 +1,56 @@
++#pragma once
++#include <cstdint>
++#include <unordered_map>
++
++// Which resolves of the game's own scene need no copy back to the CPU.
++//
++// The game's frame scripts (fnbgame.scrape, fnbfrontend.scrape) allocate their scene textures once and
++// resolve into them every frame: frame and depth buffer (1280x720, in tiles), background and SSAO
++// (640x360), shadow and velocity (512x512), post effects (320x180). They are only ever bound as textures
++// for later draws. With readback_resolve=full each of them still made the command processor submit, wait
++// for the whole GPU to go idle and copy the result, many times per frame, and the wait grows with the
++// draw resolution scale.
++//
++// The boxers' gear is different: the game renders it at load and reads it back, so it needs the copy. Those
++// are one-off resolves. A destination therefore counts as a scene target only when it has a scene
++// texture's size and was resolved in kStreak frames in a row. Every other size (portraits, thumbnails,
++// video frames) and every destination that is new, or was not used for a few frames, is read back.
++namespace venom::scene_readback {
++
++constexpr uint32_t kStreak = 30;
++constexpr uint64_t kMaxGap = 2;  // frames; a longer pause starts the count again
++
++inline bool IsSceneSize(uint32_t pitch, uint32_t height) {
++  return (pitch == 1280 && height == 720) || (pitch == 640 && height == 360) ||
++         (pitch == 512 && height == 512) || (pitch == 320 && (height == 180 || height == 192));
++}
++
++class Tracker {
++ public:
++  // Call once for every resolve, in order. True: no CPU readback needed.
++  bool IsSceneTarget(uint64_t frame, uint32_t dest_base, uint32_t pitch, uint32_t height) {
++    if (!IsSceneSize(pitch, height)) return false;
++    if (targets_.size() > 256) {
++      std::erase_if(targets_, [frame](const auto& t) { return t.second.last_frame + kMaxGap < frame; });
++    }
++    // The scripts reuse the same memory for textures of different sizes within a frame, so the size is
++    // part of the key.
++    Target& t = targets_[(uint64_t(dest_base) << 32) | (uint64_t(pitch) << 16) | height];
++    if (!t.streak || frame < t.last_frame || frame > t.last_frame + kMaxGap) {
++      t.streak = 1;
++    } else if (frame != t.last_frame) {
++      ++t.streak;
++    }
++    t.last_frame = frame;
++    return t.streak >= kStreak;
++  }
++
++ private:
++  struct Target {
++    uint32_t streak = 0;
++    uint64_t last_frame = 0;
++  };
++  std::unordered_map<uint64_t, Target> targets_;
++};
++
++}  // namespace venom::scene_readback
+--- a/src/graphics/util/draw_extent_estimator.cpp
++++ b/src/graphics/util/draw_extent_estimator.cpp
+@@ -24,7 +24,7 @@
+ #include <rex/memory.h>
+ #include <rex/ui/graphics_util.h>
+ 
+-REXCVAR_DEFINE_BOOL(execute_unclipped_draw_vs_on_cpu, false, "GPU",
++REXCVAR_DEFINE_BOOL(execute_unclipped_draw_vs_on_cpu, true, "GPU",
+                     "Execute unclipped draw vertex shader on CPU");
+ 
+ REXCVAR_DEFINE_BOOL(execute_unclipped_draw_vs_on_cpu_with_scissor, false, "GPU",
