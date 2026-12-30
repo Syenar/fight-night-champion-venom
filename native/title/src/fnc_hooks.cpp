@@ -905,6 +905,21 @@ extern "C" void sub_82DD8CE0(PPCContext& __restrict ctx, uint8_t* base) {
   __imp__sub_82DD8CE0(ctx, base);
 }
 
+// Online requests cancelled by accident (v0.1.27). When a game object goes away it cancels its
+// pending requests: sub_824A63F8(job, owner) says whether a job is the owner's by comparing the
+// owner with the job's fields 16 (the owner) and 60. No job constructor ever sets field 60, so it
+// holds whatever was in that memory before, often the address of an earlier owner, and a job that
+// belongs to somebody else is then thrown away without an answer, an error or a timeout. At
+// sign-in this hit the gym (clubs) settings request: the game waited for it forever and kept the
+// network symbol on every screen. sub_82606C58 is the base constructor of all jobs (the smallest
+// is 88 bytes); field 60 now starts as the job's own address, which is never an owner.
+extern "C" void __imp__sub_82606C58(PPCContext& __restrict ctx, uint8_t* base);
+extern "C" void sub_82606C58(PPCContext& __restrict ctx, uint8_t* base) {
+  const uint32_t job = ctx.r3.u32;
+  *reinterpret_cast<volatile uint32_t*>(base + job + 60) = __builtin_bswap32(job);
+  __imp__sub_82606C58(ctx, base);
+}
+
 
 #include "venom_fnc_canonical_tu2_pch.h"
 #include <optional>

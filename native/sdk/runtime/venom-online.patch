@@ -5478,10 +5478,10 @@ index 0000000000000000000000000000000000000000..8623b793fc734c29a0ca4a0373340f57
 +}  // namespace venom::blaze
 diff --git a/src/kernel/xam/venom_blaze_server.cpp b/src/kernel/xam/venom_blaze_server.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..9d2f517e986238a93d2fa4bffd5b8c6188bdf2c2
+index 0000000000000000000000000000000000000000..8d91be5c883fa63e4fd9f672ece5c0463c86d448
 --- /dev/null
 +++ b/src/kernel/xam/venom_blaze_server.cpp
-@@ -0,0 +1,1963 @@
+@@ -0,0 +1,1971 @@
 +/**
 + * @file        venom_blaze_server.cpp
 + * @brief       Venom Online M2: embedded Blaze server [A], login set (see venom_blaze_server.h).
@@ -6568,10 +6568,18 @@ index 0000000000000000000000000000000000000000..9d2f517e986238a93d2fa4bffd5b8c61
 +      return true;
 +    }
 +    case 1: {  // fetchClientConfig: every key has a compiled-in default (U5); answer empty maps
-+      Log(Fmt("[A] fetchClientConfig CFID=\"%s\" -> empty config (client defaults)",
-+              req.GetStr(Tag("CFID")).c_str()));
++      const std::string cfid = req.GetStr(Tag("CFID"));
++      Value conf = Value::Map(T::kString, T::kString);
++      // Ticker: there are never messages here, but the client default asks for them every second
++      // (sub_829916E0), and every request shows the menus' network symbol. Ask every 10 minutes (ms).
++      if (cfid == "OSDK_TICKER") {
++        conf.items.push_back(Value::Str("OSDK_TICKER_POLLING_DELAY"));
++        conf.items.push_back(Value::Str("600000"));
++      }
++      Log(Fmt("[A] fetchClientConfig CFID=\"%s\" -> %s", cfid.c_str(),
++              conf.items.empty() ? "empty config (client defaults)" : "ticker polling delay 600000 ms"));
 +      Value r = Value::Struct();
-+      r.Add(Tag("CONF"), Value::Map(T::kString, T::kString));
++      r.Add(Tag("CONF"), conf);
 +      Reply(f, schema::FetchConfigResponse(), r);
 +      return true;
 +    }

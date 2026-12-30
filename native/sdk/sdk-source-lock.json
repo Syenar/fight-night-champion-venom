@@ -362,7 +362,7 @@
           "newFile": false
         }
       ],
-      "verification": "PASS git apply --check, apply, all normalized after hashes match (v0.1.9: v0.1.8 runtime patch plus v019-controls input_system.cpp (vibration switch, controller bindings venom_pad_*), mnk_input_driver.cpp/.h, virtual_file_system.cpp button-prompt redirects and v019-graphics d3d12_presenter.cpp venom_vsync); v0.1.20: input_system.cpp + output_lifetime.cpp DualSense adaptive triggers (venom_trigger_haptics, venom_trigger_strength); v0.1.21: virtual_file_system.cpp true stereo frame script redirect (stereo\\fnbgame.scrape); v0.1.25: log and replay files written in the background, FMA3 math (bit-identical); v0.1.26: the Skills screen file is redirected like the boosts screen (Legacy reset skill points)",
+      "verification": "PASS git apply --check, apply, all normalized after hashes match (v0.1.9: v0.1.8 runtime patch plus v019-controls input_system.cpp (vibration switch, controller bindings venom_pad_*), mnk_input_driver.cpp/.h, virtual_file_system.cpp button-prompt redirects and v019-graphics d3d12_presenter.cpp venom_vsync); v0.1.20: input_system.cpp + output_lifetime.cpp DualSense adaptive triggers (venom_trigger_haptics, venom_trigger_strength); v0.1.21: virtual_file_system.cpp true stereo frame script redirect (stereo\\fnbgame.scrape); v0.1.25: log and replay files written in the background, FMA3 math (bit-identical); v0.1.26: the Skills screen file is redirected like the boosts screen (Legacy reset skill points); v0.1.27: the OSDK ticker polls every 10 minutes instead of every second (network activity light)",
       "thirdPartyDependencyFilesVerified": 1172,
       "thirdPartyModifiedSources": [],
       "symlinksToMaterialize": [
@@ -452,7 +452,7 @@
       },
       "online": {
         "patch": "runtime/venom-online.patch",
-        "patchSha256": "4f34498abb1880214826064eb89f95abed134d7cddba75096b3d884629c2df91",
+        "patchSha256": "15981a0cf62257896a98d71e2ed0384352398609e31f1587cdfeb5f16171874c",
         "files": [
           {
             "path": "src/core/cvar.cpp",
@@ -526,7 +526,7 @@
           },
           {
             "path": "src/kernel/xam/venom_blaze_server.cpp",
-            "afterSha256": "f090396192c9fee5e69e4fcabce7018e83e41e0f032cf5b0a57b1044ad90568f",
+            "afterSha256": "6a4ae8d947d3e57e6be01474faf487f2e334e4e0dcc8b2facf4bf0e933e5b4c6",
             "newFile": true
           },
           {

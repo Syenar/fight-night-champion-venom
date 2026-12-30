@@ -249,7 +249,8 @@ function New-TU2LaunchArgumentList {
         [ValidateSet('Windowed','Borderless')][string]$WindowMode = 'Windowed',
         [string]$RelaunchFile,
         [string]$UpdateStatusFile,
-        [string]$UpdateFile
+        [string]$UpdateFile,
+        [string]$VenomVersion
     )
     $arguments = @(
         "--game_data_root=$GameRoot",
@@ -299,6 +300,8 @@ function New-TU2LaunchArgumentList {
     if ($RelaunchFile) { $arguments += "--venom_relaunch_file=$RelaunchFile" }
     if ($UpdateStatusFile) { $arguments += "--venom_update_status_file=$UpdateStatusFile" }
     if ($UpdateFile) { $arguments += "--venom_update_file=$UpdateFile" }
+    # v0.1.27: the window title shows the installed version.
+    if ($VenomVersion -match '^v\d+(\.\d+)+$') { $arguments += "--venom_version=$VenomVersion" }
     # v0.1.9: CAMERA and INPUT rows (camera, keyboard mode, button pictures, vibration, controller layout and bindings), saved by the game in
     # venom-settings (flag=value). Only these flags and plain values are passed back.
     $savedSettings = Join-Path $UserDataRoot 'venom-settings'
@@ -606,6 +609,11 @@ try {
         [IO.File]::WriteAllText($updateFile, ($UpdateCommands -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
     }
 
+    $releaseFile = Join-Path $PSScriptRoot 'venom-release.json'
+    $venomVersion = if (Test-Path -LiteralPath $releaseFile -PathType Leaf) {
+        try { [string](Get-Content -LiteralPath $releaseFile -Raw | ConvertFrom-Json).version } catch { '' }
+    } else { '' }
+
     $psi = [System.Diagnostics.ProcessStartInfo]::new($exe)
     $psi.UseShellExecute = $false
     $psi.WorkingDirectory = $run
@@ -625,7 +633,8 @@ try {
         -WindowMode $WindowMode `
         -RelaunchFile $relaunchFile `
         -UpdateStatusFile $UpdateStatusFile `
-        -UpdateFile $updateFile
+        -UpdateFile $updateFile `
+        -VenomVersion $venomVersion
     foreach ($argument in $arguments) { $psi.ArgumentList.Add($argument) }
 
     $process = [System.Diagnostics.Process]::Start($psi)

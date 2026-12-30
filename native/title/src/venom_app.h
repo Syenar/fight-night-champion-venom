@@ -12,6 +12,8 @@
 #include <windows.h>
 #include <renderdoc_app.h>
 
+REXCVAR_DEFINE_STRING(venom_version, "", "Venom",
+                     "Installed Venom version for the window title (set by the launcher)");
 REXCVAR_DEFINE_STRING(venom_capture_ppm, "", "Venom/Research",
                      "Optional private guest-output capture path, after 15 seconds");
 REXCVAR_DEFINE_INT32(venom_capture_delay_seconds, 15, "Venom/Research",
@@ -32,6 +34,15 @@ class VenomFncApp final : public rex::ReXApp {
     return std::unique_ptr<VenomFncApp>(new VenomFncApp(ctx, "Fight Night Champion Venom", PPCImageConfig));
   }
  protected:
+  // Window title: the game name and the installed Venom version instead of the SDK build stamp.
+  bool SetupPresentation() override {
+    if (!rex::ReXApp::SetupPresentation()) return false;
+    std::string title(GetName());
+    if (const std::string version = REXCVAR_GET(venom_version); !version.empty()) title += " " + version;
+    window()->SetTitle(title);
+    return true;
+  }
+
   void OnPreLaunchModule() override {
     if (!REXCVAR_GET(venom_writable_guest_cache)) return;
     std::error_code ec;

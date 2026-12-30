@@ -86,6 +86,10 @@ v0.1.23: true stereo draws the fight once and the GPU replays it for the second 
 
 v0.1.24: true stereo fights run at 60 frames per second. The launcher's default `ReadbackResolve full` copies every resolve back to guest memory and waits for the GPU each time; in a true-stereo fight frame (eye markers seen in that frame or the one before) the resolves feed only later GPU passes, so they are no longer read back. Menus, loading and everything outside true-stereo fights keep the full readback (the game builds the boxers' glove and trunk textures with read-back resolves). On the same PC the walk-out and the first round went from about 40 to 60 frames per second.
 
+## Window title and network symbol (v0.1.27)
+
+The window title shows the installed version (the launcher reads it from `venom-release.json` and passes it as `--venom_version`). With Online on, the "network busy" symbol used to stay on in every menu. The game shows it while an online request is open, and it cancelled one of its own requests by accident at sign-in (the gym settings) and then waited for it forever: a request has a field that the game never fills in but still checks when it cancels an owner's requests. The title now fills it in (`sub_82606C58` in `fnc_hooks.cpp`). The built-in server also tells the game's news ticker to ask for messages every 10 minutes instead of every second.
+
 ## Reset skill points (v0.1.26)
 
 Legacy Mode's Skills screen has RESET SKILL POINTS on the Y button (when you have no unsaved changes and have spent XP). It puts all 17 skills back to your boxer's starting levels and gives back all the XP spent on them. It is saved right away. Athleticism, boosts, record and career stay as they are. It isn't offered online or in Create a Fighter. The launcher makes the changed screen from your own copy of the game each time it starts (`build-offline-xp-overlay.py --skills`); if that fails, the game shows its own screen without the option.
