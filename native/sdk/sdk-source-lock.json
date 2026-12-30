@@ -29,7 +29,7 @@
   "stacks": {
     "runtime": {
       "patch": "runtime/sdk.patch",
-      "patchSha256": "9d2e5657c4487cfabc1d24f45dd626b4b25e2e229a6d9b5d0cf42de4c41344aa",
+      "patchSha256": "eb5f4c1959bb229fcdc09250f9d6cab9d8ab6b8c63b3e365711add9ebabff67b",
       "files": [
         {
           "path": "CMakeLists.txt",
@@ -136,7 +136,7 @@
         {
           "path": "src/filesystem/virtual_file_system.cpp",
           "beforeSha256": "461fd8f5d9b0077847ac477a6f106556bae4c4af0a3c7f70c4467946966a2d51",
-          "afterSha256": "33d0605dd380569c9c0f78700f0557e68c1df9dca869a981e863aea4cbe24f95",
+          "afterSha256": "5367e0d4da08e425a86ad9228910f400709f6f4bea684e1795b0fb56315bc760",
           "newFile": false
         },
         {
@@ -362,7 +362,7 @@
           "newFile": false
         }
       ],
-      "verification": "PASS git apply --check, apply, all normalized after hashes match (v0.1.9: v0.1.8 runtime patch plus v019-controls input_system.cpp (vibration switch, controller bindings venom_pad_*), mnk_input_driver.cpp/.h, virtual_file_system.cpp button-prompt redirects and v019-graphics d3d12_presenter.cpp venom_vsync); v0.1.20: input_system.cpp + output_lifetime.cpp DualSense adaptive triggers (venom_trigger_haptics, venom_trigger_strength); v0.1.21: virtual_file_system.cpp true stereo frame script redirect (stereo\\fnbgame.scrape); v0.1.25: log and replay files written in the background, FMA3 math (bit-identical)",
+      "verification": "PASS git apply --check, apply, all normalized after hashes match (v0.1.9: v0.1.8 runtime patch plus v019-controls input_system.cpp (vibration switch, controller bindings venom_pad_*), mnk_input_driver.cpp/.h, virtual_file_system.cpp button-prompt redirects and v019-graphics d3d12_presenter.cpp venom_vsync); v0.1.20: input_system.cpp + output_lifetime.cpp DualSense adaptive triggers (venom_trigger_haptics, venom_trigger_strength); v0.1.21: virtual_file_system.cpp true stereo frame script redirect (stereo\\fnbgame.scrape); v0.1.25: log and replay files written in the background, FMA3 math (bit-identical); v0.1.26: the Skills screen file is redirected like the boosts screen (Legacy reset skill points)",
       "thirdPartyDependencyFilesVerified": 1172,
       "thirdPartyModifiedSources": [],
       "symlinksToMaterialize": [

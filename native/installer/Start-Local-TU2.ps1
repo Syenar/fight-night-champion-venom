@@ -92,6 +92,7 @@ $sourceArchive = Join-Path $game 'data\xenon\fe\game\screens\createboxer\boxergr
 $builder = Join-Path $PSScriptRoot 'build-offline-xp-overlay.py'
 $exe = Join-Path $RuntimeRoot 'venom_fnc_tu2_dlc.exe'
 $overlayHash = 'D7EB8297F20C58E1DC9D5E5699499816E2028FA33CBA90CE39C65A544557DF9F'
+$skillsHash = 'E5FC5F161F3606A2D0ACF5ACFC1052FD2FF04D4E646A0B7C2DA69680B92BF63D'
 
 # v0.1.7 SBS DISPLAY settings tab. Generated per run from your own stock files and served by the
 # runtime's --venom_settings_ui_root redirect. The runtime redirects the Legends DLC Settings movie
@@ -379,6 +380,17 @@ function Initialize-TU2RunAssets {
     }
     if ((Get-FileHash -LiteralPath $patchedArchive -Algorithm SHA256).Hash -ne $overlayHash) {
         throw 'Generated offline XP archive differs from the verified native test.'
+    }
+    # Legacy Mode: RESET SKILL POINTS on the Skills screen. Without this file the game shows its own screen.
+    $skillsSource = Join-Path (Split-Path -Parent $sourceArchive) 'offensivedefensive.big'
+    $skillsArchive = Join-Path $overlay 'offensivedefensive.big'
+    if (Test-Path -LiteralPath $skillsSource -PathType Leaf) {
+        & $python -B $builder $aptTools $skillsSource $skillsArchive --skills | Out-Host
+    }
+    if (!(Test-Path -LiteralPath $skillsArchive -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $skillsArchive -Algorithm SHA256).Hash -ne $skillsHash) {
+        if (Test-Path -LiteralPath $skillsArchive) { Remove-Item -LiteralPath $skillsArchive }
+        Write-Warning 'Reset Skill Points is not available: the Skills screen could not be prepared.'
     }
 
     $speechOverlay = Join-Path $run 'legends-speech'

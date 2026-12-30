@@ -86,6 +86,10 @@ v0.1.23: true stereo draws the fight once and the GPU replays it for the second 
 
 v0.1.24: true stereo fights run at 60 frames per second. The launcher's default `ReadbackResolve full` copies every resolve back to guest memory and waits for the GPU each time; in a true-stereo fight frame (eye markers seen in that frame or the one before) the resolves feed only later GPU passes, so they are no longer read back. Menus, loading and everything outside true-stereo fights keep the full readback (the game builds the boxers' glove and trunk textures with read-back resolves). On the same PC the walk-out and the first round went from about 40 to 60 frames per second.
 
+## Reset skill points (v0.1.26)
+
+Legacy Mode's Skills screen has RESET SKILL POINTS on the Y button (when you have no unsaved changes and have spent XP). It puts all 17 skills back to your boxer's starting levels and gives back all the XP spent on them. It is saved right away. Athleticism, boosts, record and career stay as they are. It isn't offered online or in Create a Fighter. The launcher makes the changed screen from your own copy of the game each time it starts (`build-offline-xp-overlay.py --skills`); if that fails, the game shows its own screen without the option.
+
 ## Normal fights at high resolution (v0.1.25)
 
 The launcher's default `ReadbackResolve full` copies every resolve back to guest memory and waits for the GPU each time. In fights without true stereo, a scene-size resolve target that is resolved 30 frames in a row is no longer read back; one-off resolves (the boxers' glove and trunk textures) and other sizes still are. `venom_skip_scene_readback=false` in the venom-settings file turns this off.

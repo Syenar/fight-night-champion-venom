@@ -28,6 +28,9 @@
 //
 // The venues and Bare Knuckles use files from the Legends Pack (dlc_main.big), so they are only
 // unlocked while that pack is installed; the Legends boxers only exist when it is installed.
+//
+// Also here (v0.1.26), because it uses the same boxer records: RESET SKILL POINTS in Legacy Mode.
+// See "Reset skill points" below.
 
 #include <cstdint>
 #include <filesystem>
@@ -79,6 +82,13 @@ void sub_82DA2080(PPCContext& __restrict ctx, uint8_t* base);  // boxer record b
 void sub_82D6AE20(PPCContext& __restrict ctx, uint8_t* base);  // release boxer record
 void sub_82DB6D50(PPCContext& __restrict ctx, uint8_t* base);  // UI event sender
 void sub_82DAC6A0(PPCContext& __restrict ctx, uint8_t* base);  // send consume result (1, result)
+// Skill growth.
+void __imp__sub_82DE6400(PPCContext& __restrict ctx, uint8_t* base);
+void sub_82DB6CF8(PPCContext& __restrict ctx, uint8_t* base);  // boxer record being edited (this, boxer id)
+void sub_82D00F88(PPCContext& __restrict ctx, uint8_t* base);  // game services
+void sub_82A14CE0(PPCContext& __restrict ctx, uint8_t* base);  // growth tables (services)
+void sub_82E01310(PPCContext& __restrict ctx, uint8_t* base);  // starting levels (tables, growth info with archetype first, 1)
+void sub_82E03310(PPCContext& __restrict ctx, uint8_t* base);  // XP cost (tables, archetype, skill, level)
 }
 
 namespace {
@@ -368,7 +378,105 @@ bool ApplyXpPack(PPCContext& ctx, uint8_t* base, uint32_t boxer_id, uint32_t con
   return true;
 }
 
+// Reset skill points (v0.1.26). The game has no way to take back XP spent on a Legacy boxer's 17
+// skills. The Skills screen (offensivedefensive.big, patched at launch by
+// build-offline-xp-overlay.py) offers it on Y and asks here through GetGrowthSkillLevelInfo
+// (boxer, skill, level) with two skill ids the game does not have:
+//   9000: COST = the XP a reset would give back (0 = nothing to reset);
+//   9001: resets, COST = the XP given back.
+// A new career starts with the starting levels of the boxer's archetype (sub_82E01310;
+// not sub_82E01418, which is for online boxers and differs in a few skills), and every
+// level above that was bought at the price sub_82E03310 returns, so the reset puts the skills back
+// to those levels and returns the sum of these prices. Athleticism, boosts, record and career stay.
+constexpr uint32_t kResetQuery = 9000, kResetCommit = 9001;
+constexpr uint32_t kSkills = 17, kMaxSkillLevel = 20;
+constexpr uint32_t kFieldArchetype = 109;
+constexpr uint32_t kRecHasGrowth = 12, kRecGetLevels = 148, kRecSetLevels = 152;
+constexpr uint32_t kCostName = 0x822024C8;  // "COST"
+
+uint32_t ResetSkillPoints(PPCContext& ctx, uint8_t* base, uint32_t boxer_id, bool commit) {
+  constexpr uint32_t kSize = 320;
+  const uint32_t saved_sp = ctx.r1.u32;
+  const uint32_t sp = saved_sp - kSize;
+  const uint32_t current = sp + 96, growth = sp + 176, start = growth + 48;  // growth: 116 bytes
+  auto st = [&](uint32_t a, uint32_t v) {
+    *reinterpret_cast<volatile uint32_t*>(base + a) = __builtin_bswap32(v);
+  };
+  st(sp, saved_sp);
+  ctx.r1.u64 = sp;
+
+  // The same record the game buys skills on (sub_82DDF228).
+  ctx.r3.u64 = 0;
+  ctx.r4.u64 = boxer_id;
+  sub_82DB6CF8(ctx, base);
+  const uint32_t record = ctx.r3.u32;
+  st(sp + 80, record);
+  uint64_t refund = 0;
+  uint32_t mode = 0, archetype = 0;
+  if (record && (VCall(ctx, base, record, kRecHasGrowth) & 0xFF)) {
+    sub_82D00F88(ctx, base);
+    const uint32_t services = ctx.r3.u32;
+    const uint32_t state = Ld(base, services + 16);
+    mode = state ? Ld(base, state + 8) : 0;  // 0: skills are free (sub_82D663A0)
+    sub_82A14CE0(ctx, base);
+    const uint32_t tables = ctx.r3.u32;
+    archetype = VCall(ctx, base, record, kRecGet, kFieldArchetype);
+    VCall(ctx, base, record, kRecGetLevels, current, kSkills);
+    ctx.r3.u64 = tables;
+    ctx.r4.u64 = growth;
+    ctx.r5.u64 = 1;
+    st(growth, archetype);
+    sub_82E01310(ctx, base);
+
+    bool valid = mode != 0;
+    for (uint32_t skill = 0; valid && skill < kSkills; ++skill) {
+      const uint32_t from = Ld(base, start + skill * 4), to = Ld(base, current + skill * 4);
+      if (from > kMaxSkillLevel || to > kMaxSkillLevel) valid = false;
+      for (uint32_t level = from + 1; valid && level <= to; ++level) {
+        ctx.r3.u64 = tables;
+        ctx.r4.u64 = archetype;
+        ctx.r5.u64 = skill;
+        ctx.r6.u64 = level;
+        sub_82E03310(ctx, base);
+        if (ctx.r3.s32 < 0) valid = false;
+        else refund += ctx.r3.u32;
+      }
+      if (to < from) st(start + skill * 4, to);  // never raise a skill
+    }
+    if (!valid || refund > 0x3FFFFFFF) refund = 0;
+
+    if (commit && refund) {
+      const uint32_t xp = VCall(ctx, base, record, kRecGet, kFieldExperiencePoints);
+      VCall(ctx, base, record, kRecSetLevels, start, kSkills);
+      VCall(ctx, base, record, kRecSet, kFieldExperiencePoints, xp + uint32_t(refund));
+      VCall(ctx, base, record, kRecSave);
+      REXLOG_INFO("VENOM_SKILL_RESET boxer {} archetype {} mode {}: +{} XP ({} -> {})", boxer_id, archetype,
+                  mode, refund, xp, VCall(ctx, base, record, kRecGet, kFieldExperiencePoints));
+    }
+  }
+  static uint64_t logged = ~0ull;
+  if (!commit && logged != ((uint64_t(boxer_id) << 32) | refund)) {
+    logged = (uint64_t(boxer_id) << 32) | refund;
+    REXLOG_INFO("VENOM_SKILL_RESET_QUERY boxer {} archetype {} mode {}: {} XP spent", boxer_id, archetype, mode,
+                refund);
+  }
+  ctx.r3.u64 = sp + 80;
+  sub_82D6AE20(ctx, base);
+  ctx.r1.u64 = saved_sp;
+  return uint32_t(refund);
+}
+
 }  // namespace
+
+// GetGrowthSkillLevelInfo(this, boxer_id, skill, level, result).
+extern "C" void sub_82DE6400(PPCContext& __restrict ctx, uint8_t* base) {
+  const uint32_t boxer_id = ctx.r4.u32, skill = ctx.r5.u32, result = ctx.r7.u32;
+  if (skill != kResetQuery && skill != kResetCommit) return __imp__sub_82DE6400(ctx, base);
+  const uint64_t lr = ctx.lr;
+  const uint32_t refund = ResetSkillPoints(ctx, base, boxer_id, skill == kResetCommit);
+  VCall(ctx, base, result, 8, kCostName, refund);
+  ctx.lr = lr;
+}
 
 // Applies the licenses EA's servers confirmed (none, offline); then every license.
 extern "C" void sub_82D405B0(PPCContext& __restrict ctx, uint8_t* base) {

@@ -1488,13 +1488,17 @@
  VirtualFileSystem::VirtualFileSystem() {}
  
  VirtualFileSystem::~VirtualFileSystem() {
-@@ -115,6 +297,123 @@ Entry* VirtualFileSystem::ResolvePath(const std::string_view path) {
+@@ -115,6 +297,127 @@ Entry* VirtualFileSystem::ResolvePath(const std::string_view path) {
      normalized_path = resolved_path;
    }
  
 +  constexpr std::string_view boosts_path =
 +      "\\Device\\Harddisk0\\Partition1\\data\\xenon\\fe\\game\\screens\\createboxer\\boxergrowth\\boosts.big";
-+  if (rex::string::utf8_equal_case(normalized_path, boosts_path)) {
++  // v0.1.26: the Skills screen with RESET SKILL POINTS (Legacy Mode), staged beside it.
++  constexpr std::string_view skills_path =
++      "\\Device\\Harddisk0\\Partition1\\data\\xenon\\fe\\game\\screens\\createboxer\\boxergrowth\\offensivedefensive.big";
++  const bool skills = rex::string::utf8_equal_case(normalized_path, skills_path);
++  if (skills || rex::string::utf8_equal_case(normalized_path, boosts_path)) {
 +    const auto root = REXCVAR_GET(venom_offline_xp_ui_root);
 +    if (!root.empty()) {
 +      constexpr std::string_view mount = "\\Device\\VenomOfflineXpUi";
@@ -1508,7 +1512,7 @@
 +        }
 +      }
 +      if (asset != devices_.end()) {
-+        if (auto* entry = (*asset)->ResolvePath("boosts.big")) {
++        if (auto* entry = (*asset)->ResolvePath(skills ? "offensivedefensive.big" : "boosts.big")) {
 +          REXLOG_INFO("VENOM_OFFLINE_XP_UI {}", entry->absolute_path());
 +          return entry;
 +        }
@@ -1612,7 +1616,7 @@
    // Find the device.
    auto it = std::find_if(devices_.cbegin(), devices_.cend(), [&](const auto& d) {
      return rex::string::utf8_starts_with_case(normalized_path, d->mount_path());
-@@ -196,6 +495,16 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
+@@ -196,6 +499,16 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
                                       FileDisposition creation_disposition, uint32_t desired_access,
                                       bool is_directory, bool is_non_directory, File** out_file,
                                       FileAction* out_action) {
@@ -1629,7 +1633,7 @@
    // TODO(gibbed): should 'is_directory' remain as a bool or should it be
    // flipped to a generic FileAttributeFlags?
  
-@@ -215,8 +524,72 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
+@@ -215,8 +528,72 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
    Entry* parent_entry = nullptr;
    Entry* entry = nullptr;
  
@@ -1703,7 +1707,7 @@
      parent_entry = !root_entry ? ResolvePath(base_path) : root_entry->ResolvePath(base_path);
      if (!parent_entry) {
        *out_action = FileAction::kDoesNotExist;
-@@ -239,7 +612,8 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
+@@ -239,7 +616,8 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
        const auto* host_path_entry = dynamic_cast<const HostPathEntry*>(parent_entry);
        if (host_path_entry) {
          const auto file_path = host_path_entry->host_path() / rex::to_path(entry->name());
@@ -1713,14 +1717,16 @@
            entry->Delete();
            entry = nullptr;
          }
-@@ -247,6 +621,43 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
+@@ -247,6 +625,45 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
      }
    }
  
 +  if (!root_entry && !is_directory && creation_disposition == FileDisposition::kOpen &&
 +      !(desired_access & (FileAccess::kFileWriteData | FileAccess::kFileAppendData)) &&
 +      (rex::string::utf8_equal_case(path, "D:\\data\\xenon\\fe\\game\\screens\\createboxer\\boxergrowth\\boosts.big") ||
-+       rex::string::utf8_equal_case(path, "game:\\data\\xenon\\fe\\game\\screens\\createboxer\\boxergrowth\\boosts.big")) &&
++       rex::string::utf8_equal_case(path, "game:\\data\\xenon\\fe\\game\\screens\\createboxer\\boxergrowth\\boosts.big") ||
++       rex::string::utf8_equal_case(path, "D:\\data\\xenon\\fe\\game\\screens\\createboxer\\boxergrowth\\offensivedefensive.big") ||
++       rex::string::utf8_equal_case(path, "game:\\data\\xenon\\fe\\game\\screens\\createboxer\\boxergrowth\\offensivedefensive.big")) &&
 +      !REXCVAR_GET(venom_offline_xp_ui_root).empty()) {
 +    if (auto* staged = ResolvePath(path)) entry = staged;
 +  }
