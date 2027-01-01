@@ -650,10 +650,10 @@ index 3593403f6a386ea049329acca1c464d463afc80b..d3e8a246ad7cb1861b37bb72a99cd861
      case 0x00058004: {
 diff --git a/src/kernel/xam/venom_blaze_gm.cpp b/src/kernel/xam/venom_blaze_gm.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..f808bbab988772f2ab11c067f4ea8f03be242fc6
+index 0000000000000000000000000000000000000000..4a0d4e9983b2d5e1a13d993f795f29436051a66c
 --- /dev/null
 +++ b/src/kernel/xam/venom_blaze_gm.cpp
-@@ -0,0 +1,1199 @@
+@@ -0,0 +1,1212 @@
 +/**
 + * @file        venom_blaze_gm.cpp
 + * @brief       Venom Online M3: GameManager schemas and the host's authority (venom_blaze_gm.h).
@@ -792,6 +792,13 @@ index 0000000000000000000000000000000000000000..f808bbab988772f2ab11c067f4ea8f03
 +  if (wc < 0) return -1;
 +  return NowMs() - g_spar_weight_class_ms.load() <= 120000 ? wc : -1;
 +}
++
++// The gym's skill point limit for the spar being set up (0 = none): taken with the weight class above by the
++// createGame that uses it, and sent to both players as the game attribute VenomSkillLimit.
++std::atomic<int> g_spar_skill_limit{0}, g_fight_skill_limit{0};
++void SetSparSkillLimit(int limit) { g_spar_skill_limit.store(limit); }
++void SetFightSkillLimit(int limit) { g_fight_skill_limit.store(limit); }
++int FightSkillLimit() { return g_fight_skill_limit.load(); }
 +
 +namespace schema {
 +#define SPEC(name, ...)                              \
@@ -1341,6 +1348,12 @@ index 0000000000000000000000000000000000000000..f808bbab988772f2ab11c067f4ea8f03
 +      game_.attrs.items.push_back(Value::Str(std::to_string(wc)));
 +      last_note_ += " gym spar attribute FNWeightClass=" + std::to_string(wc) + ";";
 +    }
++  }
++  if (const int limit = g_spar_skill_limit.exchange(0); !matchmade && spar_wc_used >= 0 && limit > 0) {
++    if (game_.attrs.type != T::kMap) game_.attrs = Value::Map(T::kString, T::kString);
++    game_.attrs.items.push_back(Value::Str("VenomSkillLimit"));
++    game_.attrs.items.push_back(Value::Str(std::to_string(limit)));
++    last_note_ += " gym spar attribute VenomSkillLimit=" + std::to_string(limit) + ";";
 +  }
 +  {  // r107 (UX112: every online fight ended after round 1, "Winner by Decision", 1-minute rounds):
 +    // the fight rules. The game setup handler sub_824B2678 reads 11 game attributes (key table
@@ -5478,10 +5491,10 @@ index 0000000000000000000000000000000000000000..8623b793fc734c29a0ca4a0373340f57
 +}  // namespace venom::blaze
 diff --git a/src/kernel/xam/venom_blaze_server.cpp b/src/kernel/xam/venom_blaze_server.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..8d91be5c883fa63e4fd9f672ece5c0463c86d448
+index 0000000000000000000000000000000000000000..4848bda24585f228a32fe7d19236be3d49d9e948
 --- /dev/null
 +++ b/src/kernel/xam/venom_blaze_server.cpp
-@@ -0,0 +1,1971 @@
+@@ -0,0 +1,1997 @@
 +/**
 + * @file        venom_blaze_server.cpp
 + * @brief       Venom Online M2: embedded Blaze server [A], login set (see venom_blaze_server.h).
@@ -5496,8 +5509,13 @@ index 0000000000000000000000000000000000000000..8d91be5c883fa63e4fd9f672ece5c046
 +#include "venom_blaze_server.h"
 +#include "venom_blaze_gm.h"
 +#include "venom_blaze_gyms.h"
++namespace venom::blaze {  // venom_blaze_gm.cpp
++void SetSparSkillLimit(int limit);
++void SetFightSkillLimit(int limit);
++}  // namespace venom::blaze
 +
 +#include <algorithm>
++#include <charconv>
 +#include <cstdarg>
 +#include <cstdlib>
 +#include <mutex>
@@ -6352,6 +6370,14 @@ index 0000000000000000000000000000000000000000..8d91be5c883fa63e4fd9f672ece5c046
 +    const Value* attrs = command == 80 ? body.Get(Tag("ATTR"))
 +                         : command == 20 && body.Get(Tag("GAME")) ? body.Get(Tag("GAME"))->Get(Tag("ATTR"))
 +                                                                  : nullptr;
++    if (command == 20) {  // every game setup sets the skill point limit of its fight (none = 0)
++      int limit = 0;
++      if (attrs && attrs->type == T::kMap)
++        for (size_t i = 0; i + 1 < attrs->items.size(); i += 2)
++          if (const std::string& s = attrs->items[i + 1].s; attrs->items[i].s == "VenomSkillLimit")
++            if (std::from_chars(s.data(), s.data() + s.size(), limit).ec != std::errc()) limit = 0;
++      SetFightSkillLimit(limit >= 70 && limit < 220 ? limit : 0);
++    }
 +    if (attrs && attrs->type == T::kMap) {
 +      std::string kv;
 +      for (size_t i = 0; i + 1 < attrs->items.size(); i += 2) kv += " " + attrs->items[i].s + "=" + attrs->items[i + 1].s;
@@ -6651,6 +6677,15 @@ index 0000000000000000000000000000000000000000..8d91be5c883fa63e4fd9f672ece5c046
 +          trace += " Boxer" + cls + "=" + id;
 +        }
 +      Log(Fmt("[A] boxerInfoLoadAll SMAP%s", trace.empty() ? " (empty)" : trace.c_str()));
++      // The gym knows a member's weight classes only from what the member published into it. Boxers saved
++      // before joining this gym were never published, so "Invite to Fight" answered that the opponent has
++      // no boxer. The game asks for this list at every hub entry: publish when the gym's record differs.
++      if (backend_.gyms && backend_.get) {
++        uint8_t slots = 0;
++        for (int c = 0; c < 3; ++c)
++          if (!backend_.get(std::string("bx/") + "LMH"[c]).empty()) slots |= uint8_t(1u << c);
++        if (slots) backend_.gyms->PublishOnlineWeights(slots);
++      }
 +      Value r = Value::Struct();
 +      r.Add(Tag("SMAP"), m);
 +      Reply(f, schema::UserSettingsLoadAllResponse(), r);
@@ -6726,6 +6761,10 @@ index 0000000000000000000000000000000000000000..8d91be5c883fa63e4fd9f672ece5c046
 +            common &= uint8_t((it.GetInt(Tag("LW")) ? 1 : 0) | (it.GetInt(Tag("MW")) ? 2 : 0) | (it.GetInt(Tag("HW")) ? 4 : 0));
 +          const int wc = common & 1 ? 0 : common & 2 ? 1 : common & 4 ? 2 : -1;
 +          SetSparWeightClass(wc);
++          int64_t limit = backend_.gyms ? backend_.gyms->view().settings[12] : 0;  // SKILL POINT LIMIT
++          if (limit < 70 || limit >= 220) limit = 0;
++          SetSparSkillLimit(int(limit));
++          Log(Fmt("[A] gym spar skill point limit %d", int(limit)));
 +          Log(Fmt("[A] gym spar weight class %d", wc));
 +        }
 +      }
@@ -7721,10 +7760,10 @@ index 0000000000000000000000000000000000000000..2d23f60813784b05d81a5d3cfe564f62
 +}  // namespace venom::blaze
 diff --git a/src/kernel/xam/venom_gym_abi.h b/src/kernel/xam/venom_gym_abi.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..a9381933dbad07f16cdebbfcebccfb474f8536cb
+index 0000000000000000000000000000000000000000..d470461da4c882c75d5067e0537f34ef75fcb512
 --- /dev/null
 +++ b/src/kernel/xam/venom_gym_abi.h
-@@ -0,0 +1,322 @@
+@@ -0,0 +1,328 @@
 +/**
 + * @file        venom_gym_abi.h
 + * @brief       Venom Online M4: the narrow C ABI between the runtime and the gym bridge.
@@ -8006,6 +8045,12 @@ index 0000000000000000000000000000000000000000..a9381933dbad07f16cdebbfcebccfb47
 +int vg_redact(VgNode* n, const uint8_t event_id[32]);
 +/* Petitions (host; or a GM, forwarded to the host over the gym channel). */
 +int vg_petition_decide(VgNode* n, const uint8_t event_id[32], int accept);
++/* Host: 1 = the game's PUBLIC GYM: Yes. Every join the gym's rules allow is let in without the host's
++ * approval; 0 = joins are held as petitions (unless AUTO-ACCEPT JOINS is on). Not stored: set each start. */
++void vg_set_open_joins(VgNode* n, int on);
++/* Joins that used an open code made here (each code brings in at most 5 players), -1 when the code is
++ * unknown, expired or revoked. waiting (may be NULL): joins on it that wait for the host. */
++int vg_invite_uses(VgNode* n, const char* code, int* waiting);
 +/* Local fight report (the game's submitScores, SIMU = 0). Builds a Result event and asks the
 +   opponent's installation to countersign when its own report matches. Returns 2 when the
 +   two-signed result was submitted, 1 when the report is recorded and waiting, 0 when refused. */
@@ -8049,10 +8094,10 @@ index 0000000000000000000000000000000000000000..a9381933dbad07f16cdebbfcebccfb47
 +#endif
 diff --git a/src/kernel/xam/venom_gym_bridge.cpp b/src/kernel/xam/venom_gym_bridge.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..2029ca1d5c5edded3fc52563d720e8a59e14b90f
+index 0000000000000000000000000000000000000000..9dd7977f4dd1ca9902470096e2660bcf8564cf3b
 --- /dev/null
 +++ b/src/kernel/xam/venom_gym_bridge.cpp
-@@ -0,0 +1,1316 @@
+@@ -0,0 +1,1390 @@
 +/**
 + * @file        venom_gym_bridge.cpp
 + * @brief       Venom Online M4: the gym bridge. Implements the C ABI of venom_gym_abi.h over the
@@ -8071,7 +8116,8 @@ index 0000000000000000000000000000000000000000..2029ca1d5c5edded3fc52563d720e8a5
 + *  - D-M4-2 petitions: gymlib's host includes every valid join. With auto-accept off (the
 + *    default, design 5.4) the bridge holds Join events at the host (inbound pushes and pulled
 + *    items) as petitions until the host or a GM accepts; with auto-accept on it lets through the
-+ *    first join per invite and holds the rest.
++ *    first join per invite, also one that was held before, and holds the rest (joins on the
++ *    SEARCH GYMS code are not limited to the first). A public gym lets in every join its rules allow.
 + *  - D-M4-3 two-signed results from two game reports: each side's game sends submitScores after
 + *    the fight. The bridge records the local report and asks the opponent's installation (bridge
 + *    message 0xB1) to countersign; it countersigns only when its own report is identical. The
@@ -8355,16 +8401,71 @@ index 0000000000000000000000000000000000000000..2029ca1d5c5edded3fc52563d720e8a5
 +    if (st.members.count(e.cert.identity)) return true;
 +    JoinP jp;
 +    if (!decode(e.payload, jp)) return true;  // gymlib ignores malformed joins itself
-+    auto it = st.settings.find(uint32_t(Setting::AutoAccept));
-+    bool auto_accept = it != st.settings.end() && it->second != 0;
-+    Hash32 ih = invite_hash((*cr->c), jp.invite);
-+    if (auto_accept && auto_uses[ih] < 1) {  // auto-accept: limit 1 join per code (design 5.4)
-+      auto_uses[ih]++;
++    LoadHeld();
++    if (held.count(id)) return false;  // waiting already (members' games send it again): see AcceptHeld
++    if (LetIn(node->provisional(), id, e, jp)) {
 +      approved.insert(id);
 +      return true;
 +    }
 +    HoldPetition(id, e);  // r76: persisted
 +    return false;
++  }
++  // AUTO-ACCEPT JOINS as the GYM tab shows it: the host's pending change counts at once. A host that is
++  // alone cannot write it to the chain, and later writes are 10 minutes apart. Only the host's own
++  // SetSetting events change a setting, also in the provisional state.
++  static bool AutoAcceptOn(const FoldState& st) {
++    auto it = st.settings.find(uint32_t(Setting::AutoAccept));
++    return it != st.settings.end() && it->second != 0;
++  }
++  bool open_joins = false;  // vg_set_open_joins: the game's PUBLIC GYM setting is Yes
++  // How many players one code may bring in without the host. A public gym, or AUTO-ACCEPT JOINS with the
++  // SEARCH GYMS code: as many as the gym's rules allow per code (the host then lists a new code). A code
++  // the host gave to somebody: 1 (design 5.4).
++  uint32_t AutoLimit(const FoldState& st, const Invite& inv) const {
++    if (open_joins) return kJoinsPerInvite;
++    return !AutoAcceptOn(st) ? 0 : inv.is_public ? kJoinsPerInvite : 1;
++  }
++  uint32_t InviteUses(const FoldState& st, const Hash32& ih) const {
++    auto a = auto_uses.find(ih);
++    auto b = st.invite_uses.find(ih);
++    return std::max(a == auto_uses.end() ? 0u : a->second, b == st.invite_uses.end() ? 0u : b->second);
++  }
++  // True (and counted) when a join goes in without the host. The gym's own rules are checked here too, so
++  // a join they would ignore (banned, expired or revoked code) stays with the host. The chain's count of
++  // joins per code is used as well: auto_uses is empty after a restart, the held joins are not.
++  bool LetIn(const FoldState& st, const Hash32& id, const MemberEvent& e, const JoinP& jp) {
++    const uint32_t limit = AutoLimit(st, jp.invite);
++    const PubKey& who = e.cert.identity;
++    if (!limit || e.gym != node->gym() || st.included.count(id) || st.members.count(who) || st.ever_banned.count(who) ||
++        e.ts > jp.invite.expires || jp.invite.created < st.invites_revoked_before)
++      return false;
++    size_t rows = 0;  // the member list has VG_MAX_MEMBERS rows; vg_view gives banned players one too
++    for (auto& kv : st.members) rows += !kv.second.left;
++    if (rows >= VG_MAX_MEMBERS) return false;  // the gym is full
++    const Hash32 ih = invite_hash((*cr->c), jp.invite);
++    const uint32_t uses = InviteUses(st, ih);
++    if (uses >= limit) return false;
++    auto_uses[ih] = uses + 1;
++    return true;
++  }
++  // Joins that were held before the gym was public or auto-accept was on: the oldest ones go in as far as
++  // LetIn allows, the rest stay petitions for the host.
++  void AcceptHeld() {
++    if (!GateActive()) return;
++    LoadHeld();
++    if (held.empty()) return;
++    FoldState st = node->provisional();
++    if (!open_joins && !AutoAcceptOn(st)) return;
++    std::vector<std::pair<Hash32, MemberEvent>> waiting(held.begin(), held.end());
++    std::stable_sort(waiting.begin(), waiting.end(),
++                     [](const auto& a, const auto& b) { return a.second.ts < b.second.ts; });
++    for (const auto& [id, e] : waiting) {
++      JoinP jp;
++      if (!decode(e.payload, jp) || !LetIn(st, id, e, jp)) continue;
++      approved.insert(id);
++      if (node->submit(e)) DropPetition(id);
++      st = node->provisional();  // the next one is checked with this player in
++    }
 +  }
 +  Bytes FilterItems(uint8_t msg, const Bytes& in, bool is_response) {
 +    // request: [u8 msg][u32 n][bytes item]...   response (get): [u32 n][bytes item]...
@@ -8605,6 +8706,7 @@ index 0000000000000000000000000000000000000000..2029ca1d5c5edded3fc52563d720e8a5
 +  VgNodeImpl& m = n->impl;
 +  if (!m.node->launched()) return;
 +  m.node->tick();
++  m.AcceptHeld();
 +  // D-M4-1: a joiner's persona name is published once its join is included (events from
 +  // non-members are never included by the host).
 +  if (m.display_gym != m.node->gym()) m.display_published = false;
@@ -9131,6 +9233,23 @@ index 0000000000000000000000000000000000000000..2029ca1d5c5edded3fc52563d720e8a5
 +  }
 +  m.approved.insert(id);
 +  return m.node->submit(e) ? 1 : 0;
++}
++void vg_set_open_joins(VgNode* n, int on) { n->impl.open_joins = on != 0; }
++int vg_invite_uses(VgNode* n, const char* code, int* waiting) {
++  VgNodeImpl& m = n->impl;
++  if (waiting) *waiting = 0;
++  auto it = m.invites.find(code ? std::string(code) : std::string());
++  if (it == m.invites.end() || m.now() >= it->second.expires) return -1;
++  const FoldState st = m.node->provisional();
++  if (it->second.chain.created < st.invites_revoked_before) return -1;
++  const Hash32 ih = invite_hash((*m.cr->c), it->second.chain);
++  m.LoadHeld();
++  if (waiting)
++    for (auto& kv : m.held) {
++      JoinP jp;
++      if (decode(kv.second.payload, jp) && invite_hash((*m.cr->c), jp.invite) == ih) ++*waiting;
++    }
++  return int(m.InviteUses(st, ih));
 +}
 +int vg_report_result(VgNode* n, const uint8_t fight[32], uint32_t attempt, const uint8_t opponent[32],
 +                     uint8_t winner_abs, uint8_t method, uint8_t round, uint16_t score_a, uint16_t score_b) {
@@ -10565,10 +10684,10 @@ index 0000000000000000000000000000000000000000..ad3e0c6b3b2f4e94e0a4919f33d4d640
 +}  // namespace venom::gym::netgym
 diff --git a/src/kernel/xam/venom_gym_netlink.cpp b/src/kernel/xam/venom_gym_netlink.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..fa4d37013b4e6d533b369206e6e5cb6ecaccae0c
+index 0000000000000000000000000000000000000000..6692eecc16653eb83038d93dcd496e9c9be9d5e3
 --- /dev/null
 +++ b/src/kernel/xam/venom_gym_netlink.cpp
-@@ -0,0 +1,1320 @@
+@@ -0,0 +1,1504 @@
 +/**
 + * @file        venom_gym_netlink.cpp
 + * @brief       Venom Online M3+M4 (m34): the gym node's network link on M3's NetStack. Part of the
@@ -10656,7 +10775,9 @@ index 0000000000000000000000000000000000000000..fa4d37013b4e6d533b369206e6e5cb6e
 +}
 +// gym link messages (first byte; gymlib uses 1..8, the bridge 0xB1 / 0xB2)
 +constexpr uint8_t kLinkDelegate = 0xC1, kLinkRefoundAsk = 0xC4, kLinkRefoundSig = 0xC5, kLinkRefoundGenesis = 0xC6;
-+constexpr uint8_t kLinkFirst = 0xC1, kLinkLast = 0xC6;
++constexpr uint8_t kLinkFight = 0xC7;  // INVITE TO FIGHT: u8 kind, u64 nonce, u8 rc, from[32], to[32], u8 n, n x (u32 ip, u16 port)
++constexpr uint64_t kOgPrevMs = 25ull * 60 * 1000;  // a listing lives 20 minutes
++constexpr uint8_t kLinkFirst = 0xC1, kLinkLast = 0xC7;
 +}  // namespace
 +
 +struct VgOpenGym;  // M5 open gyms (end of file)
@@ -10683,6 +10804,31 @@ index 0000000000000000000000000000000000000000..fa4d37013b4e6d533b369206e6e5cb6e
 +  // SEARCH GYMS failed until the next listing renewal, and each renewal dropped the player's code).
 +  std::unique_ptr<net::InviteHost> og_invite;
 +  std::set<net::ConnId> ogjoins_done;
++  // The listing's earlier codes: a code brings in 5 players at most, so the host lists a new one in time.
++  // Players who still see the old listing get in with the joins its code has left.
++  struct OgPrev {
++    std::unique_ptr<net::InviteHost> h;
++    std::set<net::ConnId> done;
++    std::string code;
++    uint64_t until = 0, next_check = 0;
++  };
++  std::string og_code;
++  std::vector<OgPrev> og_prev;
++  void drop_og_prev(size_t i) {  // with mx held
++    og_prev[i].h->stop();
++    og_prev.erase(og_prev.begin() + std::ptrdiff_t(i));
++  }
++  // INVITE TO FIGHT (0xC7)
++  std::vector<VgFightMsg> fight_in;
++  struct FightPass {  // messages between two members not connected to each other, passed on by the next tick
++    PubKey from, to;
++    uint8_t kind;
++    uint64_t nonce;
++    Bytes req;
++  };
++  std::vector<FightPass> fight_pass;
++  bool fight_busy = false;
++  uint64_t fight_waiting = 0;
 +  // member answering (0xC1): this member answers a code delegated by the inviter
 +  std::unique_ptr<net::InviteHost> member_host;
 +  std::set<net::ConnId> mjoins_done;
@@ -10745,6 +10891,10 @@ index 0000000000000000000000000000000000000000..fa4d37013b4e6d533b369206e6e5cb6e
 +        og_invite->on_events(ev);
 +        og_invite->tick();
 +      }
++      for (auto& p : og_prev) {
++        p.h->on_events(ev);
++        p.h->tick();
++      }
 +      if (join) {
 +        join->on_events(ev);
 +        join->tick();
@@ -10773,7 +10923,7 @@ index 0000000000000000000000000000000000000000..fa4d37013b4e6d533b369206e6e5cb6e
 +    }
 +    if (ch->connect(cands, id, nullptr)) st.connects++;
 +  }
-+  bool handle_link(const PubKey& from, const Bytes& req, Bytes& resp);  // 0xC1..0xC6
++  bool handle_link(const PubKey& from, const Bytes& req, Bytes& resp);  // 0xC1..0xC7
 +  std::vector<PubKey> installs_of(const PubKey& identity) {
 +    std::vector<PubKey> out;
 +    for (auto& inst : ch->reachable_peers())
@@ -10843,6 +10993,7 @@ index 0000000000000000000000000000000000000000..fa4d37013b4e6d533b369206e6e5cb6e
 +    g->host.reset();
 +    if (g->og_invite) g->og_invite->stop();  // gymfix r120
 +    g->og_invite.reset();
++    while (!g->og_prev.empty()) g->drop_og_prev(0);
 +    g->join.reset();
 +    g->ch.reset();
 +  }
@@ -10866,6 +11017,35 @@ index 0000000000000000000000000000000000000000..fa4d37013b4e6d533b369206e6e5cb6e
 +  g->pump_fn = fn;
 +  g->pump_ctx = ctx;
 +}
++
++namespace {
++Bytes FightBytes(int kind, uint64_t nonce, int rc, const PubKey& from, const PubKey& to, const std::vector<net::Addr>& own) {
++  Writer w;
++  w.u8(kLinkFight);
++  w.u8(uint8_t(kind));
++  w.u64(nonce);
++  w.u8(uint8_t(int8_t(rc)));
++  w.h(from);
++  w.h(to);
++  w.u8(uint8_t(own.size()));
++  for (auto& a : own) {
++    w.u32(a.v4u32());
++    w.u16(a.port);
++  }
++  return w.data();
++}
++int FightRequest(VgNet* g, const PubKey& id, const Bytes& req) {
++  int rc = 0;
++  for (auto& inst : g->installs_of(id)) {
++    Bytes resp;
++    if (!g->ch->request(inst, req, resp)) rc = rc ? rc : -1;
++    else if (resp.size() != 1 || resp[0] > 3) rc = -2;
++    else rc = resp[0];
++    if (rc == 1) break;
++  }
++  return rc;
++}
++}  // namespace
 +
 +void vg_net_tick(VgNet* g) {
 +  if (!g) return;
@@ -10934,9 +11114,10 @@ index 0000000000000000000000000000000000000000..fa4d37013b4e6d533b369206e6e5cb6e
 +  uint32_t mj = 0;
 +  {
 +    Lk l(g->mx);
-+    for (int k = 0; k < 3; ++k) {  // gymfix r120: k 2 = the open-gym listing's invite
-+      net::InviteHost* h = k == 2 ? g->og_invite.get() : k ? g->member_host.get() : g->host.get();
-+      std::set<net::ConnId>& done = k == 2 ? g->ogjoins_done : k ? g->mjoins_done : g->joins_done;
++    // gymfix r120: k 2 = the open-gym listing's invite; from 3 = its earlier codes
++    for (size_t k = 0; k < 3 + g->og_prev.size(); ++k) {
++      net::InviteHost* h = k > 2 ? g->og_prev[k - 3].h.get() : k == 2 ? g->og_invite.get() : k ? g->member_host.get() : g->host.get();
++      std::set<net::ConnId>& done = k > 2 ? g->og_prev[k - 3].done : k == 2 ? g->ogjoins_done : k ? g->mjoins_done : g->joins_done;
 +      if (!h) continue;
 +      for (auto& j : h->joins())
 +        if (done.insert(j.conn).second) {
@@ -10952,6 +11133,25 @@ index 0000000000000000000000000000000000000000..fa4d37013b4e6d533b369206e6e5cb6e
 +  for (auto& p : joins) {
 +    if (vg_submit_event(g->node, p.data(), p.size()) == 1) g->st.joins_in++;
 +    g->next_policy = 0;
++  }
++  for (size_t i = g->og_prev.size(); i-- > 0;) {  // earlier listing codes: revoked, used up or old = closed
++    auto& p = g->og_prev[i];
++    if (t >= p.next_check) {
++      p.next_check = t + 1000;
++      const int uses = vg_invite_uses(g->node, p.code.c_str(), nullptr);
++      if (uses < 0) p.until = t;
++      else if (uses >= int(gym::kJoinsPerInvite)) p.until = std::min(p.until, t + 10000);  // the last joiner's answer goes out first
++    }
++    if (t < p.until) continue;
++    Lk l(g->mx);
++    g->drop_og_prev(i);
++  }
++  if (!g->fight_pass.empty()) {  // INVITE TO FIGHT: one passed-on message per tick (outside the serving path)
++    const VgNet::FightPass p = g->fight_pass.front();
++    g->fight_pass.erase(g->fight_pass.begin());
++    const int rc = FightRequest(g, p.to, p.req);
++    if (rc != 1 && (p.kind == VG_FIGHT_ASK || p.kind == VG_FIGHT_ACCEPT))
++      FightRequest(g, p.from, FightBytes(VG_FIGHT_RESULT, p.nonce, rc, p.to, p.from, {}));
 +  }
 +  if (g->rf_try_due) {  // re-found: try the genesis with the signatures collected so far
 +    g->rf_try_due = false;
@@ -11119,6 +11319,61 @@ index 0000000000000000000000000000000000000000..fa4d37013b4e6d533b369206e6e5cb6e
 +      member_host->set_member_answering(true, fresh);
 +      mjoins_done.clear();
 +      resp[0] = member_host->start() ? 1 : 0;
++      return true;
++    }
++    case kLinkFight: {  // INVITE TO FIGHT: only from a member; the player decides (venom_online_gyms.cpp)
++      VgFightMsg m{};
++      PubKey from, to, self;
++      m.kind = r.u8();
++      m.nonce = r.u64();
++      m.rc = int8_t(r.u8());
++      from = r.h();
++      to = r.h();
++      const uint8_t n = r.u8();
++      auto put = [&m](uint32_t ip, uint16_t port) {
++        if (m.n >= VG_FIGHT_ADDRS || !ip || !port) return;
++        m.ip[m.n] = ip;
++        m.port[m.n++] = port;
++      };
++      // The address this member's gym connection uses now goes first.
++      if (from == from_id) {
++        Lk l(mx);
++        const net::ConnId c0 = s->tunnel.find(from_id, net::Purpose::GymMember, nd.gym());
++        if (const net::ConnInfo* ci = c0 ? s->tunnel.info(c0) : nullptr;
++            ci && ci->path.kind == net::PathKind::Direct && ci->path.addr.family == 4)
++          put(ci->path.addr.v4u32(), ci->path.addr.port);
++      }
++      for (uint8_t i = 0; i < n && r.ok(); ++i) {
++        const uint32_t ip = r.u32();
++        put(ip, r.u16());
++      }
++      vg_identity(node, self.b.data());
++      auto active = [&nd](const PubKey& id) {
++        auto it = nd.official().members.find(id);
++        return it != nd.official().members.end() && !it->second.banned && !it->second.left;
++      };
++      if (!r.finish() || !m.nonce || m.kind < VG_FIGHT_ASK || m.kind > VG_FIGHT_RESULT || !active(from_id) || !active(from))
++        return true;
++      if (to != self) {  // pass on, one step only
++        if (from != from_id || m.kind == VG_FIGHT_RESULT || !active(to) || fight_pass.size() >= 16 || installs_of(to).empty())
++          return true;
++        fight_pass.push_back({from, to, m.kind, m.nonce, req});
++        resp[0] = 1;
++        return true;
++      }
++      std::memcpy(m.from, from.b.data(), 32);
++      if (m.kind == VG_FIGHT_ASK && fight_busy) {
++        resp[0] = 2;
++        return true;
++      }
++      if ((m.kind == VG_FIGHT_ACCEPT || m.kind == VG_FIGHT_DECLINE) && m.nonce != fight_waiting) {
++        resp[0] = 3;
++        return true;
++      }
++      if (fight_in.size() >= 16) return true;
++      if (m.kind == VG_FIGHT_ASK) fight_busy = true;  // one question at a time; the gym tick sets it again
++      fight_in.push_back(m);
++      resp[0] = 1;
 +      return true;
 +    }
 +    case kLinkRefoundAsk: {  // the most senior member asks us to sign; the player decides (RE-FOUND row)
@@ -11335,6 +11590,47 @@ index 0000000000000000000000000000000000000000..fa4d37013b4e6d533b369206e6e5cb6e
 +  return ok ? 1 : 0;
 +}
 +
++int vg_net_fight_send(VgNet* g, const uint8_t identity[32], int kind, uint64_t nonce) {
++  if (!g || !identity || !nonce) return 0;
++  PubKey id, self;
++  std::memcpy(id.b.data(), identity, 32);
++  vg_identity(g->node, self.b.data());
++  std::vector<net::Addr> own;
++  if (kind == VG_FIGHT_ASK || kind == VG_FIGHT_ACCEPT) {
++    Lk l(g->mx);
++    for (auto& c : g->s->gather.candidates())  // the relay mailbox (last, 240.0.0.0/5) is one of them
++      if (c.addr.family == 4 && c.addr.port) own.push_back(c.addr);
++  }
++  if (own.size() > VG_FIGHT_ADDRS - 1) own.erase(own.begin() + (VG_FIGHT_ADDRS - 2), own.end() - 1);
++  const Bytes req = FightBytes(kind, nonce, 0, self, id, own);
++  if (kind == VG_FIGHT_ASK) g->fight_waiting = nonce;  // the answer may arrive while the request returns
++  if (!g->installs_of(id).empty()) return FightRequest(g, id, req);
++  // Not connected to that member: through the gym's host, else up to two other members.
++  auto v = std::make_unique<VgView>();
++  PubKey host{};
++  if (vg_view(g->node, 0, v.get())) std::memcpy(host.b.data(), v->host_identity, 32);
++  int rc = FightRequest(g, host, req);
++  int tries = 0;
++  for (auto& via : g->reachable_identities()) {
++    if (rc == 1 || tries >= 2) break;
++    if (via == host || via == self) continue;
++    ++tries;
++    rc = FightRequest(g, via, req);
++  }
++  return rc == 1 ? 1 : 0;
++}
++int vg_net_fight_take(VgNet* g, VgFightMsg* m) {
++  if (!g || !m || g->fight_in.empty()) return 0;
++  *m = g->fight_in.front();
++  g->fight_in.erase(g->fight_in.begin());
++  return 1;
++}
++void vg_net_fight_state(VgNet* g, int busy, uint64_t waiting) {
++  if (!g) return;
++  g->fight_busy = busy != 0 || !g->fight_in.empty();
++  g->fight_waiting = waiting;
++}
++
 +// gymfix r120: the open-gym listing's public invite (its own InviteHost; not delegated to members).
 +// code null: stop it.
 +int vg_net_open_gym_invite(VgNet* g, const char* code, const char* gym_name) {
@@ -11343,6 +11639,7 @@ index 0000000000000000000000000000000000000000..fa4d37013b4e6d533b369206e6e5cb6e
 +    Lk l(g->mx);
 +    if (g->og_invite) g->og_invite->stop();
 +    g->og_invite.reset();
++    while (!g->og_prev.empty()) g->drop_og_prev(0);
 +    return 1;
 +  }
 +  net::InviteCode ic;
@@ -11358,7 +11655,13 @@ index 0000000000000000000000000000000000000000..fa4d37013b4e6d533b369206e6e5cb6e
 +  oi.expires = oi.created + net::kInviteLifePublicMs;
 +  oi.gym_payload = std::move(payload);
 +  Lk l(g->mx);
-+  if (g->og_invite) g->og_invite->stop();
++  if (g->og_invite && g->og_invite->running() && g->og_code != code) {
++    if (g->og_prev.size() >= 4) g->drop_og_prev(0);
++    g->og_prev.push_back({std::move(g->og_invite), std::move(g->ogjoins_done), g->og_code, g->now() + kOgPrevMs, 0});
++  } else if (g->og_invite) {
++    g->og_invite->stop();
++  }
++  g->og_code = code;
 +  g->og_invite = std::make_unique<net::InviteHost>(*g->s, std::move(oi));
 +  g->ogjoins_done.clear();
 +  return g->og_invite->start() ? 1 : 0;
@@ -11891,10 +12194,10 @@ index 0000000000000000000000000000000000000000..fa4d37013b4e6d533b369206e6e5cb6e
 +}  // extern "C"
 diff --git a/src/kernel/xam/venom_gym_netlink_abi.h b/src/kernel/xam/venom_gym_netlink_abi.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..77aac2658d4069a201f2d207e6d467b60c1fa181
+index 0000000000000000000000000000000000000000..7b171b60d0b2994a867cc3c47c84cd28dafd7ab6
 --- /dev/null
 +++ b/src/kernel/xam/venom_gym_netlink_abi.h
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,159 @@
 +/**
 + * @file        venom_gym_netlink_abi.h
 + * @brief       Venom Online M3+M4 (m34): C ABI of the gym node's network link on M3's NetStack.
@@ -12023,6 +12326,27 @@ index 0000000000000000000000000000000000000000..77aac2658d4069a201f2d207e6d467b6
 +int vg_net_open_gym_partial(VgNet* g, VgSink* out);
 +/* gymfix r120: the open-gym listing's public invite, apart from the player's codes (code null: stop) */
 +int vg_net_open_gym_invite(VgNet* g, const char* code, const char* gym_name); /* gymfix r120: results so far (1 running, 2 done, -1 none) */
++/* INVITE TO FIGHT between two gym members without a 1v1 link: the question, its answer and both sides'
++ * addresses travel over the gym channel (message 0xC7). Then both sides open the fight link. Two members
++ * are often not connected to each other (addresses are published every 30 minutes): the gym's host, or
++ * another member connected to both, then passes the message on and reports back what became of it. */
++enum { VG_FIGHT_ASK = 1, VG_FIGHT_ACCEPT = 2, VG_FIGHT_DECLINE = 3, VG_FIGHT_CANCEL = 4, VG_FIGHT_RESULT = 5 };
++#define VG_FIGHT_ADDRS 12
++typedef struct VgFightMsg {
++  uint8_t kind;     /* VG_FIGHT_* */
++  uint8_t from[32]; /* the member's identity (the fight link authenticates it again) */
++  int8_t rc;        /* VG_FIGHT_RESULT: a passed-on message was not delivered; values as vg_net_fight_send */
++  uint64_t nonce;   /* the asking side's number for this request */
++  uint32_t n;
++  uint32_t ip[VG_FIGHT_ADDRS]; /* IPv4, host order */
++  uint16_t port[VG_FIGHT_ADDRS];
++} VgFightMsg;
++/* 1 = delivered or passed on, 2 = that player is busy, 3 = the request is over, 0 = not reachable on the gym channel,
++ * -1 = no answer, -2 = that player's Venom does not know the message (older version). */
++int vg_net_fight_send(VgNet* g, const uint8_t identity[32], int kind, uint64_t nonce);
++int vg_net_fight_take(VgNet* g, VgFightMsg* m); /* 1 = the next received message */
++/* busy: requests are answered "busy"; waiting: the nonce of our open request (0 = none). */
++void vg_net_fight_state(VgNet* g, int busy, uint64_t waiting);
 +int vg_net_open_gym_debug(VgNet* g, char* buf, size_t cap); /* r54 diagnostics: one line */
 +/* r80: open gyms on the LAN beacon (venom_online_net LanDiscovery). which 0 = offers, 1 = watch. */
 +int vg_net_og_lan_ihs(VgNet* g, int which, uint8_t (*out)[20], int cap);
@@ -12035,10 +12359,10 @@ index 0000000000000000000000000000000000000000..77aac2658d4069a201f2d207e6d467b6
 +#endif
 diff --git a/src/kernel/xam/venom_online.cpp b/src/kernel/xam/venom_online.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..3de305980c3c4e2e6a266bc4092109be8d683ab8
+index 0000000000000000000000000000000000000000..157b6118c89a23bcfc54ef4b83f0a415786aa56b
 --- /dev/null
 +++ b/src/kernel/xam/venom_online.cpp
-@@ -0,0 +1,1409 @@
+@@ -0,0 +1,1417 @@
 +/**
 + * @file        venom_online.cpp
 + * @brief       Venom Online M1: the virtual Live layer [B]. See venom_online.h.
@@ -12082,6 +12406,7 @@ index 0000000000000000000000000000000000000000..3de305980c3c4e2e6a266bc4092109be
 +#include <rex/system/xtypes.h>
 +
 +#include "venom_online_crypto.h"
++#include "venom_online_username.h"
 +#include "venom_online_peer.h"
 +#include "venom_online_m3_core.h"
 +
@@ -12135,7 +12460,7 @@ index 0000000000000000000000000000000000000000..3de305980c3c4e2e6a266bc4092109be
 +// 0x002B40D2 for both ends), so the host took the guest for itself and never connected
 +// (sub_82646E40 -> sub_82644D78). Online, the name the game reads is made unique per identity.
 +REXCVAR_DEFINE_STRING(venom_online_name, "", "Venom/Online",
-+                      "Online name base (empty = the profile name); 4 hex digits of the identity "
++                      "Online name base (empty = the player's username, else the profile name); 4 hex digits of the identity "
 +                      "public key are always appended (max 15 characters, the base is shortened)");
 +REXCVAR_DEFINE_UINT32(venom_online_peer_source, 0, "Venom/Online",
 +                      "Source address of the linked fight peer's game datagrams: 0 = the XLSP service "
@@ -12873,12 +13198,15 @@ index 0000000000000000000000000000000000000000..3de305980c3c4e2e6a266bc4092109be
 +  auto allowed = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == ' '; };
 +  for (char c : std::string(REXCVAR_GET(venom_online_name)))
 +    if (allowed(c)) base.push_back(c);
++  // The player's username (FRIENDS > SETTINGS, or asked when Online is first turned on).
++  if (base.empty())
++    base = username::Load(REX_KERNEL_STATE()->emulator()->user_data_root() / "venom-online" / "username.txt").name;
 +  if (base.empty())
 +    for (char c : profile)
 +      if (allowed(c)) base.push_back(c);
 +  if (base.empty()) base = "User";
 +  if (base.size() > 11) base.resize(11);
-+  cached = base + fmt::format("{:02x}{:02x}", pub[0], pub[1]);
++  cached = username::WithTag(base, pub[0], pub[1]);
 +  Log("online name: " + cached + " (profile name \"" + profile + "\" unchanged; saves keep it)");
 +  return cached;
 +}
@@ -13176,6 +13504,10 @@ index 0000000000000000000000000000000000000000..3de305980c3c4e2e6a266bc4092109be
 +        // and the first words behind each pointer in it are logged for the gym-channel invite bridge.
 +        if (message == 0x00050002)
 +          if (const uint8_t* b = Guest(buffer_ptr, 0x28)) {
++            // Who is invited: block +0 -> request, request +0x18 -> {u32 0, u32 count, u64 xuid[count], text}.
++            if (const uint8_t* q = Guest(LoadBE32(b), 0x1C))
++              if (const uint8_t* z = Guest(LoadBE32(q + 0x18), 16); z && LoadBE32(z + 4) >= 1 && LoadBE32(z + 4) <= 100)
++                InviteToFight(LoadBE64(z + 8));
 +            Log(fmt::format("XOnline task 0x50002 block: {}", crypto::ToHex(b, 0x28)));
 +            // r100: the first word is a 4K-heap pointer (0x3017xxxx, UX99), below the old 0x40000000
 +            // floor; dump every word >= 0x10000000 (128 bytes) and one level of pointers behind it.
@@ -13450,10 +13782,10 @@ index 0000000000000000000000000000000000000000..3de305980c3c4e2e6a266bc4092109be
 +}
 diff --git a/src/kernel/xam/venom_online.h b/src/kernel/xam/venom_online.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..f011461f9ec1fb5cbe04850d07409c20f6c5ed10
+index 0000000000000000000000000000000000000000..2a7bbd53d901db20b06c08509ac0c305c0d80559
 --- /dev/null
 +++ b/src/kernel/xam/venom_online.h
-@@ -0,0 +1,255 @@
+@@ -0,0 +1,257 @@
 +/**
 + * @file        venom_online.h
 + * @brief       Venom Online M1: the virtual Live layer [B] (design v21 section 3.1).
@@ -13668,6 +14000,8 @@ index 0000000000000000000000000000000000000000..f011461f9ec1fb5cbe04850d07409c20
 +  bool online = false;
 +};
 +std::vector<GymFriend> GymFriends();  // venom_online_gyms.cpp; takes the gym mutex (friends build: + friends)
++// The game's "Invite to Fight" (XOnline task 0x50002): the invited player's online XUID. Any thread, no lock.
++void InviteToFight(uint64_t xuid);  // venom_online_gyms.cpp
 +// Friends build (venom_online_gyms.cpp): a fight link's HELLO verified (recent opponents, friend codes).
 +void FriendsOnLinkHello(const std::array<uint8_t, 32>& peer, const std::string& name, bool via_invite);
 +// Friends build: this player's roles on a trusted-gym quick-match link (venom_online_gyms.cpp).
@@ -14853,10 +15187,10 @@ index 0000000000000000000000000000000000000000..0c2e1b665446cabbe57c292a500c328b
 +{"venom_input_trace", CvarClass::kResearch, "", "fnc_hooks.cpp"},
 diff --git a/src/kernel/xam/venom_online_gyms.cpp b/src/kernel/xam/venom_online_gyms.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5fefcc0770
+index 0000000000000000000000000000000000000000..ed9408ffa2249d223cec4e6e702c8dff2ce9476e
 --- /dev/null
 +++ b/src/kernel/xam/venom_online_gyms.cpp
-@@ -0,0 +1,2850 @@
+@@ -0,0 +1,3234 @@
 +/**
 + * @file        venom_online_gyms.cpp
 + * @brief       Venom Online M4: runtime glue for Gym Leagues — the gym node (gymlib via the gym
@@ -14912,8 +15246,10 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +#include <rex/ui/imgui_dialog.h>
 +#include <rex/ui/windowed_app_context.h>
 +#include <imgui.h>
++#include <imgui_internal.h>  // PlatformImeData (text input for the text entry)
 +
 +#include "venom_blaze_gyms.h"
++#include "venom_online_peer.h"
 +#include "netlib/invite.h"
 +#include "venom_gym_abi.h"
 +#include "venom_gym_netlink_abi.h"
@@ -14924,7 +15260,9 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +extern "C" int VenomOnline_M5Verify(const char* recording_path, int source, const uint8_t* requester32);
 +extern "C" int VenomOnline_M5Busy();
 +#include "venom_online_crypto.h"
++namespace venom::blaze { int FightSkillLimit(); }  // venom_blaze_gm.cpp
 +#include "venom_online_net.h"
++#include "venom_online_username.h"
 +
 +REXCVAR_DEFINE_BOOL(venom_online_gyms, true, "Venom/Online",
 +                    "Gym Leagues behind Clubs / ClubSeason / ContentPush (only with venom_online=true)");
@@ -14952,9 +15290,22 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +  kRowSelect = 316, kRowAddBackup = 317, kRowClearBackups = 318, kRowRelease = 319, kRowNewCode = 320,
 +  kRowRevoke = 321, kRowCreatorTransfer = 322, kRowRenounce = 323, kRowReclaim = 324, kRowDispute = 325,
 +  kRowRule = 326, kRowReadmit = 327, kRowRefound = 328, kRowVerify = 329 /* M5 */, kRowFirst = 301,
-+  kRowLast = 329
++  kRowSkillLimit = 330 /* skill point limit */, kRowLast = 330
 +};
 +constexpr int kPress = 1000;
++// SKILL POINT LIMIT (row 330): gym setting 12, set by the host. Labels 70, 80 ... 210, then 220 = the game's own
++// total (no limit). A new online boxer starts with 48 to 60 points, so 70 always leaves some to spend.
++constexpr uint32_t kSettingSkillLimit = 12;
++constexpr int kSkillLimitMin = 70, kSkillLimitStep = 10, kSkillLimitGame = 220;
++constexpr int kSkillLimitLabels = (kSkillLimitGame - kSkillLimitMin) / kSkillLimitStep + 1;
++int SkillLimitOf(const VgView& v) {  // 0 = no limit (also for a value no Venom host writes)
++  const int64_t s = v.settings[kSettingSkillLimit];
++  return v.has_gym && s >= kSkillLimitMin && s < kSkillLimitGame ? int(s) : 0;
++}
++int SkillLimitLabel(const VgView& v) {
++  const int limit = SkillLimitOf(v);
++  return limit ? (limit - kSkillLimitMin) / kSkillLimitStep : kSkillLimitLabels - 1;
++}
 +// Visibility masks (VenomOnline_GymVariant). ONLINE: bit0 in a gym. GYM: bit0 in a gym, bit1 host or
 +// GM, bit2 creator, bit3 dispute waiting, bit4 lost key to re-admit, bit5 re-found offered or needed.
 +// M5: bit6 a pending / disputed fight exists that this player may verify (host or eligible verifier).
@@ -15011,6 +15362,10 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +  size_t kb_max = 0;
 +  int kb_result = 0;  // 0 open / none, 1 done, 2 cancelled
 +  bool kb_upper = true;
++  // Username entry: the same text entry, but the answer goes to FinishUsernameLocked, not to the game.
++  bool kb_username = false, username_then_online = false;
++  std::string kb_error;
++  uint64_t kb_typed_ms = 0;  // last PC keyboard key in the text entry (its pad buttons are ignored)
 +  bool consent_loaded = false;        // <user data>\venom-online\consent.txt (first-time notice)
 +  std::string restart_text;           // kRestart body (composed by the title)
 +  std::atomic<int> restart_request{0};  // RESTART NOW or a completed hold; taken by the title
@@ -15037,12 +15392,35 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +// directory, which a host that quits cannot clear); its public code is kept for 20 hours (public
 +// invites live 24 h) on its own invite host, apart from the player's own codes.
 +uint64_t NowMs(void*);
++uint64_t SteadyMs();
 +uint64_t g_og_next = 0;
 +bool g_og_on = false;
 +std::string g_og_name;  // gymfix r120: the name in the current listing (rebuilt when it changes)
 +std::string g_og_code;  // gymfix r120: the listing's public code, kept across renewals
 +uint64_t g_og_code_t = 0;
++// The game's PUBLIC GYM setting (ClubSettings acceptance flags CLAF, bit 2: seen in the stored record when
++// the host switches it: No 0x0B, Yes 0x0F). It is read with the host's own pending change, so it counts at
++// once. Yes: joins need no approval. No: they do, unless AUTO-ACCEPT JOINS is on. Both are listed.
++void PublicGymTickLocked(GymRuntime& r) {
++  static uint64_t next = 0;
++  static int last = -1;
++  const uint64_t t = SteadyMs();
++  if (!r.node || t < next) return;
++  next = t + 1000;
++  bool open = false;
++  auto v = std::make_unique<VgView>();
++  if (vg_view(r.node, 1, v.get()) && v->has_gym && v->is_host && v->settings_len) {
++    using namespace ::venom::blaze;
++    Value rec;
++    if (DecodeTdf(v->settings_blob, v->settings_len, &rec, DecodeLimits{}, nullptr))
++      if (const Value* cs = rec.Get(Tag("CSET"))) open = (cs->GetInt(Tag("CLAF"), 0) & 4) != 0;
++  }
++  vg_set_open_joins(r.node, open);
++  if (last != int(open)) LogG(open ? "public gym: joins need no approval" : "not the host of a public gym: joins need approval or AUTO-ACCEPT JOINS");
++  last = open;
++}
 +void OpenGymHostTickLocked(GymRuntime& r) {
++  PublicGymTickLocked(r);
 +  const uint64_t t = NowMs(nullptr);
 +  const auto id = simid::Current();
 +  static int why_last = -1;  // r56 diagnostics: log each change of the reason the gym is (not) listed
@@ -15076,14 +15454,25 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +    char dbg[512];
 +    if (vg_net_open_gym_debug(r.net, dbg, sizeof dbg)) LogG(std::string("open gym host: ") + dbg);
 +  }
-+  if (g_og_on && t < g_og_next && g_og_name == v->gym_name) return;
++  // The gym's rules let one code bring in 5 players. A new code is listed while the old one still has joins
++  // left (the old one keeps working for players who see the old listing), so the gym stays open to everybody.
++  static uint64_t uses_next = 0;
++  bool renew = false;
++  if (g_og_on && !g_og_code.empty() && t >= uses_next) {
++    uses_next = t + 1000;
++    int waiting = 0;
++    const int uses = vg_invite_uses(r.node, g_og_code.c_str(), &waiting);
++    renew = uses < 0 || uses >= 3 || (uses + waiting >= 3 && t >= g_og_code_t + 60000);
++    if (renew) LogG(fmt::format("open gym: new public code ({} joins on the old one, {} waiting)", uses, waiting));
++  }
++  if (g_og_on && !renew && t < g_og_next && g_og_name == v->gym_name) return;
 +  std::vector<uint8_t> inv, listing;
 +  auto put = [](void* c, const uint8_t* p, size_t n) {
 +    auto* b = static_cast<std::vector<uint8_t>*>(c);
 +    b->insert(b->end(), p, p + n);
 +  };
 +  VgSink is{&inv, put}, ls{&listing, put};
-+  const bool new_code = !g_og_on || g_og_code.empty() || t >= g_og_code_t + 20ull * 3600 * 1000;
++  const bool new_code = !g_og_on || renew || g_og_code.empty() || t >= g_og_code_t + 20ull * 3600 * 1000;
 +  if (new_code || g_og_name != v->gym_name) {
 +    std::string code = g_og_code;
 +    if (new_code) {
@@ -15483,6 +15872,12 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +  o << "VENOM_ONLINE_CONSENT_1\nphoto_faces=" << (r.photo ? 1 : 0) << "\n";
 +}
 +
++// ---- username (venom_online_username.h): <user data>\venom-online\username.txt. The game reads the online name
++// once at its start, so a change shows from the next start.
++fs::path UsernamePath() {
++  return REX_KERNEL_STATE()->emulator()->user_data_root() / "venom-online" / "username.txt";
++}
++
 +}  // namespace
 +}  // namespace rex::kernel::xam::venom_online
 +extern "C" int VenomOnline_GymPanelText(char* buf, int len);
@@ -15493,6 +15888,9 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +void Open1v1InviteLocked(GymRuntime& r);
 +void Tick1v1Locked(GymRuntime& r);
 +void ShowPopup(GymRuntime& r, Popup p);
++void OpenUsernameLocked(GymRuntime& r, bool then_online);
++void FinishUsernameLocked(GymRuntime& r, bool done);
++bool AskUsernameFirstLocked(GymRuntime& r);
 +struct Nav;
 +// Friends build (online-research\FRIENDS_ONLY_DESIGN.md): below, after ShowPopup.
 +void DrawFriendsLocked(GymRuntime& r, Nav& n, uint32_t edges, float scale);
@@ -15595,6 +15993,18 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +  ImGui::Spacing();
 +}
 +
++// With no controller connected the PC keyboard plays the pad (letters are pad buttons too): while a name
++// is typed, the same key must not also press a button. The arrow keys still move the selection.
++bool TypingInTextEntry(const ImGuiIO& io, GymRuntime& r) {
++  if (r.popup != Popup::kKeyboard) return false;
++  bool key = !io.InputQueueCharacters.empty();
++  for (int k = ImGuiKey_NamedKey_BEGIN; !key && k < ImGuiKey_GamepadStart; ++k)
++    key = k != ImGuiKey_LeftArrow && k != ImGuiKey_RightArrow && k != ImGuiKey_UpArrow && k != ImGuiKey_DownArrow &&
++          ImGui::IsKeyDown(ImGuiKey(k));
++  if (key) r.kb_typed_ms = SteadyMs();
++  return SteadyMs() - r.kb_typed_ms < 250;
++}
++
 +class VenomPopup final : public rex::ui::ImGuiDialog {
 + public:
 +  explicit VenomPopup(rex::ui::ImGuiDrawer* d) : ImGuiDialog(d) {}
@@ -15611,7 +16021,7 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +      DrawFriendsHint(io, r, scale);
 +      return;
 +    }
-+    const uint32_t edges = io.WantTextInput ? 0u : r.pad_edges;  // typing in a text box: keys are text
++    const uint32_t edges = (io.WantTextInput && r.popup != Popup::kKeyboard) || TypingInTextEntry(io, r) ? 0u : r.pad_edges;  // typing in a text box: keys are text
 +    r.pad_edges = 0;
 +    const uint64_t now = SteadyMs();
 +    Nav n{r, edges, now - r.popup_opened_ms >= 500};
@@ -15659,9 +16069,11 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +            r.notice_accepted = true;
 +            r.photo = r.photo_check;
 +            SaveConsentLocked(r);
-+            r.next_start = 1;
 +            ClosePopup(r);
-+            MarkRowDirty(kRowOnline);  // the title saves venom_online=true and asks about the restart
++            if (!AskUsernameFirstLocked(r)) {
++              r.next_start = 1;
++              MarkRowDirty(kRowOnline);  // the title saves venom_online=true and asks about the restart
++            }
 +            LogG(fmt::format("first-time notice accepted (photo faces {})", r.photo ? "on" : "off"));
 +          }
 +          ImGui::SameLine();
@@ -15676,6 +16088,7 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +          // ux-fix r29: the game's text entry. Pad: D-pad / stick move, A types the key, X deletes,
 +          // Y adds a space, Start = DONE, B = CANCEL. PC keyboard: type, Backspace, Enter, Esc.
 +          if (!r.kb_desc.empty()) ImGui::TextWrapped("%s", r.kb_desc.c_str());
++          const std::string text_before = r.kb_text;
 +          auto utf8_pop = [](std::string& s) {
 +            while (!s.empty()) {
 +              const unsigned char c = static_cast<unsigned char>(s.back());
@@ -15689,9 +16102,12 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +            return n;
 +          };
 +          auto add = [&](const std::string& t) {
++            if (r.kb_username && (t.size() != 1 || !username::Allowed(t[0]))) return;
 +            if (utf8_len(r.kb_text) + utf8_len(t) <= r.kb_max) r.kb_text += t;
 +          };
-+          // PC keyboard (not while the popup is still opening).
++          // PC keyboard (not while the popup is still opening). Typed characters only arrive while text input
++          // is on; ImGui's own text boxes switch it on, this entry has to ask for it each frame.
++          ImGui::GetCurrentContext()->PlatformImeData.WantTextInput = true;
 +          if (n.mouse_ok) {
 +            for (ImWchar wc : io.InputQueueCharacters) {
 +              if (wc < 0x20 || wc == 0x7F) continue;
@@ -15708,10 +16124,11 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +          ImGui::Text("%s_", r.kb_text.c_str());
 +          ImGui::PopStyleColor();
 +          ImGui::TextDisabled("%zu / %zu", utf8_len(r.kb_text), r.kb_max);
++          if (r.kb_username && !r.kb_error.empty()) ImGui::TextWrapped("%s", r.kb_error.c_str());
 +          ImGui::Spacing();
 +          static const char* const kRows[] = {"ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ-_.'", "1234567890"};
 +          for (int row = 0; row < 4; ++row) {
-+            for (int col = 0; col < 10; ++col) {
++            for (int col = 0; col < (r.kb_username && row == 2 ? 6 : 10); ++col) {
 +              char ch = kRows[row][col];
 +              if (!r.kb_upper && ch >= 'A' && ch <= 'Z') ch = char(ch - 'A' + 'a');
 +              const char label[2] = {ch, 0};
@@ -15734,11 +16151,14 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +          ImGui::TextDisabled("A: type   X: delete   Y: space   START: done   B: cancel");
 +          if (edges & 0x4000u) utf8_pop(r.kb_text);
 +          if (edges & 0x8000u) add(" ");
++          if (r.kb_text != text_before) r.kb_error.clear();
 +          if (edges & 0x0010u) done = true;
 +          if (edges & 0x2000u) cancel = true;
 +          if (n.mouse_ok && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter))) done = true;
 +          if (n.mouse_ok && ImGui::IsKeyPressed(ImGuiKey_Escape)) cancel = true;
-+          if (done || cancel) {
++          if (r.kb_username) {
++            if (done || cancel) FinishUsernameLocked(r, !cancel);
++          } else if (done || cancel) {
 +            r.kb_result = done ? 1 : 2;
 +            ClosePopup(r);
 +            LogG(fmt::format("text entry {} ({} characters)", done ? "done" : "cancelled", utf8_len(r.kb_text)));
@@ -15982,6 +16402,60 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +  r.sel_col = p == Popup::kNotice ? 1 : 0;
 +  if (p == Popup::kCodeEntry) r.sel_row = 4, r.sel_col = 1;  // PASTE: next to JOIN
 +  EnsureDialogs();
++}
++
++// ---------------------------------------------------------------- username entry
++void OpenUsernameLocked(GymRuntime& r, bool then_online) {
++  r.kb_title = "CHOOSE YOUR ONLINE USERNAME";
++  r.kb_desc = fmt::format("{} to {} letters, numbers or spaces. Other players see it.\n"
++                          "Venom adds 4 characters of your own at the end, so two players can use the same name.{}",
++                          username::kMin, username::kMax,
++                          then_online ? "\nCANCEL: go on without one. You can choose it later (hold BACK > SETTINGS)." : "");
++  r.kb_text = username::Load(UsernamePath()).name;
++  r.kb_max = username::kMax;
++  r.kb_result = 0;
++  r.kb_upper = true;
++  r.kb_error.clear();
++  r.kb_username = true;
++  r.username_then_online = then_online;
++  ShowPopup(r, Popup::kKeyboard);
++  LogG("username entry opened");
++}
++// Turning Online on for the first time: ask for a username before the restart question. False when the
++// player was asked before.
++bool AskUsernameFirstLocked(GymRuntime& r) {
++  if (Active() || username::Load(UsernamePath()).asked) return false;
++  OpenUsernameLocked(r, true);
++  return true;
++}
++void FinishUsernameLocked(GymRuntime& r, bool done) {
++  const bool then_online = r.username_then_online;
++  const std::string before = username::Load(UsernamePath()).name;
++  std::string name = before;
++  if (done) {
++    name = username::Clean(r.kb_text);
++    if (!username::Valid(name)) {
++      r.kb_error = fmt::format("Use at least {} letters or numbers.", username::kMin);
++      return;  // the entry stays open
++    }
++  }
++  if ((done || then_online) && !username::Save(UsernamePath(), name)) {
++    LogG("username could not be saved");
++    if (done) {
++      r.kb_error = "The username could not be saved. Check that the disk is not full.";
++      return;
++    }
++  }
++  r.kb_username = r.username_then_online = false;
++  ClosePopup(r);
++  LogG(done ? "username saved" : "username entry cancelled");
++  if (then_online) {
++    r.next_start = 1;
++    MarkRowDirty(kRowOnline);  // the title saves venom_online=true and shows the restart question
++  } else if (done && name != before) {
++    r.restart_text = "Your username is saved: " + name + "\n\nOther players see it after a restart.\n\nRestart now?";
++    ShowPopup(r, Popup::kRestart);
++  }
 +}
 +
 +// ---------------------------------------------------------------- Friends (friends build)
@@ -16377,7 +16851,206 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +  }
 +}
 +
++// ---- INVITE TO FIGHT (My Gym > Spar) for gym members without a 1v1 link. The game opens its fight lobby and
++// tells Xbox LIVE whom it invites (InviteToFight). Venom asks that member over the gym channel; after ACCEPT
++// both sides open a fight link with the addresses they exchanged, and the lobby's session goes over it as
++// with a 1v1 code. Nothing is accepted automatically; every way it can fail is told to the inviting player.
++constexpr uint64_t kGymAskMs = 60000, kGymConnectMs = 45000;
++struct GymFight {
++  enum { kNone, kWaiting /* for the answer */, kRequest /* we are asked */, kConnecting } st = kNone;
++  bool asked = false;   // we sent the invite
++  bool popup = false;   // kFightRequest shows this request
++  int answer = 0;       // the player's choice: 1 ACCEPT, 2 DECLINE
++  Pk pk{};
++  std::string name, note, connecting;  // note: a message waiting for a free screen
++  uint64_t nonce = 0, until = 0, next_try = 0;
++  std::vector<std::string> addrs;
++};
++GymFight& GF() {  // with R().m held
++  static GymFight g;
++  return g;
++}
++std::atomic<uint64_t> g_invite_xuid{0};
++
++void DrawGymFightLocked(GymRuntime& r, Nav& n, uint32_t edges) {
++  GymFight& g = GF();
++  ImGui::Text("%s from your gym wants to fight you now.", g.name.c_str());
++  ImGui::TextDisabled("Nothing starts unless you accept.");
++  ImGui::Spacing();
++  const bool yes = n.Item("ACCEPT", 0, 0);
++  ImGui::SameLine();
++  const bool no = n.Item("DECLINE", 0, 1) || (edges & 0x2000u);
++  if (!yes && !no) return;
++  g.answer = yes ? 1 : 2;  // sent by the gym thread
++  g.popup = false;
++  ClosePopup(r);
++}
++
++void EndGymFight(GymRuntime& r, const std::string& note) {
++  GymFight& g = GF();
++  if (g.popup && r.popup == Popup::kFightRequest) ClosePopup(r);
++  if (!g.connecting.empty() && r.popup == Popup::kMessage && r.message == g.connecting) ClosePopup(r);
++  LogG(fmt::format("gym fight with {}: {}", g.name, note.empty() ? std::string("done") : note));
++  g = GymFight{};
++  g.note = note;
++}
++std::string FightSendError(int rc, const std::string& who) {
++  switch (rc) {
++    case 0: return fmt::format("{} is not connected to your gym right now.\nBoth of you need Venom Online running.", who);
++    case 2: return fmt::format("{} is busy: in a fight, in another lobby, or answering another request.", who);
++    case -2: return fmt::format("{} has an older version of Venom that cannot take gym fight invites.\n"
++                                "Ask them to update, or use a 1v1 code (ONLINE > INVITE A FRIEND).", who);
++    default: return fmt::format("{} could not be reached. Try again in a moment.", who);
++  }
++}
++
++void StartGymFight(GymRuntime& r, uint64_t xuid, const peer::LinkNow& l) {
++  GymFight& g = GF();
++  auto v = std::make_unique<VgView>();
++  Pk pk{};
++  std::string name;
++  if (vg_view(r.node, 1, v.get()) && v->has_gym)
++    for (uint32_t i = 0; i < v->n_members && i < VG_MAX_MEMBERS; ++i) {
++      const VgMember& m = v->members[i];
++      Pk x;
++      std::memcpy(x.data(), m.id, 32);
++      if (m.banned || m.left || Eq32(m.id, v->self_identity) || OnlineXuidFor(AbOnlineFor(x)) != xuid) continue;
++      pk = x;
++      name = m.name[0] ? m.name : "This player";
++    }
++  if (name.empty()) return LogG(fmt::format("fight invite for {:016X}: not a member of this gym", xuid));
++  if (g.st != GymFight::kNone) {
++    if (g.asked && g.pk == pk) return;  // pressed again while waiting
++    vg_net_fight_send(r.net, g.pk.data(), g.asked ? VG_FIGHT_CANCEL : VG_FIGHT_DECLINE, g.nonce);
++    EndGymFight(r, "");
++  }
++  if (l.up && !l.refused) {
++    if (l.peer == pk && l.we_host) return LogG("fight invite: already linked, sent over that link");
++    g.note = l.peer == pk ? fmt::format("You are still connected to {}'s last fight.\nTry again in a few seconds, or let them invite you.", name)
++                          : fmt::format("{} was not invited: you are still connected to another player.", name);
++    return;
++  }
++  g = GymFight{};
++  g.asked = true;
++  g.pk = pk;
++  g.name = name;
++  crypto::Random(&g.nonce, 8);
++  g.nonce |= 1;
++  g.st = GymFight::kWaiting;
++  const int rc = vg_net_fight_send(r.net, pk.data(), VG_FIGHT_ASK, g.nonce);
++  LogG(fmt::format("fight invite to gym member {}: {}", name, rc == 1 ? "asked" : fmt::format("not asked ({})", rc)));
++  if (rc != 1) return EndGymFight(r, FightSendError(rc, name));
++  g.until = SteadyMs() + kGymAskMs;
++}
++
++void GymFightTickLocked(GymRuntime& r) {  // gym thread, with r.m held
++  static uint64_t next = 0;
++  uint64_t now = SteadyMs();
++  if (now < next || !r.net || !r.node) return;
++  next = now + 100;
++  GymFight& g = GF();
++  peer::GymFightIdle();
++  const peer::LinkNow l = peer::GetLinkNow();
++  if (const uint64_t xuid = g_invite_xuid.exchange(0)) StartGymFight(r, xuid, l);
++  VgFightMsg m;
++  while (vg_net_fight_take(r.net, &m)) {
++    Pk from;
++    std::memcpy(from.data(), m.from, 32);
++    std::vector<std::string> addrs;
++    for (uint32_t i = 0; i < m.n; ++i)
++      addrs.push_back(fmt::format("{}.{}.{}.{}:{}", m.ip[i] >> 24, (m.ip[i] >> 16) & 255, (m.ip[i] >> 8) & 255, m.ip[i] & 255, m.port[i]));
++    const bool ours = g.st != GymFight::kNone && from == g.pk && m.nonce == g.nonce;
++    if (m.kind == VG_FIGHT_ASK) {
++      if (g.st != GymFight::kNone) {  // asked in the same moment as another request
++        vg_net_fight_send(r.net, from.data(), VG_FIGHT_DECLINE, m.nonce);
++        continue;
++      }
++      g = GymFight{};
++      g.st = GymFight::kRequest;
++      g.pk = from;
++      g.nonce = m.nonce;
++      g.addrs = addrs;
++      g.until = SteadyMs() + kGymAskMs;
++      g.name = "A player";
++      auto v = std::make_unique<VgView>();
++      if (vg_view(r.node, 1, v.get()))
++        for (uint32_t i = 0; i < v->n_members && i < VG_MAX_MEMBERS; ++i)
++          if (Eq32(v->members[i].id, m.from) && v->members[i].name[0]) g.name = v->members[i].name;
++      LogG(fmt::format("gym member {} invites this player to fight", g.name));
++    } else if (m.kind == VG_FIGHT_ACCEPT && ours && g.st == GymFight::kWaiting) {
++      g.st = GymFight::kConnecting;
++      g.addrs = addrs;
++      g.until = SteadyMs() + kGymConnectMs;
++      g.next_try = 0;
++      peer::AllowGymFight(g.pk, kGymConnectMs + 5000);
++      LogG(fmt::format("{} accepted the fight invite; connecting ({} address(es))", g.name, addrs.size()));
++    } else if (m.kind == VG_FIGHT_DECLINE && ours && g.asked) {
++      EndGymFight(r, fmt::format("{} declined your fight invite.", g.name));
++    } else if (m.kind == VG_FIGHT_RESULT && ours) {  // passed on by the host, but not delivered
++      if (g.asked) EndGymFight(r, FightSendError(m.rc, g.name));
++      else if (g.st == GymFight::kConnecting) EndGymFight(r, fmt::format("The invite from {} is over: they left the lobby or are offline.", g.name));
++    } else if (m.kind == VG_FIGHT_CANCEL && ours && !g.asked) {
++      EndGymFight(r, g.st == GymFight::kConnecting ? fmt::format("{} left the fight lobby.", g.name) : std::string());
++    }
++  }
++  now = SteadyMs();
++  if (g.popup && r.popup != Popup::kFightRequest) g.popup = false;
++  const bool screen_free = (r.popup == Popup::kNone || r.popup == Popup::kFriends) && !FightLiveRound();
++  if (g.asked && !l.hosting) {  // the player left the lobby
++    vg_net_fight_send(r.net, g.pk.data(), VG_FIGHT_CANCEL, g.nonce);
++    EndGymFight(r, "");
++  } else if (g.st == GymFight::kWaiting && now >= g.until) {
++    vg_net_fight_send(r.net, g.pk.data(), VG_FIGHT_CANCEL, g.nonce);
++    EndGymFight(r, fmt::format("{} did not answer your fight invite (1 minute).", g.name));
++  } else if (g.st == GymFight::kRequest) {
++    if (g.answer == 2) {
++      vg_net_fight_send(r.net, g.pk.data(), VG_FIGHT_DECLINE, g.nonce);
++      EndGymFight(r, "");
++    } else if (g.answer == 1) {
++      peer::AllowGymFight(g.pk, kGymConnectMs + 5000);  // before the answer: the other side may be first
++      const int rc = vg_net_fight_send(r.net, g.pk.data(), VG_FIGHT_ACCEPT, g.nonce);
++      if (rc != 1) {
++        peer::AllowGymFight(Pk{}, 0);
++        EndGymFight(r, fmt::format("The invite from {} is over: they left the lobby or are offline.", g.name));
++      } else {
++        g.st = GymFight::kConnecting;
++        g.until = SteadyMs() + kGymConnectMs;
++        g.connecting = fmt::format("Connecting to {}...", g.name);
++        if (r.popup == Popup::kNone) {
++          r.message = g.connecting;
++          ShowPopup(r, Popup::kMessage);
++        }
++      }
++    } else if (now >= g.until) {
++      EndGymFight(r, "");
++    } else if (!g.popup && screen_free) {
++      g.popup = true;
++      ShowPopup(r, Popup::kFightRequest);
++    }
++  } else if (g.st == GymFight::kConnecting) {
++    const std::string refused = peer::GymFightRefusal();
++    if (l.up && l.hello && l.peer == g.pk) {
++      EndGymFight(r, "");  // the peer layer sends the lobby's session; the other game joins it
++    } else if (!refused.empty()) {
++      EndGymFight(r, fmt::format("The fight with {} cannot start:\n{}", g.name, refused));
++    } else if (now >= g.until) {
++      EndGymFight(r, fmt::format("Could not connect to {}. Try again, or use a 1v1 code.", g.name));
++    } else if (!l.up && now >= g.next_try) {
++      g.next_try = now + 10000;
++      net::Net().ConnectKnownPeer(g.pk, g.addrs, g.asked);
++    }
++  }
++  if (!g.note.empty() && (screen_free || r.popup == Popup::kMessage)) {
++    r.message = std::exchange(g.note, std::string());
++    ShowPopup(r, Popup::kMessage);
++  }
++  // Busy for the next request: an online link or lobby, a running round, a request already open.
++  vg_net_fight_state(r.net, l.up || l.hosting || FightLiveRound() || g.st != GymFight::kNone,
++                     g.st == GymFight::kWaiting ? g.nonce : 0);
++}
++
 +void DrawFightRequestLocked(GymRuntime& r, Nav& n, uint32_t edges) {
++  if (GF().popup) return DrawGymFightLocked(r, n, edges);
 +  FriendsState& f = FS();
 +  ImGui::Text("%s wants to fight you now.", f.req_name.c_str());
 +  ImGui::TextDisabled("Nothing starts unless you accept.");
@@ -16572,6 +17245,13 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +    ImGui::TextDisabled("Use the gym's public code (SEARCH GYMS shows it) or an invite code from a member.\n"
 +                        "Nobody joins anything: the code only proves which gym it is.");
 +  } else {
++    ImGui::Text("YOUR ONLINE NAME: %s", OnlineName().c_str());
++    ImGui::SameLine(860.0f * scale);
++    if (n.Item("CHANGE USERNAME", row++, 0)) {
++      ClosePopup(r);
++      OpenUsernameLocked(r, false);
++    }
++    ImGui::Spacing();
 +    ImGui::TextWrapped("FRIENDS ONLY: quick match and open gyms only let friends in, and this PC is no longer\n"
 +                       "announced in the public quick-match list. Your own gyms and invite codes always work.");
 +    if (n.Item(f.friends_only ? "FRIENDS ONLY: ON" : "FRIENDS ONLY: OFF", row++, 0)) {
@@ -16804,6 +17484,7 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +  if (!r.net) return;
 +  vg_net_tick(r.net);
 +  OpenGymHostTickLocked(r);  // M5
++  GymFightTickLocked(r);
 +  {  // r80: open gyms on the LAN beacon (offers / watch to the net layer, LAN-seen hosts back)
 +    uint8_t ihs[8][20];
 +    std::vector<net::INet::Id20> offers, watch;
@@ -16879,6 +17560,7 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +}  // namespace
 +
 +std::mutex& GymMutex() { return R().m; }
++void InviteToFight(uint64_t xuid) { g_invite_xuid = xuid; }
 +// M5: the gym node for venom_online_m5.cpp (caller holds GymMutex(); null when gyms are off).
 +VgNode* GymNodeLocked() { return R().node; }
 +VgCrypto* GymCryptoLocked() { return R().crypto; }
@@ -16901,7 +17583,7 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +      r.photo_check = r.photo;
 +      ShowPopup(r, Popup::kNotice);  // ACCEPT marks row 301; the title saves it and asks about the restart
 +      LogG("main-menu ONLINE with Online off: first-time notice shown");
-+    } else {
++    } else if (!AskUsernameFirstLocked(r)) {
 +      r.next_start = 1;
 +      MarkRowDirty(kRowOnline);  // the title saves venom_online=true and shows the restart question
 +      LogG("main-menu ONLINE with Online off: Online turned on for the next start (notice accepted before)");
@@ -17033,6 +17715,7 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +    }
 +    case kRowAutoAccept: return have && v->settings[1] > 0 ? 1 : 0;
 +    case kRowAnswering: return have && v->settings[2] == 0 ? 0 : 1;  // default on
++    case kRowSkillLimit: return have ? SkillLimitLabel(*v) : kSkillLimitLabels - 1;
 +    case kRowSelect: return r.selected;
 +    case kRowNewCode: return State(kRowNewCode) >= 2 ? State(kRowNewCode) : r.newcode_sel;
 +    case kRowDispute: return r.dispute;
@@ -17068,6 +17751,11 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +      if (want && !r.notice_accepted && !Active()) {  // first time: the notice pops up; the row waits
 +        r.photo_check = r.photo;
 +        ShowPopup(r, Popup::kNotice);
++        out = 0;
++        r.next_start = 0;
++      } else if (r.popup == Popup::kKeyboard && r.kb_username) {
++        return 0;  // the username question is already up
++      } else if (want && AskUsernameFirstLocked(r)) {  // the row waits for the answer
 +        out = 0;
 +        r.next_start = 0;
 +      } else {
@@ -17150,6 +17838,13 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +    case kRowAnswering:
 +      out = have && vg_setting(r.node, 2, value ? 1 : 0) ? (value ? 1 : 0) : 1;
 +      break;
++    case kRowSkillLimit: {  // members see the row, only the host changes it
++      if (!have) return kSkillLimitLabels - 1;
++      if (press || !v->is_host || value < 0 || value >= kSkillLimitLabels || value == SkillLimitLabel(*v))
++        return SkillLimitLabel(*v);
++      out = vg_setting(r.node, kSettingSkillLimit, kSkillLimitMin + value * kSkillLimitStep) ? value : SkillLimitLabel(*v);
++      break;
++    }
 +    case kRowSelect:
 +      if (press) return r.selected;
 +      r.selected = std::max(0, std::min(value, 15));
@@ -17329,6 +18024,20 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +  JoinVerifiedLocked(r, six_words);
 +}
 +
++// Skill point limit of the player's gym, 0 = none (the title's Skills screen).
++int VenomOnline_GymSkillLimit() {
++  if (!Active()) return 0;
++  GymRuntime& r = R();
++  std::lock_guard l(r.m);
++  if (!EnsureNode()) return 0;
++  auto v = std::make_unique<VgView>();
++  vg_view(r.node, 1, v.get());
++  return InGym(*v) ? SkillLimitOf(*v) : 0;
++}
++// Skill point limit of the gym fight that was set up last, 0 = none. Both players read it from the same game
++// attribute, so both lower the two boxers in the same way.
++int VenomOnline_FightSkillLimit() { return ::venom::blaze::FightSkillLimit(); }
++
 +// The title reports the focused Venom row (0 = none); the panel follows it.
 +void VenomOnline_GymFocus(int row) {
 +  std::lock_guard l(R().m);
@@ -17468,6 +18177,14 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +        if (v->is_host && !v->guard_confirmed) t += "WAITING TO CONFIRM GYM STATE (slot item or a member)\n";
 +        if (v->pending_events) t += fmt::format("{} EVENTS WAITING FOR THE HOST\n", v->pending_events);
 +      }
++      if (r.focus == kRowSkillLimit) {
++        const int limit = SkillLimitOf(*v);
++        t += limit ? fmt::format("EACH BOXER MAY USE {} SKILL POINTS IN THIS GYM\n"
++                                 "A boxer with more is scaled down to {} in gym fights only. To choose the points\n"
++                                 "yourself: Skills screen, RESET SKILL POINTS, then spend up to {}.\n", limit, limit, limit)
++                   : std::string("NO LIMIT: EACH BOXER MAY USE THE GAME'S 220 SKILL POINTS\n");
++        if (!v->is_host) t += "Only the gym's host can change this.\n";
++      }
 +      if (r.focus >= kRowSelect && r.focus <= kRowCreatorTransfer || r.focus == kRowReadmit) {
 +        int k = 0;
 +        for (uint32_t i = 0; i < v->n_members; ++i) {
@@ -17529,6 +18246,7 @@ index 0000000000000000000000000000000000000000..81bb1e63eaaf6cc7b617525e0e7e2a5f
 +  r.kb_max = max_chars ? max_chars : 255;
 +  r.kb_result = 0;
 +  r.kb_upper = true;
++  r.kb_username = r.username_then_online = false;
 +  ShowPopup(r, Popup::kKeyboard);
 +  LogG(fmt::format("text entry opened: \"{}\" (max {} characters)", t, r.kb_max));
 +}
@@ -21275,10 +21993,10 @@ index 0000000000000000000000000000000000000000..b319d7534d4c8ef8cafcca993e73d57e
 +}  // namespace rex::kernel::xam::venom_online::net
 diff --git a/src/kernel/xam/venom_online_peer.cpp b/src/kernel/xam/venom_online_peer.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..f86d78ea5c4b24e983b4e214efc8c300852c3a3e
+index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d5bf8d48f
 --- /dev/null
 +++ b/src/kernel/xam/venom_online_peer.cpp
-@@ -0,0 +1,1751 @@
+@@ -0,0 +1,1818 @@
 +/**
 + * @file        venom_online_peer.cpp
 + * @brief       Venom Online M3: peer layer (see venom_online_peer.h).
@@ -21449,6 +22167,7 @@ index 0000000000000000000000000000000000000000..f86d78ea5c4b24e983b4e214efc8c300
 +  vg::DeviceCert cert;
 +  uint32_t vip = 0;  // our local virtual IP for the peer
 +  bool invite_posted = false, mm_sent = false;
++  bool gym_fight = false;  // INVITE TO FIGHT between gym members (AllowGymFight)
 +  // Friends build: trusted-gym quick-match link. proof_wait: we trust the gym and wait for the peer's
 +  // membership proof ('G') before HELLO goes out or is answered.
 +  std::array<uint8_t, 32> tgym{};
@@ -21512,6 +22231,10 @@ index 0000000000000000000000000000000000000000..f86d78ea5c4b24e983b4e214efc8c300
 +  int64_t host_persona = 0;
 +  std::map<int, net::Key32> slots;  // boxer slot -> netlib identity (from the host)
 +  uint8_t fight_wc = 0xFF;  // M5: the fight's weight class (host: game attribute FNWeightClass; guest: 'Y')
++  // INVITE TO FIGHT between gym members: whose link is taken, until when (steady ms); the last refusal.
++  std::array<uint8_t, 32> gym_peer{};
++  uint64_t gym_until = 0, gym_idle = 0;
++  std::string gym_refusal;
 +  int64_t game_state = 0;     // r48: guest: the last GSTA the host sent
 +  bool game_removed = false;  // r48: guest: the host already ended the game (NotifyGameRemoved)
 +  Fight fight;
@@ -21520,6 +22243,10 @@ index 0000000000000000000000000000000000000000..f86d78ea5c4b24e983b4e214efc8c300
 +State& St() {
 +  static State s;
 +  return s;
++}
++uint64_t SteadyNowMs() {
++  return uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
++                      std::chrono::steady_clock::now().time_since_epoch()).count());
 +}
 +
 +vb::GmParticipant Self() {
@@ -21551,6 +22278,7 @@ index 0000000000000000000000000000000000000000..f86d78ea5c4b24e983b4e214efc8c300
 +  w.str(why);
 +  Send(l.id, w);
 +  l.refused = true;
++  if (l.gym_fight) St().gym_refusal = why;
 +  Log("session REFUSED: " + why);
 +  std::thread([id = l.id, why] {
 +    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
@@ -21816,6 +22544,7 @@ index 0000000000000000000000000000000000000000..f86d78ea5c4b24e983b4e214efc8c300
 +  if (!their_refusal.empty()) {
 +    Log("peer refuses online sessions: " + their_refusal);
 +    l.refused = true;
++    if (l.gym_fight) s.gym_refusal = their_refusal;
 +    return;
 +  }
 +  if (auto mine = JoinRefusalReason(); !mine.empty()) return SendRefuse(l, mine);
@@ -22297,6 +23026,7 @@ index 0000000000000000000000000000000000000000..f86d78ea5c4b24e983b4e214efc8c300
 +  if (c.type == 'R') {
 +    Log("peer refused the session: " + c.text);
 +    l.refused = true;
++    if (l.gym_fight) s.gym_refusal = c.text;
 +    return;
 +  }
 +  if (!l.hello_ok) return;
@@ -22370,7 +23100,7 @@ index 0000000000000000000000000000000000000000..f86d78ea5c4b24e983b4e214efc8c300
 +    case 'X': {  // guest: host session info -> accepted invite (play-a-friend)
 +      Bytes x = c.blob;
 +      // r34: a new host session (another Play a Friend game on the same link) is posted again.
-+      if (x.size() != 60 || l.we_host || (l.via != net::Via::kInvite && l.via != net::Via::kFriend) || (l.invite_posted && x == l.invite_session)) {
++      if (x.size() != 60 || l.we_host || (l.via != net::Via::kInvite && l.via != net::Via::kFriend && !l.gym_fight) || (l.invite_posted && x == l.invite_session)) {
 +        Log(fmt::format("host session info ignored (size {} host {} via-invite {} already posted {})", x.size(),
 +                        l.we_host, l.via == net::Via::kInvite, l.invite_posted));
 +        return;
@@ -22515,6 +23245,12 @@ index 0000000000000000000000000000000000000000..f86d78ea5c4b24e983b4e214efc8c300
 +  if (tg) FriendsGymLinkRoles(li.tgym, &member, &trusts, &proof);
 +  {
 +    std::lock_guard lk(s.m);
++    const bool agreed = li.peer == s.gym_peer && SteadyNowMs() < s.gym_until;
++    if (li.via == net::Via::kKnownPeer && !agreed && std::string(REXCVAR_GET(venom_online_known_peer)).empty()) {
++      Log(fmt::format("fight link {:x} from a gym member closed: no invite accepted", li.link));
++      net::Net().Close(li.link, "no invite accepted");
++      return;
++    }
 +    if (s.link && !s.link->refused) {
 +      Log(fmt::format("second fight link {:x} closed (one opponent at a time)", li.link));
 +      net::Net().Close(li.link, "busy");
@@ -22525,6 +23261,8 @@ index 0000000000000000000000000000000000000000..f86d78ea5c4b24e983b4e214efc8c300
 +    s.link->netpk = li.peer;
 +    s.link->we_host = li.we_host;
 +    s.link->via = li.via;
++    s.link->gym_fight = agreed && (li.via == net::Via::kKnownPeer || li.via == net::Via::kRelayed);
++    s.gym_idle = 0;
 +    s.link->tgym = li.tgym;
 +    s.link->proof_wait = trusts;
 +    s.rpcs.clear();
@@ -22796,6 +23534,53 @@ index 0000000000000000000000000000000000000000..f86d78ea5c4b24e983b4e214efc8c300
 +  net::Net().Close(id, "host migration = disconnect");
 +}
 +
++LinkNow GetLinkNow() {
++  auto& s = St();
++  std::lock_guard lk(s.m);
++  LinkNow n;
++  if (s.link) {
++    n.up = true;
++    n.hello = s.link->hello_ok;
++    n.refused = s.link->refused;
++    n.we_host = s.link->we_host;
++    n.peer = s.link->netpk;
++  }
++  n.hosting = s.auth && s.auth->has_game();
++  return n;
++}
++void AllowGymFight(const std::array<uint8_t, 32>& peer, uint64_t ms) {
++  auto& s = St();
++  std::lock_guard lk(s.m);
++  s.gym_peer = peer;
++  s.gym_until = SteadyNowMs() + ms;
++  s.gym_refusal.clear();
++}
++std::string GymFightRefusal() {
++  auto& s = St();
++  std::lock_guard lk(s.m);
++  return s.gym_refusal;
++}
++// The link is for one lobby: while it stays, the guest cannot host (its game requests go to the host), so
++// it could not send an invite of its own.
++void GymFightIdle() {
++  auto& s = St();
++  std::lock_guard lk(s.m);
++  if (!s.link || !s.link->gym_fight || !s.link->we_host || (s.auth && s.auth->has_game())) {
++    s.gym_idle = 0;
++    return;
++  }
++  const uint64_t now = SteadyNowMs();
++  if (!s.gym_idle) s.gym_idle = now;
++  // A fight that was quit stays "active" until the next one starts: it does not keep the link. A fight
++  // without a result yet gets longer (the two-signed result goes over this link).
++  if (now - s.gym_idle < (s.fight.active && !s.fight.result_done ? 20000u : 8000u)) return;
++  const LinkId id = s.link->id;
++  Log("gym fight lobby gone: its link ends");
++  EndFight(s, "the fight's session is over");  // not a disconnect: this side left it itself
++  s.link.reset();
++  net::Net().Close(id, "gym fight lobby gone");
++}
++
 +bool LinkedPeerVirtualIp(uint32_t* ip) {
 +  auto& s = St();
 +  std::lock_guard lk(s.m);
@@ -23032,10 +23817,10 @@ index 0000000000000000000000000000000000000000..f86d78ea5c4b24e983b4e214efc8c300
 +}
 diff --git a/src/kernel/xam/venom_online_peer.h b/src/kernel/xam/venom_online_peer.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..7331ab13c4843f6cde9231cf3879e12fdc358dea
+index 0000000000000000000000000000000000000000..4a8c6c442b71a1496f5b887eb1c10d97b75ca0ae
 --- /dev/null
 +++ b/src/kernel/xam/venom_online_peer.h
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,103 @@
 +/**
 + * @file        venom_online_peer.h
 + * @brief       Venom Online M3: the peer layer between [A], [B], [T] and the title hooks.
@@ -23053,8 +23838,10 @@ index 0000000000000000000000000000000000000000..7331ab13c4843f6cde9231cf3879e12f
 + */
 +#pragma once
 +
++#include <array>
 +#include <cstdint>
 +#include <functional>
++#include <string>
 +
 +#include "venom_blaze_gm.h"
 +
@@ -23082,6 +23869,17 @@ index 0000000000000000000000000000000000000000..7331ab13c4843f6cde9231cf3879e12f
 +// ---- [B] events ----
 +// r37: the linked fight peer's virtual IP (this machine's view), false when no HELLO-checked link.
 +bool LinkedPeerVirtualIp(uint32_t* ip);
++// INVITE TO FIGHT between gym members without a 1v1 link (venom_online_gyms.cpp asks and connects).
++struct LinkNow {
++  bool up = false, hello = false, refused = false, we_host = false;
++  bool hosting = false;   // the game on this PC hosts an online game (its fight lobby)
++  std::array<uint8_t, 32> peer{};
++};
++LinkNow GetLinkNow();
++// Both players agreed: a fight link from this gym member is taken for `ms` milliseconds.
++void AllowGymFight(const std::array<uint8_t, 32>& peer, uint64_t ms);
++std::string GymFightRefusal();  // why the last link of that kind was refused ("" = it was not)
++void GymFightIdle();            // the host ends that link once its fight lobby is gone
 +void OnMigrateHost();  // XSessionMigrateHost: the session ends as a disconnect (3.1, U8)
 +
 +}  // namespace rex::kernel::xam::venom_online::peer
@@ -26105,3 +26903,93 @@ index ab172cb0bc0e114b3e750b265e02371c08dfb14a..856440b6eb3d0317967cb329c5e15000
    }
  
    immediate_drawer_->End();
+diff --git a/src/kernel/xam/venom_online_username.h b/src/kernel/xam/venom_online_username.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..1568df590eec1162901efd16221f08dffdf43b5a
+--- /dev/null
++++ b/src/kernel/xam/venom_online_username.h
+@@ -0,0 +1,84 @@
++/**
++ * @file        venom_online_username.h
++ * @brief       Venom Online: the player's chosen username. Rules, file format and the name the game shows
++ *              (username + 4 hex digits of the identity key, so equal usernames never clash; the game
++ *              keys its peers by a hash of the name). No runtime dependencies (tested on its own).
++ */
++#pragma once
++
++#include <cstdint>
++#include <filesystem>
++#include <fstream>
++#include <string>
++#include <string_view>
++#include <system_error>
++
++namespace rex::kernel::xam::venom_online::username {
++
++constexpr size_t kMin = 3, kMax = 11;  // the game shows 15 characters: 11 + the 4 character tag
++constexpr const char* kHeader = "VENOM_USERNAME_1";
++
++inline bool Allowed(char c) {  // the game's control packet carries "name|tag": no other characters
++  return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == ' ';
++}
++
++// Allowed characters only, no leading / trailing / double spaces, at most kMax.
++inline std::string Clean(std::string_view in) {
++  std::string o;
++  for (char c : in) {
++    if (!Allowed(c) || (c == ' ' && (o.empty() || o.back() == ' '))) continue;
++    if (o.size() == kMax) break;
++    o.push_back(c);
++  }
++  while (!o.empty() && o.back() == ' ') o.pop_back();
++  return o;
++}
++inline bool Valid(std::string_view s) { return s.size() >= kMin && Clean(s) == s; }
++
++inline std::string WithTag(const std::string& base, uint8_t a, uint8_t b) {
++  static const char* const h = "0123456789abcdef";
++  std::string o = base.substr(0, kMax);
++  for (uint8_t v : {a, b}) o += h[v >> 4], o += h[v & 15];
++  return o;
++}
++
++struct Saved {
++  bool asked = false;  // the player was asked before (a name was chosen, or the question skipped)
++  std::string name;    // empty: none chosen
++};
++inline Saved Load(const std::filesystem::path& p) {
++  Saved s;
++  std::ifstream in(p, std::ios::binary);
++  std::string line;
++  auto next = [&] {
++    if (!std::getline(in, line)) return false;
++    if (!line.empty() && line.back() == '\r') line.pop_back();
++    return true;
++  };
++  if (!next() || line != kHeader) return s;
++  s.asked = true;
++  while (next())
++    if (line.rfind("name=", 0) == 0) {
++      const std::string n = line.substr(5);
++      if (Valid(n)) s.name = n;
++    }
++  return s;
++}
++// Written to a second file, then swapped in, so a crash never leaves half a file.
++inline bool Save(const std::filesystem::path& p, const std::string& name) {
++  if (!name.empty() && !Valid(name)) return false;
++  std::error_code ec;
++  std::filesystem::create_directories(p.parent_path(), ec);
++  std::filesystem::path tmp = p;
++  tmp += ".tmp";
++  {
++    std::ofstream o(tmp, std::ios::binary | std::ios::trunc);
++    o << kHeader << "\nname=" << name << "\n";
++    o.flush();
++    if (!o) return false;
++  }
++  std::filesystem::rename(tmp, p, ec);
++  return !ec;
++}
++
++}  // namespace rex::kernel::xam::venom_online::username

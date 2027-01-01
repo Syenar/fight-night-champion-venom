@@ -137,13 +137,20 @@ def patch_skills(pack, aptdis, data, const):
         c.reg(2); c.get("ION_FNB_CREATEBOXER"); c.call("GetGrowthSkillLevelInfo", pop=False); c.get("COST")
 
     def methods(c):
-        def refund():  # XP a reset gives back; 0 outside Legacy Mode, with unsaved changes or in the boost list
-            c.reg(1); c.get("m_flowState"); c.reg(2); c.get("Notification", "eState", "LEGACY_MODE")
-            c.op(0x49); c.op(0x12); other_mode = c.branch(0x9D)
+        def state_is(name):  # this.m_flowState == Notification.eState[name]
+            c.reg(1); c.get("m_flowState"); c.reg(2); c.get("Notification", "eState", name); c.op(0x49)
+
+        def refund():  # XP a reset gives back; 0 in other modes, with unsaved changes or in the boost list
+            # Online the title answers 0 unless the player's gym has a skill point limit.
+            known = []
+            for name in ("LEGACY_MODE", "ONLINE_GYMS", "ONLINE_WORLD_CHAMPIONSHIP"):
+                state_is(name); known.append(c.branch(0x9D))
+            c.int_(0); c.op(0x3E)
+            for at in known: c.land(at)
             c.reg(1); c.get("m_useBoostOverlay"); overlay = c.branch(0x9D)
             c.int_(0); c.reg(1); c.call("changesMade", pop=False); changed = c.branch(0x9D)
             native(c, RESET_QUERY); c.op(0x3E)
-            for at in (other_mode, overlay, changed): c.land(at)
+            for at in (overlay, changed): c.land(at)
             c.int_(0); c.op(0x3E)
 
         def delegate(name):  # cafe.utility.Delegate.Create(this, this.name, name)
@@ -209,11 +216,17 @@ def patch_skills(pack, aptdis, data, const):
             bars_clip(); c.const("m_freeSpendXP"); c.reg(1); c.get("m_unlimitedSpending"); c.op(0x4F)
             c.int_(0); bars_clip(); c.call("moveHighlight")
             own("updateOverallRating"); own("updateSlotInfo")
-            # Save the career (as the amateur tournament does); no input until that is done.
+            # Save the career (as the amateur tournament does) or the online boxers; no input until that is done.
+            state_is("LEGACY_MODE"); legacy = c.branch(0x9D)
+            c.reg(2); c.get("SaveLoad", "eSaveGroupType", "ONLINE_BOXERS"); c.set_register(3); c.op(0x17)
+            chosen = c.branch(0x99)
+            c.land(legacy)
+            c.reg(2); c.get("SaveLoad", "eSaveGroupType", "LEGACY"); c.set_register(3); c.op(0x17)
+            c.land(chosen)
             c.screen(); c.const("m_disableInput"); c.op(0x73); c.op(0x4F)
             delegate("venomSaved"); delegate("venomSaved")
             c.int_(0); c.reg(2); c.get("gSLM"); c.call("GetLeadControllerID", pop=False)
-            c.reg(2); c.get("SaveLoad", "eSaveGroupType", "LEGACY"); c.op(0xB5, 4)
+            c.reg(3); c.op(0xB5, 4)
             c.reg(2); c.get("gSLM"); c.call("ProgressSaveFlow")
             c.land(nothing)
 

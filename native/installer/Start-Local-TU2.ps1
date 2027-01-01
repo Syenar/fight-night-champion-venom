@@ -92,7 +92,7 @@ $sourceArchive = Join-Path $game 'data\xenon\fe\game\screens\createboxer\boxergr
 $builder = Join-Path $PSScriptRoot 'build-offline-xp-overlay.py'
 $exe = Join-Path $RuntimeRoot 'venom_fnc_tu2_dlc.exe'
 $overlayHash = 'D7EB8297F20C58E1DC9D5E5699499816E2028FA33CBA90CE39C65A544557DF9F'
-$skillsHash = 'E5FC5F161F3606A2D0ACF5ACFC1052FD2FF04D4E646A0B7C2DA69680B92BF63D'
+$skillsHash = 'E182CA82FA728A42076081D6606581E825CE6C0BF64232B4E2BDFB7A778F2FAC'
 
 # v0.1.7 SBS DISPLAY settings tab. Generated per run from your own stock files and served by the
 # runtime's --venom_settings_ui_root redirect. The runtime redirects the Legends DLC Settings movie
@@ -118,12 +118,14 @@ $settingsOutputs = [ordered]@{
     # v0.1.16: UPDATE GAME labels UP TO DATE, PREPARING UPDATE..., RESTART TO UPDATE - PRESS A (in-game update).
     # v0.1.20: INPUT tab adds TRIGGER EFFECTS (DUALSENSE) and TRIGGER EFFECT STRENGTH (rows 235/236).
     # v0.1.21: DISPLAY tab adds 3D MODE (RESTART) DEPTH MAP / TRUE STEREO (row 208).
-    'base\gamesettingdata.big'    = '96F7D1056A775DB262F20445A7D2C9A889ECBA5835356D7437990BD745721B4D'
+    # GYM tab: SKILL POINT LIMIT (row 330).
+    # LEGACY tab (category 340): BAREKNUCKLE FIGHTS (row 341).
+    'base\gamesettingdata.big'    = 'FC7B7A16AAD1CB344C3721388E39520C0D7F423CC470E566C40DD9047476ED4B'
     # sbs-preview-r1: press-start screen with VENOM under the logo (served by the runtime redirect).
     'base\03_pressstart.big'      = '68D6618A791CD6DC41AE4F2596EF131272AA8E3674B405EDDAC05A6384D0DAB6'
-    'legends\gamesettingdata.big' = '90E1D1B13FA6F5842ECB2A55814EDF450E5EFB7A6F2CDE5872A142939CA63C24'
-    'legends\dlc_main.big'        = 'E0E3174AF568FAB820C1F5326DA77F3D76E3F5A544AEADCD2CBBD468897424A1'
-    'legends\dlc.toc'             = '0CF3C82479E7385364572A1D0508A4C5505D37D870CB776C7F251EAB8AA132A1'
+    'legends\gamesettingdata.big' = 'D1B97B738E973DDC649AACD3416F38367337C9B29AF48B2E806334B83884E95F'
+    'legends\dlc_main.big'        = '21690A9320BB4D4EF181D0047AF226A3B3570BEDCACA85E3F709E2E12250518D'
+    'legends\dlc.toc'             = '61FE3F65FE6BB193C9458612508E5603F599D86047EC5B0EB301EF3D4563FECA'
 }
 # v0.1.9: PlayStation / keyboard button pictures (INPUT > BUTTON PICTURES). Generated into
 # <settings-ui>\prompts from your own stock glyph movies when that setting is not Xbox; the runtime

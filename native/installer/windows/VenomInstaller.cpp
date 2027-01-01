@@ -17,7 +17,7 @@
 namespace fs = std::filesystem;
 constexpr UINT LogMessage = WM_APP + 1, BuildDoneMessage = WM_APP + 2;
 constexpr int ReviewCommandId = 300, BuildCommandId = 301, LoadInputsId = 302,
-              RememberInputsId = 303, ResumeBuildId = 304, OpenOutputId = 305, AdvancedId = 306, BuildToolsId = 307;
+              RememberInputsId = 303, ResumeBuildId = 304, OpenOutputId = 305, AdvancedId = 306;
 enum FieldIndex
 {
     SdkField,
@@ -45,17 +45,17 @@ struct Field
     const wchar_t *initial;
 };
 const Field fields[] = {
-    {L"sdk-checkout", L"Pinned SDK checkout (local Git objects)", true, true, L""},
+    {L"sdk-checkout", L"Source builds only: SDK checkout", true, true, L""},
     {L"game-data-root", L"Owned retail game folder (default.xex)", true, true, L""},
     {L"update-data-root", L"Exact TU2 folder (default.xexp)", true, true, L""},
     {L"dlc-title-root", L"Owned DLC title 45410915 folder", true, true, L""},
-    {L"clang23", L"LLVM 23.1.4 clang++.exe", false, true, L""},
-    {L"clang22", L"LLVM 22.1.8 clang++.exe", false, true, L""},
+    {L"clang23", L"Source builds only: LLVM 23.1.4 clang++.exe", false, true, L""},
+    {L"clang22", L"Source builds only: LLVM 22.1.8 clang++.exe", false, true, L""},
     {L"python", L"Python python.exe (backend checks features)", false, true, L""},
     {L"output", L"Private output (fresh folder; choose explicitly)", true, true, L""},
     {L"apt-tools-root", L"APT tools override (blank = bundled tools)", true, true, L""},
-    {L"cmake", L"CMake executable or PATH command", false, true, L"cmake"},
-    {L"ninja", L"Ninja executable or PATH command", false, true, L"ninja"},
+    {L"cmake", L"Source builds only: CMake", false, true, L""},
+    {L"ninja", L"Source builds only: Ninja", false, true, L""},
     {L"powershell", L"PowerShell 7 executable or PATH command", false, true, L"pwsh"},
     {L"jobs", L"Parallel compiler jobs", false, false, L"2"},
     {L"install-root", L"Install folder override (blank = output/installed)", true, true, L""},
@@ -63,9 +63,9 @@ const Field fields[] = {
 constexpr int FieldCount = sizeof(fields) / sizeof(fields[0]);
 HWND mainWindow, fieldInputs[FieldCount], fieldLabels[FieldCount], browseButtons[FieldCount],
     introductionLabel, progressLog, statusLabel, reviewButton, buildButton, loadButton, rememberBox,
-    resumeBox, openButton, advancedButton, buildToolsButton;
+    resumeBox, openButton, advancedButton;
 HFONT uiFont;
-bool running = false, simpleMode = true, simpleStarted = false, needsBuildTools = false;
+bool running = false, simpleMode = true, simpleStarted = false;
 fs::path packageRoot, activeOutput;
 std::wstring windowText(HWND controlHandle)
 {
@@ -143,7 +143,7 @@ std::vector<std::wstring> launchInputs(int argumentCount, wchar_t **arguments)
         if (arguments[index][0]) inputs.push_back(arguments[index]);
     return inputs;
 }
-bool requestBuildTools = false, requestCheck = false, checkRun = false;
+bool requestCheck = false, checkRun = false;
 // The plain-words list of what the player needs, shown above the file field.
 const wchar_t *const WhatYouNeed =
     L"What you need (your own copies): 1. Fight Night Champion for Xbox 360: the disc image (.iso, "
@@ -191,8 +191,19 @@ std::wstring decodeUtf8(const std::string &bytes)
     MultiByteToWideChar(CP_UTF8, 0, bytes.data(), (int)bytes.size(), result.data(), characterCount);
     return result;
 }
+// Everything shown in the window is also written to Venom Builds\\logs, so a failure can be reported.
+fs::path setupLog;
+void writeSetupLog(const std::wstring &text)
+{
+    if (setupLog.empty() || text.empty()) return;
+    const int size = WideCharToMultiByte(CP_UTF8, 0, text.data(), (int)text.size(), nullptr, 0, nullptr, nullptr);
+    std::string bytes(size, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, text.data(), (int)text.size(), bytes.data(), size, nullptr, nullptr);
+    std::ofstream(setupLog, std::ios::binary | std::ios::app) << bytes;
+}
 void postLog(const std::wstring &text)
 {
+    writeSetupLog(text);
     auto message = new std::wstring(text);
     if (!PostMessageW(mainWindow, LogMessage, 0, (LPARAM)message))
     {
@@ -308,8 +319,13 @@ bool validateInputs(const std::vector<std::wstring> &inputValues, bool resume, s
 {
     for (int fieldIndex = 0; fieldIndex < FieldCount; ++fieldIndex)
     {
+        // Blank source-build fields mean: use the ready-made parts of this release.
+        const bool sourceOnly = fieldIndex == SdkField || fieldIndex == Clang23Field ||
+                                fieldIndex == Clang22Field || fieldIndex == CmakeField ||
+                                fieldIndex == NinjaField;
         if (inputValues[fieldIndex].empty() && fieldIndex != AptOverrideField &&
-            fieldIndex != InstallField && fieldIndex != PreviousOutputField)
+            fieldIndex != InstallField && fieldIndex != PreviousOutputField &&
+            !(sourceOnly && inputValues[SdkField].empty()))
         {
             error = L"Select or enter: " + std::wstring(fields[fieldIndex].label);
             return false;
@@ -577,7 +593,7 @@ std::vector<std::wstring> makeQuickArguments(const std::vector<std::wstring> &va
                 powerShellLiteral(installer.wstring()) + L" -GameFolder " +
                 powerShellLiteral(joinInputs(splitInputs(values[RetailField]))) + L" -Output " +
                 powerShellLiteral(values[OutputField]) +
-                (requestBuildTools ? L" -InstallBuildTools" : L"") + (requestCheck ? L" -CheckOnly" : L"")};
+                (checkRun ? L" -CheckOnly" : L"")};
     }
     std::vector<std::wstring> arguments{values[PythonField], L"-u", L"-B",
                                         (installer / L"Quick-Install-Venom.py").wstring()};
@@ -588,8 +604,8 @@ std::vector<std::wstring> makeQuickArguments(const std::vector<std::wstring> &va
     }
     arguments.push_back(L"--output");
     arguments.push_back(values[OutputField]);
-    if (requestBuildTools) arguments.push_back(L"--install-build-tools");
-    if (requestCheck) arguments.push_back(L"--check");
+    // checkRun, not requestCheck: this runs on the worker thread, after requestCheck was reset.
+    if (checkRun) arguments.push_back(L"--check");
     return arguments;
 }
 
@@ -748,7 +764,12 @@ void runPipeline(std::vector<std::wstring> inputValues, bool resume, bool rememb
         // Quick-Install-Venom.py then writes .venom-maintenance/<output name>.json instead.
         const auto maintenanceRecord =
             outputPath.parent_path() / L".venom-maintenance" / (outputPath.filename().wstring() + L".json");
-        if (resultCode == 0 && !fs::is_regular_file(outputPath / L"build-install-receipt.json") &&
+        if (resultCode == 0 && checkRun)
+        {
+            // v0.1.28: a check of the chosen files installs nothing, so there is no receipt to expect.
+            postLog(L"[Your files were checked. Nothing was installed yet.]\r\n");
+        }
+        else if (resultCode == 0 && !fs::is_regular_file(outputPath / L"build-install-receipt.json") &&
             fs::is_regular_file(maintenanceRecord))
         {
             postLog(L"[Existing Venom install updated/verified in place; see the report above and "
@@ -984,13 +1005,20 @@ void startQuickInstall()
         running = true;
         checkRun = requestCheck;
         simpleStarted = true;
-        needsBuildTools = false;
         setInputsEnabled(false);
         SetWindowPos(mainWindow, nullptr, 0, 0, 740, 575,
                      SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-        SetWindowTextW(statusLabel, checkRun ? L"Checking your files…" : L"Checking the game folder and build tools…");
+        SetWindowTextW(statusLabel, checkRun ? L"Checking your files…" : L"Installing. Setup compiles your game files on this PC; this can take several minutes.");
         SetWindowTextW(checklistLabel, L"");
         logTail.clear();
+        setupLog.clear();
+        if (!checkRun)
+        {
+            std::error_code logError;
+            const auto folder = output.parent_path() / L"logs";
+            fs::create_directories(folder, logError);
+            if (!logError) setupLog = folder / (std::wstring(L"setup-") + (suffix + 6) + L".log");
+        }
         appendLog(checkRun ? L"\r\n[Checking your files.]\r\n"
                            : L"\r\n[Checking game files and preparing the installation.]\r\n");
         ownedBuildThread = std::thread(runPipeline, values, false, false, true);
@@ -1022,7 +1050,7 @@ void setSimpleMode(bool simple)
     SetWindowTextW(buildButton, simpleMode ? L"Install" : L"Build and install");
     SetWindowTextW(fieldLabels[RetailField], simpleMode ? L"Game files" : fields[RetailField].label);
     SetWindowTextW(introductionLabel, simpleMode ? WhatYouNeed
-                                                 : L"Choose the owned files, build tools and installation output.");
+                                                 : L"Choose the owned files and installation output.");
     SetWindowPos(mainWindow, nullptr, 0, 0, simpleMode ? 740 : 1120,
                  simpleMode ? (simpleStarted ? 575 : 375) : 900, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     RECT bounds{};
@@ -1065,7 +1093,6 @@ void layoutControls(int width, int height)
         ShowWindow(control, basic ? SW_HIDE : SW_SHOW);
     ShowWindow(advancedButton, uiSelfTest ? SW_HIDE : SW_SHOW);
     ShowWindow(progressLog, !basic || simpleStarted ? SW_SHOW : SW_HIDE);
-    ShowWindow(buildToolsButton, basic && needsBuildTools ? SW_SHOW : SW_HIDE);
     std::error_code error;
     ShowWindow(openButton, !basic || fs::is_directory(activeOutput, error) ? SW_SHOW : SW_HIDE);
     if (basic)
@@ -1078,7 +1105,6 @@ void layoutControls(int width, int height)
         MoveWindow(checklistLabel, 24, 174, width - 48, 36, TRUE);
         MoveWindow(buildButton, 24, 214, 118, 32, TRUE);
         MoveWindow(advancedButton, 154, 214, 110, 32, TRUE);
-        MoveWindow(buildToolsButton, 276, 214, 166, 32, TRUE);
         MoveWindow(openButton, width - 184, 214, 160, 32, TRUE);
         MoveWindow(statusLabel, 24, 258, width - 48, 42, TRUE);
         MoveWindow(progressLog, 24, 304, width - 48, std::max(70, height - 328), TRUE);
@@ -1155,7 +1181,6 @@ LRESULT CALLBACK windowProcedure(HWND windowHandle, UINT message, WPARAM wordPar
                                     BuildCommandId);
         openButton = createControl(L"BUTTON", L"Open output folder", WS_TABSTOP, OpenOutputId);
         advancedButton = createControl(L"BUTTON", L"Advanced", WS_TABSTOP, AdvancedId);
-        buildToolsButton = createControl(L"BUTTON", L"Install C++ Build Tools", WS_TABSTOP, BuildToolsId);
         checklistLabel = createControl(L"STATIC", L"", 0);
         if (!uiSelfTest)
         {
@@ -1243,15 +1268,6 @@ LRESULT CALLBACK windowProcedure(HWND windowHandle, UINT message, WPARAM wordPar
             if (simpleMode) startQuickInstall();
             else reviewAndStart(true);
         }
-        else if (controlId == BuildToolsId && !running)
-        {
-            // Clicking the button is the consent: setup downloads Microsoft's signed Build Tools
-            // bootstrapper and opens Microsoft's own installer (its license and administrator
-            // prompts are answered by the user), then re-checks the tools and continues.
-            requestBuildTools = true;
-            startQuickInstall();
-            requestBuildTools = false;
-        }
         else if (controlId == AdvancedId && !running)
         {
             setSimpleMode(!simpleMode);
@@ -1301,16 +1317,17 @@ LRESULT CALLBACK windowProcedure(HWND windowHandle, UINT message, WPARAM wordPar
         if (checkRun && wordParameter == 0) activeOutput.clear();
         if (simpleMode && !uiSelfTest)
         {
-            needsBuildTools = wordParameter == 78;
-            SetWindowTextW(statusLabel, checkRun && wordParameter == 0
-                ? L"Your files are complete and verified. Click Install."
-                : checkRun && !needsBuildTools
-                ? L"Some files are missing or different (see the checklist and details below)."
+            const auto failed = [&](const std::wstring &text) {
+                return text + (setupLog.empty() ? L" See the details below."
+                                                : L" See the details below. Log: " + setupLog.wstring());
+            };
+            SetWindowTextW(statusLabel, (checkRun && wordParameter == 0
+                ? std::wstring(L"Your files are complete and verified. Click Install.")
+                : checkRun
+                ? std::wstring(L"Some files are missing or different (see the checklist and details below).")
                 : wordParameter == 0
-                ? L"Installation complete. Open the output folder to find your game launcher."
-                : needsBuildTools ? L"Microsoft C++ Build Tools are missing. Click Install C++ Build Tools to "
-                                    L"open Microsoft's installer; setup continues when it closes."
-                                  : L"Setup needs attention. See the details below.");
+                ? std::wstring(L"Installation complete. Click Open output folder and double-click Play Venom.")
+                : failed(L"Setup did not finish.")).c_str());
             RECT bounds{};
             GetClientRect(windowHandle, &bounds);
             layoutControls(bounds.right, bounds.bottom);
@@ -1536,11 +1553,10 @@ int wmain(int argumentCount, wchar_t **argumentValues)
     }
     inputValues[RetailField] = joinInputs(dropped);
     inputValues[PythonField] = L"E:/python/python.exe";
-    requestBuildTools = true;
     auto quickArguments = makeQuickArguments(inputValues);
-    requestBuildTools = false;
     if (std::count(quickArguments.begin(), quickArguments.end(), L"--game-folder") != 3 ||
-        quickArguments.back() != L"--install-build-tools" ||
+        quickArguments.back() != inputValues[OutputField] ||
+        (checkRun = true, makeQuickArguments(inputValues).back() != L"--check") || (checkRun = false) ||
         std::find(quickArguments.begin(), quickArguments.end(), dropped[1]) == quickArguments.end())
         return 33;
     {

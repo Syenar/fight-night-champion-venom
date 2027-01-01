@@ -158,6 +158,8 @@ TABS = [
         (311, 'GYM STATUS', 'toggle', ['OFFLINE (ONLINE IS OFF)', 'ONLINE - NO GYM', 'GYM: OFFICIAL', 'GYM: PROVISIONAL (HOST OFFLINE)', 'GYM: WAITING TO CONFIRM GYM STATE', 'GYM: TAKEOVER PENDING', 'GYM: THIS PC ONLY (NO PEERS)'], [0, 1, 2, 3, 4, 5, 6], 6),
         (312, 'MY ROLE', 'toggle', ['MEMBER', 'GM', 'HOST', 'CREATOR', 'CREATOR + HOST', 'CREATOR + GM'], [0, 1, 2, 3, 4, 5], 6),
         (313, 'LEAVE GYM', 'toggle', ['PRESS A TWICE TO LEAVE', 'PRESS A AGAIN TO CONFIRM', 'LEFT THE GYM', 'REFUSED'], [0, 1, 2, 3], 6),
+        # Gym setting 12: only the host changes it, every member sees it. 220 is the game's own total.
+        (330, 'SKILL POINT LIMIT', 'toggle', [*(str(n) for n in range(70, 220, 10)), '220 (NO LIMIT)'], list(range(16)), 6),
         (314, 'AUTO-ACCEPT JOINS', 'toggle', ['OFF', 'ON'], [0, 1], 6),
         (315, 'MEMBER ANSWERING', 'toggle', ['OFF', 'ON'], [0, 1], 6),
         (316, 'SELECTED MEMBER (SEE PANEL)', 'toggle', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16'], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 6),
@@ -175,6 +177,10 @@ TABS = [
         (328, 'RE-FOUND: SIGN', 'toggle', ['PRESS A', 'SIGNED', 'NEEDS NETWORK'], [0, 1, 2], 6),
         (329, 'VERIFY DISPUTED FIGHT', 'toggle', ['PRESS A', 'RUNNING', 'VERDICT SUBMITTED', 'RECORDING NEEDED', 'NOTHING TO VERIFY'], [0, 1, 2, 3, 4], 6)
     ]),
+    (340, 'LEGACY', [
+        # The next Legacy Mode fights use the game's own Bare Knuckles rules (title: fnc_dlc_unlock.cpp).
+        (341, 'BAREKNUCKLE FIGHTS', 'toggle', ['OFF', 'ON'], [0, 1], 6),
+    ]),
     (240, 'UPDATE', [
         # v0.1.9: a press row; the label is the live update state (title answers the state index).
         # v0.1.16: the update is prepared while the game runs (PREPARING UPDATE...), then RESTART TO UPDATE.
@@ -186,6 +192,9 @@ ALL_ROWS = [r for _, _, rows in TABS for r in rows]
 # Query: get(4996, VARIANT_QUERY_BASE + category) -> mask (title -> runtime VenomOnline_GymVariant).
 VARIANT_QUERY_BASE = 9000
 VARIANT_TABS = {300: {0: [301, 307, 302, 303, 304, 305], 1: [301, 307, 302, 303, 304, 305, 306]}, 310: {0: [311], 1: [311, 312, 313], 2: [311], 3: [311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321], 4: [311], 5: [311, 312, 316, 322, 323, 324], 6: [311], 7: [311, 312, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324], 8: [311], 9: [311, 312, 313], 10: [311], 11: [311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 325, 326], 12: [311], 13: [311, 312, 316, 322, 323, 324], 14: [311], 15: [311, 312, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326], 16: [311], 17: [311, 312, 313], 18: [311], 19: [311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 327], 20: [311], 21: [311, 312, 316, 322, 323, 324], 22: [311], 23: [311, 312, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 327], 24: [311], 25: [311, 312, 313], 26: [311], 27: [311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 325, 326, 327], 28: [311], 29: [311, 312, 316, 322, 323, 324], 30: [311], 31: [311, 312, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327], 32: [311], 33: [311, 312, 313, 328], 34: [311], 35: [311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 328], 36: [311], 37: [311, 312, 316, 322, 323, 324, 328], 38: [311], 39: [311, 312, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 328], 40: [311], 41: [311, 312, 313, 328], 42: [311], 43: [311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 325, 326, 328], 44: [311], 45: [311, 312, 316, 322, 323, 324, 328], 46: [311], 47: [311, 312, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 328], 48: [311], 49: [311, 312, 313, 328], 50: [311], 51: [311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 327, 328], 52: [311], 53: [311, 312, 316, 322, 323, 324, 328], 54: [311], 55: [311, 312, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 327, 328], 56: [311], 57: [311, 312, 313, 328], 58: [311], 59: [311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 325, 326, 327, 328], 60: [311], 61: [311, 312, 316, 322, 323, 324, 328], 62: [311], 63: [311, 312, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328]}}
+# SKILL POINT LIMIT (330) follows the top rows in every in-gym GYM mask.
+for _m in range(1, 64, 2):
+    VARIANT_TABS[310][_m].insert(2 if _m & 4 else 3, 330)
 # M5: bit6 adds 329 (VERIFY DISPUTED FIGHT) to every in-gym GYM mask.
 for _m in range(64):
     VARIANT_TABS[310][_m | 64] = VARIANT_TABS[310][_m] + ([329] if _m & 1 else [])

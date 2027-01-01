@@ -54,7 +54,7 @@ def main():
     for folder in ('installer', 'sdk', 'title', 'content-tool', 'online'):  # online: v0.1.12-online-test
         for path in source_files(ROOT / 'native' / folder):
             rel = path.relative_to(ROOT).as_posix()
-            if path.is_symlink() or path.name.endswith('.local') or (path.suffix.lower() not in SUFFIXES and path.name not in {'LICENSE', 'NOTICE', 'ReXGlue-LICENSE', 'AUTHORS'}):
+            if path.is_symlink() or path.name.endswith('.local') or (path.suffix.lower() not in SUFFIXES and 'native/title/guest-kit/' not in rel and path.name not in {'LICENSE', 'NOTICE', 'ReXGlue-LICENSE', 'AUTHORS'}):
                 raise ValueError('Unexpected source package material: ' + rel)
             if any((x.lower() in {'research', 'generated', 'captures', 'profiles', 'user-data', '__pycache__', '.git'} for x in path.relative_to(ROOT).parts)):
                 raise ValueError('Private/generated directory refused: ' + rel)
@@ -77,6 +77,15 @@ def main():
     payload['README.md'] = (HERE / 'README.md').read_bytes()
     payload['THIRD_PARTY_NOTICES.md'] = (HERE / 'THIRD_PARTY_NOTICES.md').read_bytes()
 
+    # v0.1.28: the ready-made parts (native/title/build-prebuilt.py), only in the installer ZIP.
+    prebuilt = {path.relative_to(ROOT).as_posix(): path.read_bytes() for path in source_files(ROOT / 'native/prebuilt')}
+    record = json.loads(prebuilt['native/prebuilt/prebuilt.json'])
+    if record['version'] != a.version:
+        raise ValueError('native/prebuilt is of ' + record['version'])
+    if {k: digest(v) for k, v in prebuilt.items() if k != 'native/prebuilt/prebuilt.json'} != \
+            {'native/prebuilt/' + k: v['sha256'] for k, v in record['files'].items()}:
+        raise ValueError('native/prebuilt differs from its record')
+
     def write(name, data, kind):
         manifest = {
             'format': 1,
@@ -85,7 +94,7 @@ def main():
             'published': False,
             'gameMediaIncluded': False,
             'generatedTitleCodeIncluded': False,
-            'runtimeBinariesIncluded': False,
+            'runtimeBinariesIncluded': kind != 'source-only',
             'guiBehaviorVerified': False,
             'members': [{'path': k, 'bytes': len(v), 'sha256': digest(v)} for k, v in sorted(data.items())],
         }
@@ -114,7 +123,7 @@ def main():
         }
     out.mkdir(parents=True)
     results = [write(f'Venom-{a.version}-source-only.zip', payload, 'source-only')]
-    bundle = dict(payload)
+    bundle = {**payload, **prebuilt}
     bundle['VenomInstaller.exe'] = exe
     identity = {k: receipt[k] for k in (
         'status',

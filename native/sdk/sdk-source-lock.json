@@ -362,7 +362,7 @@
           "newFile": false
         }
       ],
-      "verification": "PASS git apply --check, apply, all normalized after hashes match (v0.1.9: v0.1.8 runtime patch plus v019-controls input_system.cpp (vibration switch, controller bindings venom_pad_*), mnk_input_driver.cpp/.h, virtual_file_system.cpp button-prompt redirects and v019-graphics d3d12_presenter.cpp venom_vsync); v0.1.20: input_system.cpp + output_lifetime.cpp DualSense adaptive triggers (venom_trigger_haptics, venom_trigger_strength); v0.1.21: virtual_file_system.cpp true stereo frame script redirect (stereo\\fnbgame.scrape); v0.1.25: log and replay files written in the background, FMA3 math (bit-identical); v0.1.26: the Skills screen file is redirected like the boosts screen (Legacy reset skill points); v0.1.27: the OSDK ticker polls every 10 minutes instead of every second (network activity light)",
+      "verification": "PASS git apply --check, apply, all normalized after hashes match (v0.1.9: v0.1.8 runtime patch plus v019-controls input_system.cpp (vibration switch, controller bindings venom_pad_*), mnk_input_driver.cpp/.h, virtual_file_system.cpp button-prompt redirects and v019-graphics d3d12_presenter.cpp venom_vsync); v0.1.20: input_system.cpp + output_lifetime.cpp DualSense adaptive triggers (venom_trigger_haptics, venom_trigger_strength); v0.1.21: virtual_file_system.cpp true stereo frame script redirect (stereo\\fnbgame.scrape); v0.1.25: log and replay files written in the background, FMA3 math (bit-identical); v0.1.26: the Skills screen file is redirected like the boosts screen (Legacy reset skill points); v0.1.27: the OSDK ticker polls every 10 minutes instead of every second (network activity light); v0.1.28: online usernames, gym skill point limit, auto-accept and public gyms, Invite to Fight without a 1v1 link",
       "thirdPartyDependencyFilesVerified": 1172,
       "thirdPartyModifiedSources": [],
       "symlinksToMaterialize": [
@@ -452,7 +452,7 @@
       },
       "online": {
         "patch": "runtime/venom-online.patch",
-        "patchSha256": "15981a0cf62257896a98d71e2ed0384352398609e31f1587cdfeb5f16171874c",
+        "patchSha256": "720b6ae68df313b1ebbe113a14bb6d4d6a9e688e8df2505b4885c8f53744805c",
         "files": [
           {
             "path": "src/core/cvar.cpp",
@@ -496,7 +496,7 @@
           },
           {
             "path": "src/kernel/xam/venom_blaze_gm.cpp",
-            "afterSha256": "2bc97ffdbbfb1361bc5bf1909aa46db6be6bc7c7ccc7fd0456b53462f4ef791e",
+            "afterSha256": "a8da76fba475ce1383466c52effcbe51250790554580cd3c029b8114793af202",
             "newFile": true
           },
           {
@@ -526,7 +526,7 @@
           },
           {
             "path": "src/kernel/xam/venom_blaze_server.cpp",
-            "afterSha256": "6a4ae8d947d3e57e6be01474faf487f2e334e4e0dcc8b2facf4bf0e933e5b4c6",
+            "afterSha256": "d60dae4aaef2c3f6549201d65c238c4a6c09e07d0b50ebbc07188ab1bd7e19b0",
             "newFile": true
           },
           {
@@ -536,12 +536,12 @@
           },
           {
             "path": "src/kernel/xam/venom_gym_abi.h",
-            "afterSha256": "dc9d291d37daf598ce7b31e2ae86cb36a1a91a7c579b218ff7759ebe49b0ad4e",
+            "afterSha256": "8bcfefe2b6716f02a313f5bd8f0f0586488061434b5a54ab17cdcca7c66f8af5",
             "newFile": true
           },
           {
             "path": "src/kernel/xam/venom_gym_bridge.cpp",
-            "afterSha256": "7c03baa1fe9f778f6496bfd9d283d13693bd57dc5021973523f858a99bc3663b",
+            "afterSha256": "25cc63c362837311b2bfc07c9bcffbf39854d1f654784f0ce08abfa4006fd453",
             "newFile": true
           },
           {
@@ -571,22 +571,22 @@
           },
           {
             "path": "src/kernel/xam/venom_gym_netlink.cpp",
-            "afterSha256": "d589eab6c77752efc42cf2efea020bffe526c303330713313340f492831e8cb4",
+            "afterSha256": "3d8cd454ce863545deddcc47b22acc3eba469022ba7ba3fcf4ef3f05a88b9ced",
             "newFile": true
           },
           {
             "path": "src/kernel/xam/venom_gym_netlink_abi.h",
-            "afterSha256": "0010f6c1297691cb8ae441adf24b64950797c2df4e2c4d08f025e00a6bb80441",
+            "afterSha256": "a928b1908b4ebbaca20ceea8b6c48241cbb8f655775dd2faf8223ed811987273",
             "newFile": true
           },
           {
             "path": "src/kernel/xam/venom_online.cpp",
-            "afterSha256": "83db7690eead8317faae9c6123321f3078bcb32d2cc6edb8a3eecbeb5ebf2173",
+            "afterSha256": "6f1cbc981988c66b25c3fbfb631bee0718bd75664e45180b5e895c76a590caa1",
             "newFile": true
           },
           {
             "path": "src/kernel/xam/venom_online.h",
-            "afterSha256": "2d9c93ed9114db77a4daf00d76ef5094a7d331c806e19f4f56524c34a65df57f",
+            "afterSha256": "7465577e85921d96f2846f4b27e36a095f2d8cbb0af148e39d2d9f7f36ab40c9",
             "newFile": true
           },
           {
@@ -611,7 +611,7 @@
           },
           {
             "path": "src/kernel/xam/venom_online_gyms.cpp",
-            "afterSha256": "b316bddf0deb47a5735792e2c64f3ffc883fc4411a54e8c44d16226450dce51e",
+            "afterSha256": "9c00004b79f494449b50d1b4af9b7b80a2900dd8f6281d60627a4735041ad673",
             "newFile": true
           },
           {
@@ -646,12 +646,12 @@
           },
           {
             "path": "src/kernel/xam/venom_online_peer.cpp",
-            "afterSha256": "827842f9bcf4eb64edce01f86af1bf828dc1fed02155f7e3efb5c8699d00a8b9",
+            "afterSha256": "12351a647ab963325b6b2b919456d62dcf226e0b5c1ccdb0b6bad5501ebcadc8",
             "newFile": true
           },
           {
             "path": "src/kernel/xam/venom_online_peer.h",
-            "afterSha256": "14721a2f62687eb28a959cd07e15c047ff866d10db09c0aa2598da45df415234",
+            "afterSha256": "8e165bf94a4d95bb4da82eb4587c677f5e1122d521bbccb6c085176e9ff83d7d",
             "newFile": true
           },
           {
@@ -733,6 +733,12 @@
             "path": "src/ui/imgui_drawer.cpp",
             "afterSha256": "1306ab85fb9f043e30212fa87c025b2476049136da8321cddbd11e6397184c4b",
             "newFile": false
+          },
+          {
+            "path": "src/kernel/xam/venom_online_username.h",
+            "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "afterSha256": "66e4f2ecf4916d5ce40de5d7b44be021c9cafa6aac0612be8455de06c970110d",
+            "newFile": true
           }
         ],
         "verification": "v0.1.12-online-test: cumulative Venom Online M0-M5 runtime changes (venom-online/m5, reconstructed against its fps-resolution-r2 base and ported onto v0.1.11 + M0.4; venom-online/rebase-v0111/REBASE_NOTES.md). Applied after venom-m04.patch by build-sdk.py --deterministic only.; v0.1.21: trigger effects and true stereo cvars classified SAFE; v0.1.22: optional fallback relay (off by default, venom_online_relay_url)"
@@ -740,7 +746,7 @@
     },
     "gpu": {
       "patch": "gpu/sdk.patch",
-      "patchSha256": "4c59238eaab3649b53fffb2a43afc63af8bbca3d7c7dbe062a2bbdd481f456f6",
+      "patchSha256": "c23458427a0c9d9868beac63171e77bdf9394827bcd4ec80430a0ae02840532c",
       "files": [
         {
           "path": "CMakeLists.txt",
@@ -799,7 +805,7 @@
         {
           "path": "src/graphics/d3d12/command_processor.cpp",
           "beforeSha256": "aeb26127de7b9dd0b797d6430187540e9b7ef970f2171e80a1819165318bdc58",
-          "afterSha256": "3feb5327c6c864d681dd1bf96b41a96342378779760f0746b9184fda30d9172a",
+          "afterSha256": "e9263e70b93ed95397617bd3f5f2c398be83eec50179e8f6ba4fe6e792b3abf5",
           "newFile": false
         },
         {
@@ -1086,9 +1092,15 @@
           "beforeSha256": "a8ac70d4ec67fd6a84d6742a9efecdb1aed98d3edb4d60de76951ab892397c2e",
           "afterSha256": "b3dd3597a450d8dcb9e88f1e99a0578462bff2a71ebf4873be59a437f0cebacb",
           "newFile": false
+        },
+        {
+          "path": "src/graphics/d3d12/venom_shader_wait.h",
+          "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "f8bf8336b2b6e2427a8f1e09eb396a8f56f381f18be03e3a053e210f9ed7fdca",
+          "newFile": true
         }
       ],
-      "verification": "v0.1.11: v0.1.10 GPU patch + v0111-preview frozen paused-fight frame for the 3D slider preview (command_processor.cpp, venom_sbs_preview.inc); sections regenerated from pinned Git objects; v0.1.21: command_processor.cpp true stereo (venom_true_stereo per-eye draw shift, stereo frames presented as they are); v0.1.22: true stereo whole-frame eyes (eye markers, per-draw right-eye constant replay, per-eye camera, eye placement, slider preview); v0.1.23: GPU-side true stereo replay (command_processor.cpp generic + d3d12); v0.1.24: no resolve readback in true-stereo fight frames (d3d12 command_processor.cpp); v0.1.25: scene readback removed for normal fights, small clears sized on the CPU, page uploads hoisted, spare memory behind upload pages, FMA3 math (bit-identical)",
+      "verification": "v0.1.11: v0.1.10 GPU patch + v0111-preview frozen paused-fight frame for the 3D slider preview (command_processor.cpp, venom_sbs_preview.inc); sections regenerated from pinned Git objects; v0.1.21: command_processor.cpp true stereo (venom_true_stereo per-eye draw shift, stereo frames presented as they are); v0.1.22: true stereo whole-frame eyes (eye markers, per-draw right-eye constant replay, per-eye camera, eye placement, slider preview); v0.1.23: GPU-side true stereo replay (command_processor.cpp generic + d3d12); v0.1.24: no resolve readback in true-stereo fight frames (d3d12 command_processor.cpp); v0.1.25: scene readback removed for normal fights, small clears sized on the CPU, page uploads hoisted, spare memory behind upload pages, FMA3 math (bit-identical); v0.1.28: draws to targets not drawn every frame wait for their shaders (black skin on a new install)",
       "thirdPartyDependencyFilesVerified": 1147,
       "thirdPartyModifiedSources": [],
       "symlinksToMaterialize": [

@@ -17,11 +17,11 @@ import zipfile
 INSTALLER = Path(__file__).resolve().parent
 NATIVE = INSTALLER.parent
 PROFILE = json.loads((NATIVE / "title/title-build-profile.json").read_bytes())
-SDK = json.loads((NATIVE / "sdk/sdk-source-lock.json").read_bytes())
 DLC = json.loads((INSTALLER / "owned-dlc-manifest.json").read_bytes())
 REPARSE_POINT = 1024
 from save_upgrade import check_path, choose_previous
 from portable_tools import cached_tool, ensure_tool
+import venom_prebuilt
 
 # Match the installed launcher's exact owned startup files before beginning a long build.
 STARTUP = {
@@ -134,7 +134,7 @@ def classify_stfs(raw, package, source, member=None):
             return
         found = sha256(package.read(entry)).hexdigest()
         if found != PROFILE["inputHashes"]["tu2Xexp"]:
-            note_once(raw, f"{label}: a title update, but not TU2 (default.xexp {found[:12]}…).")
+            note_once(raw, f"{label}: a title update, but not TU2 (default.xexp {found[:12]}...).")
             return
         name = Path(member).name if member else source[0].name
         raw.updates.append((source, name))
@@ -271,7 +271,7 @@ def check_game_files(lookup, label):
     """retailXex and STARTUP hashes; lookup(relative) -> sha256 or None."""
     found = lookup("default.xex")
     if found != PROFILE["inputHashes"]["retailXex"]:
-        return f"{label}: default.xex is " + ("missing" if found is None else f"not the retail version ({found[:12]}…)")
+        return f"{label}: default.xex is " + ("missing" if found is None else f"not the retail version ({found[:12]}...)")
     for relative, expected in STARTUP.items():
         if lookup(relative) != expected:
             return f"{label}: {relative} is missing or differs from the retail disc."
@@ -374,7 +374,7 @@ def extract_game(raw, base, dlc_root):
                 archive, member, size = item
                 spool = base / "zip-image.partial"
                 check_space(base, size + GIB, f"the game image inside {archive.name}")
-                print(f"Unpacking {member} from {archive.name} (this takes a few minutes)…", flush=True)
+                print(f"Unpacking {member} from {archive.name} (this takes a few minutes)...", flush=True)
                 stream, _ = om.open_zip_member(archive, member, om.MAX_IMAGE_BYTES, spool)
                 stream.close()
                 path, label = next(spool.iterdir()), f"{archive.name} > {member}"
@@ -387,14 +387,14 @@ def extract_game(raw, base, dlc_root):
                 found = image.file_sha256(*xex) if xex else None
                 if found != PROFILE["inputHashes"]["retailXex"]:
                     problems.append(f"{label}: default.xex is " +
-                                    ("missing" if found is None else f"not the retail version ({found[:12]}…)"))
+                                    ("missing" if found is None else f"not the retail version ({found[:12]}...)"))
                     continue
                 total = sum(size for _, _, size in entries)
                 bigs = sum(size for parts, _, size in entries if parts[0].casefold() == "databigs")
                 existing = sum(p.stat().st_size for p in staging.rglob("*") if p.is_file()) if staging.is_dir() else 0
                 check_space(base, max(total + bigs - existing, 0) + GIB, "the extracted game files")
                 print(f"Extracting the game from {label}: {len(entries)} files, {total / GIB:.1f} GB, then "
-                      f"its data archives (about {bigs / GIB:.1f} GB more; this takes a few minutes)…", flush=True)
+                      f"its data archives (about {bigs / GIB:.1f} GB more; this takes a few minutes)...", flush=True)
                 check_path(staging)
                 report = progress_printer("game files", total + bigs)
                 extracted = image.extract(staging, report, entries)
@@ -432,7 +432,7 @@ def extract_update(raw, base):
     if final.exists():
         raise ValueError(f"A previous extraction is incomplete or changed: {final}. Move it away and retry.")
     (source, name) = raw.updates[0]
-    print(f"Extracting the title update from {name}…", flush=True)
+    print(f"Extracting the title update from {name}...", flush=True)
     check_path(staging)
     with open_package(source, source[1]) as package:
         extracted = package.extract(staging)
@@ -455,7 +455,7 @@ def build_dlc(raw, base, extracted_packs, need_update_layout):
         return final
     if final.exists():
         raise ValueError(f"A previous extraction is incomplete or changed: {final}. Move it away and retry.")
-    print("Preparing the owned DLC (and title update) in the Xenia content layout…", flush=True)
+    print("Preparing the owned DLC (and title update) in the Xenia content layout...", flush=True)
     check_path(staging)
     files = {}
     for pack, entry in dlc_packs().items():
@@ -574,7 +574,7 @@ def media(roots, cache=None, extract=True):
         return game, update, dlc
     # Something is missing in extracted form: look at the original media.
     raw = RawInputs()
-    print("Looking for your original game image, TU2 and DLC files…", flush=True)
+    print("Looking for your original game image, TU2 and DLC files...", flush=True)
     for path in candidate_files(roots, folders):
         scan_raw(raw, path)
     missing_packs = [pack for pack in packs if pack not in extracted_packs and pack not in raw.packs]
@@ -651,315 +651,28 @@ def existing(command, *locations):
     return None
 
 
-def llvm(version, variable):
-    user = Path(os.environ.get("USERPROFILE", str(Path.home())))
-    programs = Path(os.environ.get("ProgramFiles", "C:/Program Files"))
-    roots = (
-        user / "scoop/apps/llvm" / version / "bin",
-        programs / f"LLVM-{version}" / "bin",
-        programs / "LLVM/bin",
-        Path(f"C:/LLVM{version.split('.')[0]}/bin"),
-        Path("C:/LLVM/bin"),
-    )
-    on_path = (Path(item.strip('"')) / "clang++.exe" for item in os.environ.get("PATH", "").split(os.pathsep))
-    for candidate in (os.environ.get(variable), *(root / "clang++.exe" for root in roots), *on_path):
-        if not candidate:
-            continue
-        path = Path(candidate)
-        if not path.is_absolute() or not path.is_file():
-            continue
-        if not all(path.with_name(tool).is_file() for tool in ("clang.exe", "llvm-readobj.exe", "lld-link.exe")):
-            continue
-        try:
-            output = subprocess.check_output([str(path), "--version"], stderr=subprocess.DEVNULL,
-                                             text=True, timeout=8)
-        except (OSError, subprocess.SubprocessError):
-            continue
-        if re.search(r"\bclang version " + re.escape(version) + r"(?=\s|$)", output):
-            return path
-    return None
+def powershell_tool(cache, check_only):
+    """PowerShell 7 for the launcher scripts: installed, cached, or downloaded from its official release."""
+    found = cached_tool("powershell", cache) or existing(
+        "pwsh", Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "PowerShell/7/pwsh.exe")
+    if found is None and not check_only:
+        found = ensure_tool("powershell", cache)
+    return found
 
 
-def compiler_tools(cache, check_only):
-    pf = Path(os.environ.get("ProgramFiles", "C:/Program Files"))
-    tools = {
-        "git": existing("git", pf / "Git/cmd/git.exe"),
-        "cmake": existing("cmake", pf / "CMake/bin/cmake.exe"),
-        "ninja": existing("ninja"),
-        "powershell": existing("pwsh", pf / "PowerShell/7/pwsh.exe"),
-        "clang23": llvm("23.1.4", "VENOM_QUICK_LLVM23"),
-        "clang22": llvm("22.1.8", "VENOM_QUICK_LLVM22"),
-    }
-    labels = {"git": "Git", "cmake": "CMake", "ninja": "Ninja", "powershell": "PowerShell 7",
-              "clang23": "LLVM 23.1.4", "clang22": "LLVM 22.1.8"}
-    for key in tools:
-        cached = cached_tool(key, cache)
-        if cached is not None:
-            tools[key] = cached
-    missing = [key for key, path in tools.items() if path is None]
-    if missing and check_only:
-        print("Tools to download: " + ", ".join(labels[key] for key in missing), flush=True)
-    for key in missing:
-        if not check_only:
-            tools[key] = ensure_tool(key, cache)
-    return tools
+def prebuilt_folder():
+    path = venom_prebuilt.folder(NATIVE)
+    if path is None:
+        raise ValueError("This is the source-only download. Download the Windows installer ZIP of this release.")
+    return path
 
 
-class MissingMicrosoftTools(Exception):
-    """The installer needs a system C++ toolchain and Windows SDK."""
-
-
-def check_microsoft_tools():
-    programs = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)"))
-    developer_msvc = os.environ.get("VCToolsInstallDir")
-    developer_sdk = os.environ.get("WindowsSdkDir")
-    kits = Path(developer_sdk) if developer_sdk else programs / "Windows Kits/10"
-    visual_studio = programs / "Microsoft Visual Studio"
-    msvc = list(visual_studio.glob("*/*/VC/Tools/MSVC/*"))
-    if developer_msvc:
-        msvc.append(Path(developer_msvc))
-    vswhere = visual_studio / "Installer/vswhere.exe"
-    if vswhere.is_file():
-        probe = subprocess.run(
-            [str(vswhere), "-products", "*", "-requires",
-             "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"],
-            text=True, encoding="utf-8", errors="replace", capture_output=True, timeout=12)
-        if probe.returncode == 0:
-            for line in probe.stdout.splitlines():
-                msvc.extend((Path(line) / "VC/Tools/MSVC").glob("*"))
-    # Online (deterministic) packages pin the exact MSVC tools and Windows SDK versions.
-    lock_path = NATIVE / "sdk/venom-toolchain-lock.json"
-    lock = json.loads(lock_path.read_bytes()) if lock_path.is_file() else {}
-    want_msvc = lock.get("msvc", {}).get("toolsVersion")
-    want_sdk = lock.get("windowsSdk", {}).get("version")
-    if PINNED_FILES.is_file():
-        want_sdk = None  # the pinned Windows SDK is downloaded by ensure_windows_sdk when needed
-    present = any((path / "bin/Hostx64/x64/cl.exe").is_file()
-                  and (path / "lib/x64/libcpmt.lib").is_file()
-                  and (path / "include/vector").is_file()
-                  and (want_msvc is None or path.name == want_msvc) for path in msvc)
-    sdk = PINNED_FILES.is_file() or any((version / "ucrt/x64/ucrt.lib").is_file()
-              and (version / "um/x64/kernel32.lib").is_file()
-              and (kits / "Include" / version.name / "um/Windows.h").is_file()
-              and (want_sdk is None or version.name == want_sdk)
-              for version in (kits / "Lib").glob("10.0.*"))
-    missing = ([f"Microsoft C++ Build Tools (MSVC {want_msvc or 'v143'} x64/x86)"] if not present else []) + (
-        [f"Windows SDK {want_sdk or '10 or 11'}"] if not sdk else [])
-    if missing:
-        raise MissingMicrosoftTools("Missing: " + " and ".join(missing) + ". Install Microsoft C++ Build Tools "
-                                    "(Visual Studio 2022) with these components, then retry.")
-
-
-BUILD_TOOLS_SCRIPT = INSTALLER / "Install-BuildTools.ps1"
-PINNED_FILES = NATIVE / "sdk/venom-toolchain-files.json"
-
-
-def rtf_text(data):
-    """Plain text of Microsoft's RTF license (enough to read it in a console or the installer log)."""
-    text = data.decode("latin-1")
-    skip = {"fonttbl", "colortbl", "stylesheet", "info", "listtable", "listoverridetable", "rsidtbl",
-            "latentstyles", "themedata", "colorschememapping", "datastore", "xmlnstbl", "mmathpr",
-            "generator", "pgdsctbl", "filetbl", "revtbl", "pict", "header", "footer"}
-    out, depth, hidden, i = [], 0, [], 0
-    while i < len(text):
-        c = text[i]
-        if c == "{":
-            depth += 1
-            m = re.match(r"\{\\(\*|[a-zA-Z]+)", text[i:])
-            if m and (m.group(1) == "*" or m.group(1).lower() in skip) and not hidden:
-                hidden.append(depth)
-            i += 1
-        elif c == "}":
-            if hidden and hidden[-1] == depth:
-                hidden.pop()
-            depth -= 1
-            i += 1
-        elif c == "\\":
-            m = re.match(r"\\'([0-9a-fA-F]{2})|\\([a-zA-Z]+)(-?\d+)? ?|\\(.)", text[i:])
-            if not hidden:
-                if m.group(1):
-                    out.append(bytes.fromhex(m.group(1)).decode("cp1252", "replace"))
-                elif m.group(2) in ("par", "line"):
-                    out.append("\n")
-                elif m.group(2) == "tab":
-                    out.append(" ")
-                elif m.group(4) and m.group(4) in "\\{}":
-                    out.append(m.group(4))
-            i += m.end()
-        else:
-            if not hidden and c not in "\r\n":
-                out.append(c)
-            i += 1
-    return re.sub(r"\n\s*\n+", "\n\n", "".join(out)).strip()
-
-
-def system_sdk_matches(pins):
-    if os.environ.get("VENOM_WINSDK_IGNORE_SYSTEM") == "1":  # test switch: use the downloaded SDK only
-        return False
-    kits = Path(os.environ.get("WindowsSdkDir") or
-                Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Windows Kits/10")
-    return all((kits / rel).is_file() and digest(kits / rel) == value for rel, value in pins["files"].items())
-
-
-def fetch_windows_sdk(target, pins, show_license=None):
-    """Download the pinned SDK cabinets from Microsoft (URL and SHA-256 pinned), expand them with
-    Windows' expand.exe and place each member by the pinned map. Nothing is installed or registered."""
-    import urllib.request
-    expand = Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32/expand.exe"
-    downloads = target.parent / "downloads"
-    downloads.mkdir(parents=True, exist_ok=True)
-    license_cab = next(c for c in pins["cabinets"] if pins["licenseFile"] in c["members"].values())
-    order = [license_cab] + [c for c in pins["cabinets"] if c is not license_cab]
-    for number, cab in enumerate(order, 1):
-        path = downloads / Path(cab["fileName"]).name
-        if not path.is_file() or digest(path) != cab["sha256"]:
-            print(f"  downloading {number}/{len(order)} from Microsoft ({cab['size'] / 2**20:.1f} MB)…", flush=True)
-            with urllib.request.urlopen(cab["url"], timeout=600) as response, open(path, "wb") as stream:
-                shutil.copyfileobj(response, stream)
-        if digest(path) != cab["sha256"]:
-            raise ValueError(f"A Windows SDK download differs from Microsoft's published hash: {cab['fileName']}")
-        with TemporaryDirectory(dir=target.parent, prefix="expand-") as work:
-            subprocess.run([str(expand), "-F:*", str(path), work], check=True, capture_output=True)
-            for member, rel in cab["members"].items():
-                source = Path(work) / member
-                if source.is_file():
-                    destination = target / rel
-                    check_path(destination)
-                    destination.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.move(str(source), destination)
-        if number == 1 and show_license is not None and not show_license(target / pins["licenseFile"]):
-            raise MissingMicrosoftTools("The Microsoft Windows SDK license was not accepted; the SDK was not downloaded.")
-    bad = [rel for rel, value in pins["files"].items() if not (target / rel).is_file() or digest(target / rel) != value]
-    if bad:
-        raise ValueError(f"The downloaded Windows SDK differs from the pinned files ({len(bad)} files, e.g. {bad[0]}).")
-
-
-def ensure_windows_sdk(cache, consent, ask=None):
-    """Online builds need the exact Windows SDK 10.0.26100.7705 files. Use the installed SDK when it
-    matches; otherwise use (or, after the player accepts Microsoft's license, download) a private copy
-    in the installer cache. Returns the Windows Kits/10 root to use, or None for the installed SDK.
-    v0.1.13: ask(license_path, pins, root) -> bool asks for the license another way (the in-place
-    update's Windows dialog when there is no console); it is called after the license file arrives."""
-    if not PINNED_FILES.is_file():
-        return None
-    pins = json.loads(PINNED_FILES.read_bytes())["windowsSdk"]
-    if system_sdk_matches(pins):
-        return None
-    root = cache / f"winsdk-{pins['servicing']}"
-    target = root / "Windows Kits/10"
-    receipt = root / "venom-winsdk.json"
-    check_path(target)
-    if receipt.is_file() and json.loads(receipt.read_bytes()).get("files") == len(pins["files"]) and all(
-            (target / rel).is_file() and digest(target / rel) == value for rel, value in pins["files"].items()):
-        print(f"Using the verified Windows SDK {pins['servicing']} in {target}.", flush=True)
-        return target
-    size = sum(c["size"] for c in pins["cabinets"]) / 2**20
-    print(f"Venom Online needs Windows SDK {pins['servicing']} exactly; the installed one differs or is missing.\n"
-          f"Setup can download it from Microsoft ({size:.0f} MB, {len(pins['cabinets'])} files) into {root} "
-          "without installing it. You must accept Microsoft's Windows SDK license first.", flush=True)
-
-    def show_license(path):
-        print("\n----- Microsoft Windows SDK license terms -----\n" + rtf_text(path.read_bytes()) +
-              "\n----- end of license terms -----\n", flush=True)
-        if consent:
-            print("You accepted these terms by choosing Install C++ Build Tools / --install-build-tools.", flush=True)
-            return True
-        if ask is not None:
-            accepted = bool(ask(path, pins, root))
-            print("You " + ("accepted" if accepted else "did not accept") + " these terms in the Venom update dialog.",
-                  flush=True)
-            return accepted
-        # v0.1.13: the question on its own line, so it shows when the output is piped (in-place update log).
-        print("Do you accept Microsoft's Windows SDK license terms above? Type y and press Enter to accept.", flush=True)
-        try:
-            answer = input("[y/N] ")
-        except (EOFError, OSError):
-            answer = ""
-        return answer.strip().lower() in {"y", "yes"}
-    if not consent and ask is None and not (sys.stdin is not None and sys.stdin.isatty()):
-        raise MissingMicrosoftTools(
-            f"Windows SDK {pins['servicing']} is needed. Click Install C++ Build Tools in VenomInstaller to read "
-            "and accept Microsoft's Windows SDK license and download it, or run setup with --install-build-tools.")
-    fetch_windows_sdk(target, pins, show_license)
-    receipt.write_text(json.dumps({"format": 1, "servicing": pins["servicing"], "files": len(pins["files"])}) + "\n",
-                       encoding="utf-8")
-    print(f"Windows SDK {pins['servicing']} downloaded and verified.", flush=True)
-    return target
-
-
-def build_tools_command(directory):
-    shell = Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-    return [str(shell), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(BUILD_TOOLS_SCRIPT),
-            "-Directory", str(directory)]
-
-
-def ensure_microsoft_tools(install_requested, directory=None):
-    """Check the Microsoft tools; when missing, start Microsoft's own Build Tools installer only
-    after a clear yes (the --install-build-tools flag, the GUI button, or an interactive answer)."""
-    try:
-        check_microsoft_tools()
-        return
-    except MissingMicrosoftTools as error:
-        missing = error
-    directory = directory or Path(os.environ.get("TEMP", str(Path.home()))) / "venom-build-tools"
-    command = build_tools_command(directory)
-    print(str(missing), flush=True)
-    if not install_requested and sys.stdin is not None and sys.stdin.isatty():
-        try:  # a NUL stdin (the Windows installer window) also reports isatty(); it reads as "no"
-            answer = input("Start Microsoft's Visual Studio Build Tools installer now with exactly these "
-                           "components? Microsoft's installer opens and asks you to confirm. [y/N] ")
-        except (EOFError, OSError):
-            answer = ""
-        install_requested = answer.strip().lower() in {"y", "yes"}
-    if not install_requested:
-        print("To install them: click Install C++ Build Tools in VenomInstaller, or run\n  " +
-              subprocess.list2cmdline(command) +
-              "\nThen run setup again (or pass --install-build-tools to do both).", flush=True)
-        raise missing
-    print("Starting Microsoft's Build Tools installer (downloaded from Microsoft, signature checked)…", flush=True)
-    result = subprocess.run(command, check=False)
-    if result.returncode != 0:
-        raise MissingMicrosoftTools(f"Microsoft's Build Tools installer did not finish (exit code {result.returncode}). "
-                                    "Run it again, then retry.")
-    check_microsoft_tools()
-    print("Microsoft C++ Build Tools and Windows SDK found. Continuing…", flush=True)
-
-def sdk_checkout(git, cache, env):
-    configured = os.environ.get("VENOM_QUICK_SDK")
-    if configured:
-        return Path(configured).resolve(strict=True)
-    checkout = cache / ("r-" + SDK["revision"][:8])
-    check_path(checkout)
-    if checkout.is_dir():
-        verified = subprocess.run([str(git), "-C", str(checkout), "cat-file", "-e",
-                                   SDK["revision"] + "^{commit}"], env=env, capture_output=True)
-        if verified.returncode == 0:
-            return checkout
-        raise ValueError("A previous SDK cache is incomplete. Choose a different SDK in Advanced.")
-    cache.mkdir(parents=True, exist_ok=True)
-    print("Downloading the public ReXGlue SDK source…", flush=True)
-    with TemporaryDirectory(dir=cache, prefix="") as staging:
-        temp = Path(staging)
-        subprocess.run([str(git), "clone", "--no-checkout", SDK["origin"], str(temp)],
-                       check=True, env=env)
-        subprocess.run([str(git), "-C", str(temp), "checkout", "--detach", SDK["revision"]],
-                       check=True, env=env)
-        subprocess.run([str(git), "-C", str(temp), "submodule", "update", "--init", "--recursive", "--jobs", "4"],
-                       check=True, env=env)
-        temp.rename(checkout)
-    return checkout
-
-
-def maintenance(mode, install, output, dry_run=False, install_build_tools=False):
-    """v0.1.9: verify / repair / update an existing install with this release.
-    v0.1.13: an update/repair builds exactly like a fresh install (--online and the pinned Windows SDK for
-    an online release); --install-build-tools carries the player's Build Tools / SDK license choice."""
+def maintenance(mode, install, output, dry_run=False):
+    """v0.1.9: verify / repair / update an existing install with this release."""
     import venom_maintenance as vm
     argv = [mode, "--install", str(install), "--package", str(NATIVE)]
     if dry_run:
         argv.append("--dry-run")
-    if install_build_tools and mode != "verify":
-        argv.append("--install-build-tools")
     print(f"Venom {mode}: {install}", flush=True)
     code = vm.main(argv)
     if output is not None and not dry_run:
@@ -991,8 +704,6 @@ def main():
     parser.add_argument("--game-folder", type=Path, action="append",
                         help="A folder or file holding your owned media (repeat for several: game image, "
                              "TU2 package, DLC packages or zips, or extracted folders).")
-    parser.add_argument("--install-build-tools", action="store_true",
-                        help="If the Microsoft C++ Build Tools are missing, start Microsoft's installer for them.")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--check", action="store_true", help="Resolve inputs without preparing an install.")
     # v0.1.9 maintenance of an existing installation (see venom_maintenance.py).
@@ -1010,8 +721,7 @@ def main():
         target = args.install or (args.output.parent if args.output else None)
         if target is None:
             raise ValueError("Select the existing installation with --install.")
-        return maintenance(mode, target.resolve(), args.output.resolve() if args.output else None, args.dry_run,
-                           args.install_build_tools)
+        return maintenance(mode, target.resolve(), args.output.resolve() if args.output else None, args.dry_run)
     if not args.game_folder or args.output is None:
         raise ValueError("Select your game files (folder, ISO, TU2 and DLC) and an installation output.")
     roots = []
@@ -1039,8 +749,7 @@ def main():
             print(f"Found Venom {current.version} in {current.output}.", flush=True)
             print("Updating it in place; saves and settings are kept." if not same else
                   "It is this release; checking its files.", flush=True)
-            return maintenance("repair" if same else "update", current.launcher, output,
-                               install_build_tools=args.install_build_tools)
+            return maintenance("repair" if same else "update", current.launcher, output)
     cache = output.parent / ".venom-inputs"
     if output.exists() or not all(root.is_dir() or root.is_file() for root in roots):
         raise ValueError("Select your game files and a fresh installation output.")
@@ -1053,30 +762,25 @@ def main():
             if any(target.is_relative_to(path) or path.is_relative_to(target) for target in (output, cache)):
                 raise ValueError("The installation output and cache must be separate from game files and this package.")
     separate((*roots, INSTALLER.parent.parent))
-    print("Checking your game files…", flush=True)
+    print("Checking your game files...", flush=True)
     media(roots, cache, extract=False)  # fast: finds and checks the inputs, prints the checklist
-    print("Checking build tools…", flush=True)
-    ensure_microsoft_tools(args.install_build_tools, cache / "build-tools")
+    prebuilt = prebuilt_folder()
+    if not args.check:
+        venom_prebuilt.ensure_runtime(prebuilt, output.parent / "logs",
+                                      os.environ.get("VENOM_NO_DIALOGS") != "1",
+                                      lambda text: print(text, flush=True))
     game, update, dlc = media(roots, cache, extract=not args.check)
     # Folders extracted by this installer live in its own cache; everything else must stay separate.
     separate(path for path in (game, update, dlc) if not path.is_relative_to(cache))
     if output.parent.is_dir():
         choose_previous(output, None)
     print("Found verified game, TU2 and owned DLC.", flush=True)
-    tools = compiler_tools(cache, args.check)
+    powershell = powershell_tool(cache, args.check)
     if args.check:
         print(json.dumps({"game": str(game), "update": str(update), "dlc": str(dlc),
-                          "tools": {key: str(path) if path is not None else None for key, path in tools.items()},
+                          "missingRuntime": venom_prebuilt.missing_runtime(),
                           "requiresUpdateStaging": game == update}))
         return 0
-    # The backend resolves Git in child PATH. Keep changes local to this build.
-    env = dict(os.environ, PATH=str(tools["git"].parent) + os.pathsep + os.environ["PATH"])
-    # Git for Windows must propagate long-path support into submodule and pack helpers.
-    # Add it only to this installer's child environment.
-    index = int(env.get("GIT_CONFIG_COUNT", "0"))
-    env[f"GIT_CONFIG_KEY_{index}"] = "core.longpaths"
-    env[f"GIT_CONFIG_VALUE_{index}"] = "true"
-    env["GIT_CONFIG_COUNT"] = str(index + 1)
     if update == game:
         update = cache / ("tu2-" + PROFILE["inputHashes"]["tu2Xexp"][:12])
         final = update / "default.xexp"
@@ -1095,34 +799,23 @@ def main():
         check_path(final)
         if digest(final) != PROFILE["inputHashes"]["tu2Xexp"]:
             raise ValueError("A staged title update does not match the owned input.")
-    sdk = sdk_checkout(tools["git"], cache, env)
     # The embeddable runtime does not add the script directory to sys.path.
     entry = ("import runpy,sys; from pathlib import Path; script=sys.argv.pop(1); "
              "sys.argv[0]=script; sys.path.insert(0,str(Path(script).parent)); "
              "runpy.run_path(script,run_name='__main__')")
     cmd = [sys.executable, "-u", "-B", "-c", entry, str(INSTALLER / "Build-Install-Venom.py")]
-    if json.loads((INSTALLER / "venom-release.json").read_bytes()).get("online"):
-        # v0.1.12-online-test: online fights need the deterministic build (pinned toolchain, M0.4).
-        # v0.1.13: venom_maintenance.resolve_build_args does the same for an update or repair.
-        cmd.append("--online")
-        sdk_root = ensure_windows_sdk(cache, args.install_build_tools)
-        if sdk_root is not None:
-            env["VENOM_WINSDK_ROOT"] = str(sdk_root)
     for name, value in {
-        "sdk-checkout": sdk, "game-data-root": game, "update-data-root": update,
+        "game-data-root": game, "update-data-root": update,
         "dlc-title-root": dlc, "output": output,  # v0.1.17: --jobs is automatic
-        **{key: tools[key] for key in ("clang23", "clang22", "cmake", "ninja", "powershell")},
+        "powershell": powershell,
     }.items():
         cmd.extend(("--" + name, str(value)))
-    return subprocess.run(cmd, env=env, check=False).returncode
+    return subprocess.run(cmd, check=False).returncode
 
 
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except MissingMicrosoftTools as error:
-        print(str(error), file=sys.stderr)
-        raise SystemExit(78)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print(f"Setup needs attention: {error}", file=sys.stderr)
         raise SystemExit(1)

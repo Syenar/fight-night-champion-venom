@@ -30,13 +30,26 @@
 // unlocked while that pack is installed; the Legends boxers only exist when it is installed.
 //
 // Also here (v0.1.26), because it uses the same boxer records: RESET SKILL POINTS in Legacy Mode.
-// See "Reset skill points" below.
+// See "Reset skill points" below. And the skill point limit a gym leader can set; see "Gym skill point limit".
+//
+// LEGACY > BAREKNUCKLE FIGHTS (Settings): every Legacy Mode fight is set up with the game's own Bare
+// Knuckles flag. See "Bareknuckle Legacy Mode" below.
 
+#include <algorithm>
+#include <array>
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <mutex>
+#include <string>
 #include <unordered_set>
 #include <vector>
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -48,6 +61,7 @@ REXCVAR_DEFINE_BOOL(fnc_dlc_unlock, true, "Game",
                     "Unlock all DLC: boxers, Legends venues, Bare Knuckles (EA's servers are closed)");
 
 extern "C" {
+void __imp__sub_82D3BCD8(PPCContext& __restrict ctx, uint8_t* base);
 void __imp__sub_82D0F410(PPCContext& __restrict ctx, uint8_t* base);
 void __imp__sub_82DA0C38(PPCContext& __restrict ctx, uint8_t* base);
 void __imp__sub_82D98E08(PPCContext& __restrict ctx, uint8_t* base);
@@ -83,6 +97,12 @@ void sub_82D6AE20(PPCContext& __restrict ctx, uint8_t* base);  // release boxer 
 void sub_82DB6D50(PPCContext& __restrict ctx, uint8_t* base);  // UI event sender
 void sub_82DAC6A0(PPCContext& __restrict ctx, uint8_t* base);  // send consume result (1, result)
 // Skill growth.
+void __imp__sub_82E01590(PPCContext& __restrict ctx, uint8_t* base);
+void __imp__sub_82E033A0(PPCContext& __restrict ctx, uint8_t* base);
+void __imp__sub_82DA2EE8(PPCContext& __restrict ctx, uint8_t* base);
+void sub_82E01418(PPCContext& __restrict ctx, uint8_t* base);  // online starting levels (tables, archetype, out)
+void sub_82D057C0(PPCContext& __restrict ctx, uint8_t* base);  // weight class of record field 5
+void sub_82D0C388(PPCContext& __restrict ctx, uint8_t* base);  // online XP changed (this, weight class, XP)
 void __imp__sub_82DE6400(PPCContext& __restrict ctx, uint8_t* base);
 void sub_82DB6CF8(PPCContext& __restrict ctx, uint8_t* base);  // boxer record being edited (this, boxer id)
 void sub_82D00F88(PPCContext& __restrict ctx, uint8_t* base);  // game services
@@ -125,6 +145,30 @@ extern "C" bool fnc_dlc_force_feature(uint32_t feature) {
 
 extern "C" bool fnc_dlc_force_game_mode(uint32_t mode) {
   return Enabled() && mode == kBareKnucklesGameMode && LegendsPackInstalled();
+}
+
+// --- Bareknuckle Legacy Mode ---
+// The fight setup (FightSetupInfo, *0x82FE1E30) has one byte, +444, that makes a fight bareknuckle
+// (sub_8236DF58 writes it, sub_8236DF60 reads it). The bare hands, the attribdb_gameplay_bare damage
+// data, blood and sound all follow it. The Bare Knuckles menu sets it, and entering another game mode
+// clears it. sub_82D3BCD8(manager) builds the setup of the coming fight: manager+16 is the game mode
+// object (its +8 is 1 in Legacy Mode), setup+52 is the kind of bout (0 = a real fight, 1 to 10 =
+// training and sparring, which keep their own gloves).
+std::atomic<int> g_legacy_bareknuckle{-1};  // -1 = not read from venom-settings yet
+
+bool LegacyBareknuckle() {
+  static std::mutex mutex;
+  std::lock_guard<std::mutex> lock(mutex);
+  if (g_legacy_bareknuckle.load() < 0) {
+    auto* runtime = rex::Runtime::instance();
+    if (!runtime) return false;
+    bool on = false;
+    std::ifstream in(runtime->user_data_root() / "venom-settings");
+    for (std::string line; std::getline(in, line);)
+      if (line.rfind("venom_legacy_bareknuckle=true", 0) == 0) on = true;
+    g_legacy_bareknuckle.store(on);
+  }
+  return g_legacy_bareknuckle.load() == 1;
 }
 
 // Logs the first time each item is reported as unlocked.
@@ -394,6 +438,52 @@ constexpr uint32_t kFieldArchetype = 109;
 constexpr uint32_t kRecHasGrowth = 12, kRecGetLevels = 148, kRecSetLevels = 152;
 constexpr uint32_t kCostName = 0x822024C8;  // "COST"
 
+// Gym skill point limit. The game has one total for every boxer, 220 (table XpMaxSlots). Only sub_82E01590
+// (the total) and sub_82E033A0 (what is left of it) read it, and the Skills screen refuses to buy above it.
+// A gym leader can set a lower one (GYM > SKILL POINT LIMIT). It counts for online boxers only
+// (game mode 2), never in Legacy Mode.
+int RuntimeValue(const char* name) {  // 0 with a runtime that does not have it
+  HMODULE m = GetModuleHandleW(L"rexruntimerd.dll");
+  if (!m) m = GetModuleHandleW(L"rexruntime.dll");
+  auto fn = m ? reinterpret_cast<int (*)()>(GetProcAddress(m, name)) : nullptr;
+  return fn ? fn() : 0;
+}
+
+uint32_t GameMode(PPCContext& ctx, uint8_t* base) {  // 0: skills are free, 1 Legacy Mode, 2 online
+  sub_82D00F88(ctx, base);
+  const uint32_t state = Ld(base, ctx.r3.u32 + 16);
+  return state ? Ld(base, state + 8) : 0;
+}
+
+int GymLimitForEditing(PPCContext& ctx, uint8_t* base) {  // changes ctx.r3
+  return GameMode(ctx, base) == 2 ? RuntimeValue("VenomOnline_GymSkillLimit") : 0;
+}
+
+// Scales skill levels down to a total of `limit`, in proportion, so the boxer keeps its style. Whole numbers
+// only: both players' games must get the same result.
+constexpr size_t kSkillCount = 17;
+bool ScaleSkills(std::array<uint32_t, kSkillCount>& level, uint32_t limit) {
+  uint32_t sum = 0;
+  for (uint32_t v : level) {
+    if (v > 20) return false;
+    sum += v;
+  }
+  if (sum <= limit) return false;
+  std::array<uint32_t, kSkillCount> rest;
+  uint32_t left = limit;
+  for (size_t i = 0; i < kSkillCount; ++i) {
+    rest[i] = level[i] * limit % sum;
+    level[i] = level[i] * limit / sum;
+    left -= level[i];
+  }
+  for (; left; --left) {  // the points lost by rounding go to the largest remainders, first skill first
+    const size_t i = std::max_element(rest.begin(), rest.end()) - rest.begin();
+    ++level[i];
+    rest[i] = 0;
+  }
+  return true;
+}
+
 uint32_t ResetSkillPoints(PPCContext& ctx, uint8_t* base, uint32_t boxer_id, bool commit) {
   constexpr uint32_t kSize = 320;
   const uint32_t saved_sp = ctx.r1.u32;
@@ -422,13 +512,21 @@ uint32_t ResetSkillPoints(PPCContext& ctx, uint8_t* base, uint32_t boxer_id, boo
     const uint32_t tables = ctx.r3.u32;
     archetype = VCall(ctx, base, record, kRecGet, kFieldArchetype);
     VCall(ctx, base, record, kRecGetLevels, current, kSkills);
-    ctx.r3.u64 = tables;
-    ctx.r4.u64 = growth;
-    ctx.r5.u64 = 1;
-    st(growth, archetype);
-    sub_82E01310(ctx, base);
+    if (mode == 2) {  // online boxers have their own starting levels
+      ctx.r3.u64 = tables;
+      ctx.r4.u64 = archetype;
+      ctx.r5.u64 = start;
+      sub_82E01418(ctx, base);
+    } else {
+      ctx.r3.u64 = tables;
+      ctx.r4.u64 = growth;
+      ctx.r5.u64 = 1;
+      st(growth, archetype);
+      sub_82E01310(ctx, base);
+    }
 
-    bool valid = mode != 0;
+    // Online, a reset is offered only in a gym with a skill point limit, to spend the points again below it.
+    bool valid = mode != 0 && (mode != 2 || RuntimeValue("VenomOnline_GymSkillLimit") > 0);
     for (uint32_t skill = 0; valid && skill < kSkills; ++skill) {
       const uint32_t from = Ld(base, start + skill * 4), to = Ld(base, current + skill * 4);
       if (from > kMaxSkillLevel || to > kMaxSkillLevel) valid = false;
@@ -449,6 +547,16 @@ uint32_t ResetSkillPoints(PPCContext& ctx, uint8_t* base, uint32_t boxer_id, boo
       const uint32_t xp = VCall(ctx, base, record, kRecGet, kFieldExperiencePoints);
       VCall(ctx, base, record, kRecSetLevels, start, kSkills);
       VCall(ctx, base, record, kRecSet, kFieldExperiencePoints, xp + uint32_t(refund));
+      if (mode == 2) {  // as the game does after buying skills (sub_82DDF228)
+        ctx.r3.u64 = VCall(ctx, base, record, kRecGet, 5);
+        sub_82D057C0(ctx, base);
+        const uint32_t weight_class = ctx.r3.u32;
+        sub_82D00F88(ctx, base);
+        ctx.r3.u64 = Ld(base, ctx.r3.u32 + 84);
+        ctx.r4.u64 = weight_class;
+        ctx.r5.u64 = xp + uint32_t(refund);
+        sub_82D0C388(ctx, base);
+      }
       VCall(ctx, base, record, kRecSave);
       REXLOG_INFO("VENOM_SKILL_RESET boxer {} archetype {} mode {}: +{} XP ({} -> {})", boxer_id, archetype,
                   mode, refund, xp, VCall(ctx, base, record, kRecGet, kFieldExperiencePoints));
@@ -468,6 +576,22 @@ uint32_t ResetSkillPoints(PPCContext& ctx, uint8_t* base, uint32_t boxer_id, boo
 
 }  // namespace
 
+extern "C" bool fnc_legacy_bareknuckle_get() { return LegacyBareknuckle(); }
+extern "C" void fnc_legacy_bareknuckle_set(bool on) { g_legacy_bareknuckle.store(on); }
+
+extern "C" void sub_82D3BCD8(PPCContext& __restrict ctx, uint8_t* base) {
+  const uint32_t mode = Ld(base, ctx.r3.u32 + 16);
+  const uint32_t setup = Ld(base, 0x82FE1E30);
+  if (mode && setup && Ld(base, mode + 8) == 1) {
+    // Written both ways, so switching the option off gives the next fight its gloves back.
+    const bool bare = Ld(base, setup + 52) == 0 && LegacyBareknuckle() && LegendsPackInstalled();
+    base[setup + 444] = bare;
+    REXLOG_INFO("VENOM_LEGACY_BAREKNUCKLE bout_kind={} option={} bare={}", Ld(base, setup + 52),
+                LegacyBareknuckle(), bare);
+  }
+  __imp__sub_82D3BCD8(ctx, base);
+}
+
 // GetGrowthSkillLevelInfo(this, boxer_id, skill, level, result).
 extern "C" void sub_82DE6400(PPCContext& __restrict ctx, uint8_t* base) {
   const uint32_t boxer_id = ctx.r4.u32, skill = ctx.r5.u32, result = ctx.r7.u32;
@@ -476,6 +600,69 @@ extern "C" void sub_82DE6400(PPCContext& __restrict ctx, uint8_t* base) {
   const uint32_t refund = ResetSkillPoints(ctx, base, boxer_id, skill == kResetCommit);
   VCall(ctx, base, result, 8, kCostName, refund);
   ctx.lr = lr;
+}
+
+// The most skill points a boxer may use (this).
+extern "C" void sub_82E01590(PPCContext& __restrict ctx, uint8_t* base) {
+  const uint64_t tables = ctx.r3.u64, lr = ctx.lr;
+  const int limit = GymLimitForEditing(ctx, base);
+  ctx.r3.u64 = tables;
+  ctx.lr = lr;
+  __imp__sub_82E01590(ctx, base);
+  if (limit > 0 && ctx.r3.s32 > limit) ctx.r3.u64 = uint32_t(limit);
+}
+
+// The skill points a boxer has left (this, its 17 levels).
+extern "C" void sub_82E033A0(PPCContext& __restrict ctx, uint8_t* base) {
+  const uint64_t tables = ctx.r3.u64, levels = ctx.r4.u64, lr = ctx.lr;
+  const int limit = GymLimitForEditing(ctx, base);
+  int used = 0;
+  for (uint32_t i = 0; limit > 0 && i < kSkills; ++i) used += int(Ld(base, uint32_t(levels) + i * 4));
+  ctx.r3.u64 = tables;
+  ctx.r4.u64 = levels;
+  ctx.lr = lr;
+  __imp__sub_82E033A0(ctx, base);
+  if (limit > 0) ctx.r3.u64 = uint32_t(std::clamp(limit - used, 0, std::max(0, ctx.r3.s32)));
+}
+
+// Makes a boxer's fight data (this, corner, boxer id, ...). In an online fight both corners are copies made for
+// that fight (ids 500 and 501), on both players' machines. In a gym with a limit, a boxer above it is scaled down
+// here, so the saved boxer is never changed and both machines fight with the same numbers.
+extern "C" void sub_82DA2EE8(PPCContext& __restrict ctx, uint8_t* base) {
+  const uint32_t boxer_id = ctx.r5.u32;
+  const uint32_t net = Ld(base, 0x82FE9BD0), session = net ? Ld(base, net + 4) : 0;
+  const int limit = boxer_id >= 500 && boxer_id <= 501 && session && base[session + 6]
+                        ? RuntimeValue("VenomOnline_FightSkillLimit") : 0;
+  if (limit > 0) {
+    const uint64_t r3 = ctx.r3.u64, r4 = ctx.r4.u64, r5 = ctx.r5.u64, r6 = ctx.r6.u64, r1 = ctx.r1.u64, lr = ctx.lr;
+    const uint32_t sp = uint32_t(r1) - 112;
+    *reinterpret_cast<volatile uint32_t*>(base + sp) = __builtin_bswap32(uint32_t(r1));
+    ctx.r1.u64 = sp;
+    ctx.r3.u64 = boxer_id;
+    sub_82DA2080(ctx, base);
+    const uint32_t record = ctx.r3.u32;
+    *reinterpret_cast<volatile uint32_t*>(base + sp + 80) = __builtin_bswap32(record);
+    if (record) {
+      std::array<uint32_t, kSkillCount> level;
+      uint32_t before = 0, after = 0;
+      for (uint32_t i = 0; i < kSkills; ++i) before += level[i] = VCall(ctx, base, record, kRecGet, 110 + i);
+      const bool scaled = ScaleSkills(level, uint32_t(limit));
+      for (uint32_t i = 0; i < kSkills; ++i) {
+        if (scaled) VCall(ctx, base, record, kRecSet, 110 + i, level[i]);
+        after += VCall(ctx, base, record, kRecGet, 110 + i);
+      }
+      REXLOG_INFO("VENOM_GYM_SKILL_LIMIT fight corner {} limit {}: {} -> {} points", uint32_t(r4), limit, before, after);
+    }
+    ctx.r3.u64 = sp + 80;
+    sub_82D6AE20(ctx, base);
+    ctx.r1.u64 = r1;
+    ctx.r3.u64 = r3;
+    ctx.r4.u64 = r4;
+    ctx.r5.u64 = r5;
+    ctx.r6.u64 = r6;
+    ctx.lr = lr;
+  }
+  __imp__sub_82DA2EE8(ctx, base);
 }
 
 // Applies the licenses EA's servers confirmed (none, offline); then every license.
@@ -569,4 +756,16 @@ extern "C" void sub_82DAC548(PPCContext& __restrict ctx, uint8_t* base) {
     LogOnce("feature", feature);
     ctx.r3.u64 = 1;
   }
+}
+
+// Unspent online XP (gyms, World Championship). EA's servers kept a record of it (32 numbers, sent with
+// Util.boxerDataSave); after every save the game copies the record over the XP of the saved boxers. Venom has no
+// such server: the save is refused, the game clears its record and the boxers' XP became 0. Field 16 is the
+// record's state, below 0 while it was never loaded. Then the XP saved with the boxers on this PC stays.
+extern "C" void __imp__sub_82D0BB38(PPCContext& __restrict ctx, uint8_t* base);
+extern "C" void sub_82D0BB38(PPCContext& __restrict ctx, uint8_t* base) {
+  const uint32_t record = ctx.r3.u32;
+  if (int32_t(Ld(base, record + 16)) >= 0) return __imp__sub_82D0BB38(ctx, base);
+  *reinterpret_cast<volatile uint8_t*>(base + record + 10) = 1;  // "copied", as the game sets it
+  REXLOG_INFO("VENOM_ONLINE_XP server record not loaded: the boxers keep their saved XP");
 }

@@ -1,55 +1,69 @@
-# Fight Night Champion Venom
+# Native Windows build/install front end
 
-Venom is an Xbox 360 Fight Night Champion native recompilation project. You supply your own game, matching title update and DLC. Commercial game data and generated game code are not distributed here.
+## v0.1.13: Venom Online
 
-[Join the Fight Night Champion Venom Discord](https://discord.gg/Pe3eXtbEH8) for release announcements, bug reports, and support.
+**v0.1.13 is the first normal release with Venom Online** (online 1v1 fights, quick match, World Championship, gyms and leaderboards). Online is off by default: turn it on in Settings > ONLINE (it applies at the next start). Fresh installs and in-place updates of one release have the same online build fingerprint. Saves and settings are kept. Both players need v0.1.13. See `native/installer/RELEASE-NOTES-v0.1.13.md`.
 
-## Current state
+## v0.1.12
 
-Development is active. The native TU2 source-build pipeline has built the runtime/GPU SDK, content helper and complete 219-object title, then installed and launched the game. Private tests completed a Jack Johnson Bare Knuckles bout and an XP-pack save/cold-restart check. A separate controller candidate completed a Rocky Marciano versus Joe Louis bout, including the corner prompt and round-two transition. These are bounded test results, not certification of every fighter, controller or game mode.
+v0.1.12 added the seamless installer: give it your original files (the game ISO, the TU2 package and the DLC packages or their zips) and it extracts and verifies them itself; files and folders can be dropped onto the window or onto VenomInstaller.exe; the window lists what you need and shows a checklist of what it found. VenomInstaller.exe is rebuilt for this (new SHA-256 in the package manifest). See `native/installer/RELEASE-NOTES-v0.1.12.md` (and `RELEASE-NOTES-v0.1.12-online-test.md` for the Venom Online test build that preceded v0.1.13).
 
-The Windows installer builds the game locally from owned files. The preview reached the main menu on a fresh profile and completed a Bare Knuckles match as Jack Johnson against Lennox Lewis. The v0.1.3 update fixed invisible fighters in the opening Bishop–Frost bout and verified the fix after reloading a migrated Champion save. [Latest Windows installer release](https://github.com/Syenar/fight-night-champion-venom/releases/latest)
+## v0.1.11
 
-Since v0.1.20 the game recognizes Xbox, PlayStation (DualSense, DualShock 4), Switch Pro and most other controllers through SDL, and DualSense adaptive triggers react to blocked and clean hits (INPUT settings: TRIGGER EFFECTS, TRIGGER EFFECT STRENGTH). Since v0.1.21 DISPLAY > 3D MODE offers TRUE STEREO, which renders each fight once per eye (menus stay depth-based SBS). Texture bugs and photo import remain in development.
+This release adds graphics rows to Settings > DISPLAY (an FPS counter, also F1, graphics presets, FXAA, texture filtering and v-sync) and CAMERA, INPUT and UPDATE tabs: in-fight camera switching (TV, first person, behind the boxer) with Back or F2; controller layouts (Xbox, PlayStation, custom) with per-control button remapping; keyboard play with in-game key remapping (`keyboard.txt`), PlayStation or keyboard button pictures and a vibration switch; and verify/repair, in-place update and an in-game UPDATE GAME row. The installer builds them from source: `native/sdk/gpu/sdk.patch` adds the FPS counter, FXAA and texture-filtering options, `native/sdk/runtime/sdk.patch` adds keyboard controls, the vibration switch, the button-picture redirect and v-sync, and `native/title/src/fnc_hooks.cpp` carries the new Settings rows, the camera, the graphics preset and the update request. The launcher generates the Settings menu and, when selected, the button pictures at launch from your own stock files. v0.1.11 makes the 3D depth preview show the paused fight (`native/sdk/gpu/sdk.patch`, `native/title/src/fnc_hooks.cpp`) and hides the depth sliders while 3D is off; see `native/installer/RELEASE-NOTES-v0.1.11.md`. v0.1.10 fixes black screens at knockdown impact and in Champion/Career transitions (`native/sdk/gpu/sdk.patch`, render-target cache) and the camera views after a knockdown and makes first person and the behind view follow the boxer your controller drives (player 2 side too); see `native/installer/RELEASE-NOTES-v0.1.10.md`. See `native/installer/RELEASE-NOTES-v0.1.9.md` for the v0.1.9 details and limitations and `native/sdk/v0.1.9-review/` for the v0.1.9 SDK source changes on their own.
 
-## Venom Online (v0.1.13 and later)
+Install on a Venom Builds folder that already holds a Venom install now updates it in place (saves and settings kept, replaced files backed up in venom-backups); the same release verifies and repairs it. `VenomInstaller.exe --verify | --repair | --update [install folder]` runs the same steps in the console without the window. The launcher gains `-Verify`, `-Repair`, `-CheckForUpdate` and `-Update`, and the game can start an update from its UPDATE tab. See `native/installer/README.md`.
 
-Venom Online adds 1v1 fights between Venom players without EA servers. It is **off by default**; turn it on in **Settings > ONLINE** and restart the game.
+## v0.1.8
 
-- **Fights:** Play a Friend (invite code or same network), Ranked Quick Match and World Championship. Each fight runs on both PCs and the result is signed by both.
-- **Gyms:** create a gym, find one with SEARCH GYMS, ask to join, and play gym spars. There is no central server: the owner's PC keeps the gym's signed record, members keep copies, and hosting passes to a backup if the owner disappears.
-- **Friends (v0.1.18):** hold BACK for 1 second to open FRIENDS. Add friends from recent opponents, gym members or friend codes (with a six-word check), see who is online and send FIGHT requests that the other player accepts or declines. FRIENDS ONLY and trusted gyms are optional.
-- **Updates:** the game checks for new releases and can update in place, keeping saves and settings.
+This release adds FRAME RATE (30/60/120/144) and RESOLUTION (1x/2x/3x) rows and a RESTART TO APPLY row to Settings > DISPLAY, a live 3D preview behind the depth sliders, less background stretch around ring ropes and other thin objects, and VENOM on the press-start screen. The installer builds them from source: `native/sdk/gpu/sdk.patch` carries the resolution-scale-aware depth 3D, the slider preview and the rope-edge filter, `native/sdk/runtime/sdk.patch` adds the press-start screen to the settings-UI redirect, and `native/title/src/fnc_hooks.cpp` carries the DISPLAY rows, the frame-rate change, the preview focus state and the restart. The launcher generates the DISPLAY menu and the press-start screen at launch from your own stock files. The v0.1.8 notes and review diffs are in the v0.1.8 release. VenomInstaller.exe itself is unchanged from v0.1.7 (same source, same SHA-256).
 
-Tested so far with two copies on one PC: Play a Friend, Ranked Quick Match, friend FIGHT requests, gym join and gym spars, each played to a signed decision. Not yet proven: play between two PCs over the internet (v0.1.19 reworked gym search and joining over the internet; tested on one PC so far), gym seasons in the game, and hosting handover in the game. When online, other players can see your IP address; see the release notes for privacy and firewall details.
+## v0.1.7
 
-The online source is in [native/online](native/online) (gym, network, crypto and fight-sync libraries, plus libsodium 1.0.22) and the game-side layer is [native/sdk/runtime/venom-online.patch](native/sdk/runtime/venom-online.patch). Release notes for each version are in [native/installer](native/installer).
+This release adds SBS 3D to the installed build: a DISPLAY tab in Settings (Side-by-Side 3D, Behind Screen, In Front of Screen), saved in `venom-sbs-profile`, a live flat/SBS toggle, full-screen half-SBS, depth-based 3D, an Alt+Enter borderless toggle and a presenter hold against black flashes. The installer builds them from source: `native/sdk/gpu/sdk.patch` and `native/sdk/runtime/sdk.patch` are single unified patches against the pinned ReXGlue SDK revision, and `native/title/src/fnc_hooks.cpp` carries the settings binding and Alt+Enter. The launcher generates the DISPLAY menu at launch from your own stock `fe.big` and Legends DLC files. The v0.1.7 review diffs are in the v0.1.7 release.
 
-The earlier [November 17 created-boxer milestone](native/GITHUB_MILESTONE_20261117.md) records the user-confirmed LAST versus George Foreman result and its exact scope.
+Extract the installer ZIP and open VenomInstaller.exe. Put your own Fight Night Champion files in one folder: the Xbox 360 disc image (.iso, USA/Europe) or its extracted folder, the Title Update 2 package (`TU_12K228L_000000C000000.00000000000G3`) and the 12 DLC packages (package files or the zips they came in). Click **Browse** and choose that folder, or drop the files and folders onto the window (or onto VenomInstaller.exe). Setup checks them right away and shows Game, TU2 and DLC n of 12 with any missing pack named; then click **Install**. Original files are detected by their content, extracted once into `Venom Builds\.venom-inputs\extracted-<id>` (about 6 GB; free space is checked first) and verified against the same hashes as extracted folders, and that copy is reused by later installs. Your original files are only read. RAR and 7z archives are not opened: extract them first, for example with 7-Zip. The installation goes into **Venom Builds** beside the extracted installer. A verified previous install in the same builds folder can supply your saves automatically.
 
-## Build and install the native game
+**Players need no Microsoft C++ Build Tools, Windows SDK, CMake, Git or LLVM (new in v0.1.28).** The installer ZIP holds the engine, the content tool and Venom's own part of the game executable ready-made. Only the game's own code is made on your PC, because it comes from your `default.xex` and TU2 and cannot be shipped: setup translates it, compiles it with the LLVM compiler inside the release (a few minutes, depending on the PC) and places it in the ready-made executable, which must then have the release's exact SHA-256. Every player therefore has the same game executable. Setup still downloads a private Python from python.org and, when it is not installed, PowerShell 7 from its official GitHub release.
 
-1. Download the Windows installer ZIP and extract the full archive into a short path. Open VenomInstaller.exe. [Latest Windows installer release](https://github.com/Syenar/fight-night-champion-venom/releases/latest)
-2. Click **Browse** and choose the folder containing your extracted Xbox 360 game, matching TU2, and owned DLC, or their common parent. Click **Install**. Setup locates nearby inputs and prepares the required portable build tools.
-3. If Setup asks for Microsoft C++ Build Tools, install the **Desktop development with C++** workload and a Windows SDK, then run Setup again.
-4. Open the new output folder in **Venom Builds** and run its installed launcher using PowerShell 7. Keep the output folder because it contains the locally built game and its dependencies.
+If the **Microsoft Visual C++ runtime** (14.44 or newer) is missing, setup opens Microsoft's own signed installer for it, which is in the release. Read and accept Microsoft's license in that window and click Install; Windows then asks for permission. Nothing is installed without that click. If you close the window, setup stops, says so and changes nothing.
 
-Setup can automatically copy profiles and saves from a verified previous install in the same **Venom Builds** folder. Use **Advanced** to select a previous install in a different location or specify the SDK and media paths manually. [Windows installer guide](native/installer/windows/README.md)
+To play, double-click **Play Venom** (`Play Venom.cmd`) in the new install folder.
 
-Older installer builds are kept on the [old-builds branch](https://github.com/Syenar/fight-night-champion-venom/tree/old-builds), and each version's source is in its release's source-only ZIP. From v0.1.18 the source is also on this branch and its git tag.
+If setup fails, the window shows the reason and the log's location: `Venom Builds\logs\setup-<date>.log` (everything shown in the window), `Venom Builds\logs\vc-runtime-<date>.log` (Microsoft's runtime installer) and `logs` inside the new install folder (each step).
 
-The source-only ZIP supports the manual command-line build, including the pinned SDK and LLVM versions. Keep game data and build output outside version control. [Native installer source workflow](native/installer/README.md)
+To uninstall, close the game and delete the install's folder in **Venom Builds** (or all of **Venom Builds** when you have only one install). Your saves are in its `user-data` folder: copy that first if you want to keep them. Venom writes no registry entries. The Visual C++ runtime is a shared Windows component and can stay; it is listed in Windows Settings > Apps.
 
-## Other project components
+Use **Advanced** to specify separate game, update or DLC folders, a custom output, an explicit previous installation, or a build to resume.
 
-The [runtime contract](native/runtime) is development scaffolding and does not launch the complete game by itself. The [browser launcher](web/launcher) is an SBS transport prototype; it does not provide standalone browser gameplay or game data. Browser and stereo work remain separate later milestones.
+Review exact command shows the direct Python command before execution. Build and install asks for confirmation, then runs that command without a shell. The backend retains ownership of media hashes, source locks, overlap checks, generation, compilation, installation and preflight checks. The UI shows stage output and bounded tails of actual compiler log files. It reports the process exit code and requires the final receipt to exist before reporting command completion. Gameplay, DLC playability, save persistence, performance, SBS, browser and publication acceptance are separate gates.
 
-## Project guides
+The front end writes no registry or AppData settings. Remember inputs writes installer-ui-inputs.ini only inside the selected output after the backend creates pipeline-inputs.json. Load previous inputs reads that file from an output you select. Resume remains unchecked after loading; explicitly select it to pass --resume. The optional install-folder override remains inside output and supports the backend's fresh-install child selection. Existing incomplete stages remain preserved and refused by the backend. Keep the window open while a build runs. An installer-owned Windows job contains only its own build descendants; a monitoring failure or installer termination stops that owned job and preserves incomplete output. The UI never launches the installed game. Full logs and stage receipts remain below output, even when the display trims older text.
 
-- [Installer source workflow](native/installer/README.md)
-- [Windows installer front end](native/installer/windows/README.md)
-- [Current engineering status](docs/STATUS.md)
-- [Execution checklist](docs/FULL_GAME_EXECUTION_CHECKLIST.md)
-- [Browser and SBS plan](docs/FULL_GAME_BROWSER_SBS_PLAN.md)
+The installer itself uses the static Microsoft CRT and imports only Windows system DLLs; It requests the current user's permissions (asInvoker), with no elevation request. Source media, updates, DLC, source-cache objects and existing installations are read only.
 
-Proprietary files, extracted assets, generated title code and private runtime captures stay local and are excluded from releases.
+## Rebuild and package
+
+From the extracted source root, use an explicit private output on D: or E: with sufficient space. No command below launches a GUI or builds the title.
+
+```powershell
+python -B native/installer/windows/build-installer.py `
+  --output E:/Venom-QA/installer-compile-r1 `
+  --clang-cl C:/LLVM23/bin/clang-cl.exe `
+  --msvc 'C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207' `
+  --windows-sdk 'C:/Program Files (x86)/Windows Kits/10' `
+  --sdk-version 10.0.26100.0
+
+python -B native/installer/windows/package-installer.py `
+  --version v0.1.1 `
+  --installer-build E:/Venom-QA/installer-compile-r1 `
+  --output E:/Venom-QA/installer-packages-r1
+```
+
+The build script pins source/compiler hashes in its private receipt, runs 248 Windows argument-parser round trips, path/CLI checks and an owned-job cleanup check in a console-only test executable, and checks the GUI EXE imports for external CRT/framework dependencies. /Brepro and a zero PE timestamp make builds repeatable with identical sources, tools and libraries. The package script checks directories for reparse points before descending, then uses a bounded source allowlist, sorted inventory, fixed ZIP timestamps and verified per-file SHA-256 values. Running it twice against unchanged inputs produces byte-identical bundles with the same Python/zlib implementation. Use the GitHub release tag for --version. Both ZIP filenames, the package manifests and the packaging receipt record that version. The receipt also records final archive hashes. The source-only ZIP contains no executables. The installer ZIP adds the independently built UI executable, its nonlocal identity record and `native/prebuilt` (made by `native/title/build-prebuilt.py` from a finished source build of the release): the engine DLLs and tools, LLVM's compiler, Microsoft's Visual C++ runtime installer and the game executable with every byte that comes from the game blanked. No game code, generated PPC code, capture, profile or user data is included.
+
+This is a private review build. Compilation and static checks do not verify visible GUI behavior. Computer Use and GUI automation are prohibited for this work. Use automated native interfaces and command-line evidence for build/install acceptance; visible layout and folder-dialog behavior remain unverified unless separately observed. Publication must wait for the user's required full build, DLC and gameplay acceptance.
+
+## Explicit app-owned native self-test
+
+The opt-in native UI self-test is documented in [NATIVE_UI_SELF_TEST.md](NATIVE_UI_SELF_TEST.md). It uses only this program's own controls and the real pinned Python pipeline, with an explicit scenario/command authorization and private E: receipts. Source/console regressions are available; no GUI/backend run is claimed before the frozen scenario receives root review. [GUI_ACCEPTANCE.md](GUI_ACCEPTANCE.md) separates actual control/build-flow evidence from unverified human layout, text, keyboard and DPI behavior. No Computer Use or generic desktop automation is permitted or required.

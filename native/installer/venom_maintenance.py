@@ -594,6 +594,14 @@ def plan_stages(install, native):
         for stage in ('sdk', 'content-tool', 'title'):
             mark(stage, f'{install.kind} install has no source-build stages')
     else:
+        # A release with ready-made parts: an install made from the same parts keeps them, anything else
+        # (an older release, or one built from source) gets all of them. Only the game files are compiled.
+        parts = load_quick(native).venom_prebuilt.identity(native)
+        if parts:
+            if inputs.get('prebuiltSha256') != parts:
+                for stage in ('sdk', 'content-tool', 'title'):
+                    mark(stage, 'new ready-made files')
+            return stale, reasons
         # v0.1.13: an online release needs a deterministic SDK stage (--online); a kept stage of the
         # other kind is refused by Build-Install-Venom.py, so rebuild everything instead.
         if bool((inputs.get('args') or {}).get('online')) != package_online(native):
@@ -718,92 +726,15 @@ def load_quick(native):
     return module
 
 
-def interactive_console():
-    """v0.1.13: True only when stdin is a real console a player can answer in (not a pipe or NUL)."""
-    if sys.stdin is None:
-        return False
-    try:
-        if not sys.stdin.isatty():
-            return False
-        import msvcrt
-        handle = msvcrt.get_osfhandle(sys.stdin.fileno())
-        mode = wintypes.DWORD()
-        return bool(ctypes.WinDLL('kernel32').GetConsoleMode(wintypes.HANDLE(handle), ctypes.byref(mode)))
-    except (OSError, ValueError, AttributeError, ImportError):
-        return False
-
-
 def dialogs_allowed():
     """v0.1.13: Windows dialogs for an update without a console (the game's UPDATE GAME row).
     VENOM_NO_DIALOGS=1 keeps the plain non-interactive stop (automation)."""
     return os.environ.get('VENOM_NO_DIALOGS') != '1'
 
 
-def ask_dialog(text):
-    """A topmost Yes/No Windows dialog titled "Venom update"; True for Yes. Tests replace this function."""
-    MB_YESNO, MB_ICONQUESTION, MB_SETFOREGROUND, MB_TOPMOST, IDYES = 0x4, 0x20, 0x10000, 0x40000, 6
-    try:
-        user32 = ctypes.WinDLL('user32')
-        user32.MessageBoxW.argtypes = (wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT)
-        return user32.MessageBoxW(None, text, 'Venom update',
-                                  MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST) == IDYES
-    except (OSError, AttributeError):
-        return False
-
-
-def sdk_license_dialog(log):
-    """ask() for Quick-Install-Venom.ensure_windows_sdk: shown after Microsoft's license file (the first,
-    0.1 MB download) has arrived, before the rest of the SDK is downloaded."""
-    def ask(license_path, pins, root):
-        size = sum(c['size'] for c in pins['cabinets']) / 2**20
-        try:
-            os.startfile(str(license_path))  # opens Microsoft's license (.rtf) for reading beside the dialog
-        except (OSError, AttributeError):
-            pass
-        release, _, servicing = str(pins['servicing']).rpartition('.')
-        text = (f'The Venom Online build needs Microsoft\'s Windows SDK {release} (servicing {servicing}) exactly, '
-                'and the one on this PC differs or is missing.\n\n'
-                f'Setup will download exactly that SDK from Microsoft ({size:.0f} MB, {len(pins["cabinets"])} files, '
-                f'every file checked) into\n{root}\nwithout installing it.\n\n'
-                f'Microsoft\'s Windows SDK license terms (opened for you, and written to the update log):\n'
-                f'{license_path}\n\n'
-                'Do you accept Microsoft\'s license?\n\n'
-                'Yes: download the SDK and continue the update.\n'
-                'No: stop now; nothing is changed and your current Venom version is kept.')
-        log('  asking for Microsoft\'s Windows SDK license in a dialog (no console)')
-        return ask_dialog(text)
-    return ask
-
-
-def build_tools_dialog(version, error):
-    return ask_dialog(
-        f'{error}\n\nVenom {version} builds the Venom Online version, which needs these Microsoft tools.\n\n'
-        'Open Microsoft\'s Visual Studio Build Tools installer now with exactly these components? It is '
-        'downloaded from Microsoft (signature checked); Microsoft\'s installer opens and asks you to confirm '
-        'and accept its license. The update continues when it closes.\n\n'
-        'No: stop now; nothing is changed and your current Venom version is kept.')
-
-
-def microsoft_tools_problem(error, native):
-    """v0.1.13: a clear message for missing Microsoft tools / Windows SDK license in an update or repair
-    (nothing has been changed when this is raised)."""
-    version = package_version(native) or 'this release'
-    return RuntimeError(
-        f'{error}\nVenom {version} could not be installed: it builds the Venom Online (deterministic) version, '
-        'which needs the exact Microsoft C++ Build Tools and Windows SDK, and Microsoft\'s Windows SDK license '
-        'must be accepted before the SDK is downloaded. Nothing was changed; the installed version is kept. '
-        'To continue: start VenomInstaller.exe from the new release download, choose your game files and this '
-        'Venom Builds folder, click Install C++ Build Tools (this accepts the license and updates in place), '
-        'or run Start-Installed-TU2.ps1 -Update in a PowerShell window and answer y to the license question.')
-
-
-def resolve_build_args(install, native, log, consent=False):
-    """Owned inputs and tools for a rebuild, from the original invocation where still valid.
-    v0.1.13: exactly like a fresh install (Quick-Install-Venom.py): Microsoft tools checked (and, with
-    consent, Microsoft's Build Tools installer started), and for an online release --online plus the
-    pinned Windows SDK (VENOM_WINSDK_ROOT). consent = the player's --install-build-tools choice, which
-    also accepts Microsoft's Windows SDK license; without it the license is asked on a console, and a
-    non-interactive update stops here with a clear message before anything is changed."""
+def resolve_build_args(install, native, log):
+    """Owned inputs for a rebuild, from the original invocation, and the Visual C++ runtime check.
+    Nothing has been changed in the install when this stops with an error."""
     quick = load_quick(native)
     cache = release_cache(install)
     cache.mkdir(exist_ok=True)
@@ -834,65 +765,15 @@ def resolve_build_args(install, native, log, consent=False):
                 shutil.copy2(imported / entry['Path'], target)
             if not dlc_ok(dlc):
                 raise ValueError('The staged DLC copy failed verification.')
-    online = package_online(native)
-    # Questions (start Microsoft's Build Tools installer? accept the Windows SDK license?) are asked on a
-    # real console. Without one (the game's UPDATE GAME row, VenomInstaller; a NUL stdin also reports
-    # isatty()) they are asked in a Windows dialog; with VENOM_NO_DIALOGS=1 an unanswered question stops the
-    # update before anything is downloaded or changed.
-    stdin = sys.stdin
-    console = consent or interactive_console()
-    dialogs = not console and dialogs_allowed()
-    if not console:
-        sys.stdin = None
-    sdk_root = None
-    try:
-        try:
-            quick.ensure_microsoft_tools(consent, cache / 'build-tools')
-        except quick.MissingMicrosoftTools as error:
-            if not dialogs:
-                raise
-            log(f'  {error}')
-            log('  asking whether to open Microsoft\'s Build Tools installer in a dialog (no console)')
-            if not build_tools_dialog(package_version(native) or 'this release', error):
-                raise
-            quick.ensure_microsoft_tools(True, cache / 'build-tools')  # Yes: as the Install C++ Build Tools button
-        if online:
-            # Same as a fresh install: the deterministic build uses the pinned Windows SDK (the installed
-            # one when it matches, else the private copy in the installer cache, downloaded after the license).
-            sdk_root = quick.ensure_windows_sdk(cache, consent, sdk_license_dialog(log) if dialogs else None)
-    except quick.MissingMicrosoftTools as error:
-        raise microsoft_tools_problem(error, native) from None
-    finally:
-        sys.stdin = stdin
-    if online:
-        log('  build: Venom Online deterministic build (--online' +
-            (f', Windows SDK {sdk_root}' if sdk_root is not None else ', installed Windows SDK') + ')')
-    tools = quick.compiler_tools(cache, False)
-    env = dict(os.environ, PATH=str(tools['git'].parent) + os.pathsep + os.environ.get('PATH', ''))
-    env.pop('VENOM_WINSDK_ROOT', None)
-    if sdk_root is not None:
-        env['VENOM_WINSDK_ROOT'] = str(sdk_root)
-    index = int(env.get('GIT_CONFIG_COUNT', '0'))
-    env[f'GIT_CONFIG_KEY_{index}'] = 'core.longpaths'
-    env[f'GIT_CONFIG_VALUE_{index}'] = 'true'
-    env['GIT_CONFIG_COUNT'] = str(index + 1)
-    recorded_sdk = Path(args['sdk_checkout']) if args.get('sdk_checkout') else None
-    sdk = None
-    if recorded_sdk and recorded_sdk.is_dir():
-        probe = subprocess.run([str(tools['git']), '-C', str(recorded_sdk), 'cat-file', '-e',
-                                quick.SDK['revision'] + '^{commit}'], env=env, capture_output=True)
-        if probe.returncode == 0:
-            sdk = recorded_sdk
-    if sdk is None:
-        sdk = quick.sdk_checkout(tools['git'], cache, env)
+    prebuilt = quick.prebuilt_folder()
+    quick.venom_prebuilt.ensure_runtime(prebuilt, install.output.parent / 'logs', dialogs_allowed(), log)
+    powershell = quick.powershell_tool(cache, False)
     # v0.1.17: older installs recorded the old fixed default of 2; use the whole PC instead.
     jobs = str(max(int(args.get('jobs') or 2), auto_jobs()))
-    build = {'sdk-checkout': sdk, 'game-data-root': game, 'update-data-root': update,
+    build = {'game-data-root': game, 'update-data-root': update,
              'dlc-title-root': dlc, 'output': install.output, 'jobs': jobs,
-             **{k: tools[k] for k in ('clang23', 'clang22', 'cmake', 'ninja', 'powershell')}}
-    if online:
-        build['online'] = True  # a flag (no value), as Quick-Install-Venom.py passes it
-    return build, env
+             'powershell': powershell}
+    return build, dict(os.environ)
 
 
 def run_build(install, native, build_args, env, log, ui=None):
@@ -921,13 +802,13 @@ def run_build(install, native, build_args, env, log, ui=None):
 
 
 def keep_release_copy(install, native, version, log):
-    """Keep this release's source (no binaries) beside the cache so verify/repair work offline."""
+    """Keep this release's files beside the cache so verify/repair work offline."""
     target = release_cache(install) / f'venom-release-{version}'
     if not target.exists():
         temp = target.with_name(target.name + '.tmp')
         if temp.exists():
             shutil.rmtree(temp)
-        shutil.copytree(native, temp / 'native', ignore=shutil.ignore_patterns('__pycache__', '*.exe'))
+        shutil.copytree(native, temp / 'native', ignore=shutil.ignore_patterns('__pycache__'))
         os.rename(temp, target)
         log(f'  release copy kept for verify/repair: {target}')
     trees = {name: tree_digest(native / name) for name in ('installer', 'sdk', 'title', 'content-tool')}
@@ -943,13 +824,12 @@ def keep_release_copy(install, native, version, log):
 AUTOSTART_SECONDS = 300
 NO_AUTOSTART_MARKER = 'venom-update-no-autostart.txt'
 # Rough minutes per rebuilt stage (a 2026 desktop CPU), for the progress bar only.
-STAGE_MINUTES = {'sdk': 14.0, 'content-tool': 2.0, 'title': 25.0}
+STAGE_MINUTES = {'sdk': 0.5, 'content-tool': 0.5, 'title': 5.0}
 REUSED_TITLE_MINUTES = 2.0   # v0.1.17: most game files are copied from the old build
 BUILD_STEPS = {
-    'sdk-build': 'Rebuilding the engine (the long part)',
-    'content-tool': 'Rebuilding the content helper',
-    'title-build': 'Rebuilding the game (the long part)',
-    'codegen': 'Rebuilding the game (the long part)',
+    'sdk-owned-codegen': 'Reading your game files',
+    'content-tool': 'Installing the content helper',
+    'title-build': 'Building the game from your files (the long part)',
     'installed-preflight': 'Checking the new version',
 }
 
@@ -1073,7 +953,7 @@ def ensure_not_running(install):
         raise RuntimeError(f'Close the game first (Venom PID {", ".join(map(str, pids))} is running from this install).')
 
 
-def do_update(install, native, log, force=False, dry_run=False, mode='update', actions=None, consent=False, ui=None):
+def do_update(install, native, log, force=False, dry_run=False, mode='update', actions=None, ui=None):
     """Upgrade or repair `install` in place with the release at `native`."""
     new_version = package_version(native) or 'unknown'
     old_version = install.version
@@ -1097,16 +977,16 @@ def do_update(install, native, log, force=False, dry_run=False, mode='update', a
     log('  launcher     REPLACE (new launcher, settings and saves kept)')
     online = package_online(native)
     if online:
-        log('  build        Venom Online deterministic build (--online, pinned toolchain and Windows SDK)')
+        log('  build        ready-made Venom files; the game files are compiled on this PC')
     if dry_run:
         return {'dryRun': True, 'from': old_version, 'to': new_version, 'rebuild': sorted(stale), 'reasons': reasons,
                 'online': online}
     if ui:
-        ui.plan(stale, reuse_title='sdk' not in stale and (install.output / 'title/build-receipt.json').is_file())
-        ui.step('Checking build tools', 5)
+        ui.plan(stale)
+        ui.step('Checking your files', 5)
     ensure_not_running(install)
-    # Resolve owned inputs, tools, the Windows SDK (online) and the SDK source before anything is moved.
-    build_args, env = resolve_build_args(install, native, log, consent)
+    # Check the owned inputs and the Visual C++ runtime before anything is moved.
+    build_args, env = resolve_build_args(install, native, log)
     before = user_inventory(install)
     backup = Backup(install, f'{old_version}-to-{new_version}' if mode == 'update' else f'repair-{old_version}')
     log(f'Backup folder: {backup.root}')
@@ -1124,7 +1004,7 @@ def do_update(install, native, log, force=False, dry_run=False, mode='update', a
             backup.copy(install.output / 'venom-release-receipt.json')
         backup.move(install.launcher)
         old_title = backup.root / 'moved' / 'title'
-        if ('title' in stale and 'sdk' not in stale and (old_title / 'build-receipt.json').is_file()
+        if ('title' in stale and 'sdk' not in stale and 'sdk-checkout' in build_args and (old_title / 'build-receipt.json').is_file()
                 and os.environ.get('VENOM_UPDATE_REUSE') != '0'):
             # v0.1.17: unchanged game files are copied from the old build instead of recompiled.
             build_args = dict(build_args, **{'reuse-title-from': old_title})
@@ -1209,7 +1089,7 @@ def reimport_dlc(install, log):
     log(f'  DLC: {fixed} file(s) restored from {source}')
 
 
-def do_repair(install, native, log, dry_run=False, consent=False):
+def do_repair(install, native, log, dry_run=False):
     report = verify(install, native)
     actions = report.actions()
     log(report.text())
@@ -1232,7 +1112,7 @@ def do_repair(install, native, log, dry_run=False, consent=False):
         if native is None or package_version(native) != install.version:
             raise ValueError(f'Repair needs the {install.version} release files. Run the {install.version} '
                              'installer, or update to the newest release.')
-        record = do_update(install, native, log, mode='repair', actions=actions, consent=consent)
+        record = do_update(install, native, log, mode='repair', actions=actions)
     return report, record
 
 
@@ -1247,11 +1127,6 @@ def main(argv=None):
     parser.add_argument('--dry-run', action='store_true', help='Plan only; change nothing.')
     parser.add_argument('--force', action='store_true', help='Update even when the versions are equal.')
     parser.add_argument('--json', type=Path, help='Also write the verify report to this file.')
-    # v0.1.13: the same choice as Quick-Install-Venom.py --install-build-tools (VenomInstaller's Install C++
-    # Build Tools): start Microsoft's Build Tools installer if needed and accept Microsoft's Windows SDK license.
-    parser.add_argument('--install-build-tools', action='store_true',
-                        help='Update/repair: start Microsoft\'s Build Tools installer when the C++ tools are missing '
-                             'and accept Microsoft\'s Windows SDK license for an online build.')
     args = parser.parse_args(argv)
     install = find_install(args.install)
     native = args.package.resolve()
@@ -1276,7 +1151,7 @@ def main(argv=None):
         return 0 if not report.problems else EXIT_DIFFER
     if args.mode == 'repair':
         same = native if native and package_version(native) == install.version else release_source(install)
-        report, _ = do_repair(install, same, log, dry_run=args.dry_run, consent=args.install_build_tools)
+        report, _ = do_repair(install, same, log, dry_run=args.dry_run)
         write_report(install, report)
         if args.dry_run or not report.problems:
             return 0 if not report.problems else EXIT_DIFFER
@@ -1290,8 +1165,7 @@ def main(argv=None):
         raise ValueError('Update needs a release package (--package).')
     ui = None if args.dry_run else UpdateUi(install, native, started_by_game())
     try:
-        record = do_update(install, native, log, force=args.force, dry_run=args.dry_run,
-                           consent=args.install_build_tools, ui=ui)
+        record = do_update(install, native, log, force=args.force, dry_run=args.dry_run, ui=ui)
         if args.dry_run:
             print(json.dumps(record, indent=2))
             return 0

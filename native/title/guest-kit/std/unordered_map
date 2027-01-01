@@ -1,0 +1,10 @@
+// Setjmp support is not used by this game's code; see csetjmp.
+#pragma once
+#include <csetjmp>
+namespace std {
+template <class K, class V> struct unordered_map {
+  struct item { V second; };
+  struct iterator { item* at; item* operator->() const { return at; } bool operator!=(const iterator&) const { return false; } };
+  iterator find(K); iterator end(); V& operator[](K);
+};
+}

@@ -552,7 +552,7 @@
  #include <rex/assert.h>
  #include <rex/cvar.h>
  #include <rex/dbg.h>
-@@ -31,6 +48,157 @@
+@@ -31,6 +48,161 @@
  #include <rex/memory/utils.h>
  #include <rex/ui/d3d12/d3d12_presenter.h>
  #include <rex/ui/d3d12/d3d12_util.h>
@@ -656,6 +656,10 @@
 +                    "Do not copy the game's per-frame scene textures back to the CPU (see "
 +                    "venom_scene_readback.h); false: every resolve follows readback_resolve.")
 +    .lifecycle(rex::cvar::Lifecycle::kHotReload);
++REXCVAR_DEFINE_BOOL(venom_wait_one_off_shaders, true, "GPU/D3D12",
++                    "Wait for the shaders of draws to targets the game does not draw every frame "
++                    "(boxer skin and gear, see venom_shader_wait.h); false: skip them while pending.")
++    .lifecycle(rex::cvar::Lifecycle::kHotReload);
 +REXCVAR_DEFINE_BOOL(venom_true_stereo, false, "GPU/D3D12",
 +                    "True stereo fights: shift per-eye draws of the stereo frame script (next start).");
 +REXCVAR_DEFINE_DOUBLE(venom_true_stereo_offset, 0.2, "GPU/D3D12",
@@ -710,7 +714,7 @@
  
  REXCVAR_DEFINE_BOOL(d3d12_bindless, true, "GPU/D3D12", "Use bindless resources where available")
      .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
-@@ -47,7 +215,1645 @@ REXCVAR_DEFINE_BOOL(d3d12_submit_on_primary_buffer_end, true, "GPU/D3D12",
+@@ -47,7 +219,1646 @@ REXCVAR_DEFINE_BOOL(d3d12_submit_on_primary_buffer_end, true, "GPU/D3D12",
                      "Submit command list when PM4 primary buffer ends")
      .lifecycle(rex::cvar::Lifecycle::kHotReload);
  
@@ -781,6 +785,7 @@
 +#include "venom_sbs_depth_stereo.h"
 +#include "venom_sbs_ui_mask.h"
 +#include "venom_scene_readback.h"
++#include "venom_shader_wait.h"
 +#include "shaders/venom_depth_decode_cs.h"
 +#include "shaders/venom_depth_range_cs.h"
 +#include "shaders/venom_depth_dibr_cs.h"
@@ -2356,7 +2361,7 @@
  
  // Generated with `xb buildshaders`.
  namespace shaders {
-@@ -64,8 +1870,662 @@ D3D12CommandProcessor::D3D12CommandProcessor(D3D12GraphicsSystem* graphics_syste
+@@ -64,8 +1875,662 @@ D3D12CommandProcessor::D3D12CommandProcessor(D3D12GraphicsSystem* graphics_syste
                                               system::KernelState* kernel_state)
      : CommandProcessor(graphics_system, kernel_state), deferred_command_list_(*this) {
    legacy_readback_memexport_cvar_name_ = "d3d12_readback_memexport";
@@ -3020,7 +3025,7 @@
  
  void D3D12CommandProcessor::UpdateDebugMarkersEnabled() {
    debug_markers_enabled_ = IsGpuDebugMarkersEnabled();
-@@ -901,6 +3361,7 @@ bool D3D12CommandProcessor::SetupContext() {
+@@ -901,6 +3366,7 @@ bool D3D12CommandProcessor::SetupContext() {
      REXGPU_ERROR("Failed to create the graphics command list");
      return false;
    }
@@ -3028,7 +3033,7 @@
    // Initially in open state, wait until a deferred command list submission.
    command_list_->Close();
    // Optional - added in Creators Update (SDK 10.0.15063.0).
-@@ -909,6 +3370,10 @@ bool D3D12CommandProcessor::SetupContext() {
+@@ -909,6 +3375,10 @@ bool D3D12CommandProcessor::SetupContext() {
    bindless_resources_used_ = REXCVAR_GET(d3d12_bindless) &&
                               provider.GetResourceBindingTier() >= D3D12_RESOURCE_BINDING_TIER_2;
  
@@ -3039,7 +3044,7 @@
    // Get the draw resolution scale for the render target cache and the texture
    // cache.
    uint32_t draw_resolution_scale_x, draw_resolution_scale_y;
-@@ -942,7 +3407,7 @@ bool D3D12CommandProcessor::SetupContext() {
+@@ -942,7 +3412,7 @@ bool D3D12CommandProcessor::SetupContext() {
    }
  
    // Initialize resource binding.
@@ -3048,7 +3053,7 @@
        provider, std::max(ui::d3d12::D3D12UploadBufferPool::kDefaultPageSize,
                           sizeof(float) * 4 * D3D12_REQ_CONSTANT_BUFFER_ELEMENT_COUNT));
    if (bindless_resources_used_) {
-@@ -1681,6 +4146,10 @@ void D3D12CommandProcessor::ShutdownContext() {
+@@ -1681,6 +4151,10 @@ void D3D12CommandProcessor::ShutdownContext() {
  
    fxaa_source_texture_submission_ = 0;
    fxaa_source_texture_.Reset();
@@ -3059,7 +3064,7 @@
  
    fxaa_extreme_pipeline_.Reset();
    fxaa_pipeline_.Reset();
-@@ -1792,6 +4261,16 @@ void D3D12CommandProcessor::WriteRegister(uint32_t index, uint32_t value) {
+@@ -1792,6 +4266,16 @@ void D3D12CommandProcessor::WriteRegister(uint32_t index, uint32_t value) {
      cbuffer_binding_bool_loop_.up_to_date = false;
    } else if (index >= XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0 &&
               index <= XE_GPU_REG_SHADER_CONSTANT_FETCH_31_5) {
@@ -3076,7 +3081,7 @@
      cbuffer_binding_fetch_.up_to_date = false;
      if (texture_cache_ != nullptr) {
        texture_cache_->TextureFetchConstantWritten((index - XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0) /
-@@ -1870,6 +4349,26 @@ void D3D12CommandProcessor::WriteRegistersFromMem(uint32_t start_index, uint32_t
+@@ -1870,6 +4354,26 @@ void D3D12CommandProcessor::WriteRegistersFromMem(uint32_t start_index, uint32_t
    if (start_index >= XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0 &&
        end_index <= XE_GPU_REG_SHADER_CONSTANT_FETCH_31_5) {
      memory::copy_and_swap(register_file_->values + start_index, base, num_registers);
@@ -3103,7 +3108,7 @@
      cbuffer_binding_fetch_.up_to_date = false;
      uint32_t first_fetch_dword = start_index - XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0;
      uint32_t last_fetch_dword = end_index - XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0;
-@@ -1894,9 +4393,36 @@ void D3D12CommandProcessor::OnGammaRampPWLValueWritten() {
+@@ -1894,9 +4398,36 @@ void D3D12CommandProcessor::OnGammaRampPWLValueWritten() {
  void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbuffer_width,
                                        uint32_t frontbuffer_height) {
    SCOPE_profile_cpu_f("gpu");
@@ -3140,7 +3145,7 @@
    if (!graphics_system_)
      return;
    ui::Presenter* presenter = graphics_system_->presenter();
-@@ -1915,6 +4441,8 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -1915,6 +4446,8 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
    // resolve destination, or not otherwise).
    D3D12_SHADER_RESOURCE_VIEW_DESC swap_texture_srv_desc;
    xenos::TextureFormat frontbuffer_format;
@@ -3149,7 +3154,7 @@
    uint32_t frontbuffer_width_unscaled = 0, frontbuffer_height_unscaled = 0;
    ID3D12Resource* swap_texture_resource =
        texture_cache_->RequestSwapTexture(swap_texture_srv_desc, frontbuffer_format,
-@@ -1929,6 +4457,13 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -1929,6 +4462,13 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
      return;
    }
    D3D12_RESOURCE_DESC swap_texture_desc = swap_texture_resource->GetDesc();
@@ -3163,7 +3168,7 @@
    // The swap gamma / FXAA pass samples source texels by pixel index, but swap
    // textures may be allocation-padded. Prefer the active frontbuffer region
    // from the swap packet, scaled proportionally to the actual source texture.
-@@ -1985,10 +4520,142 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -1985,10 +4525,142 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
    uint32_t display_width = std::max(uint32_t(1), uint32_t(video_mode.display_width));
    uint32_t display_height = std::max(uint32_t(1), uint32_t(video_mode.display_height));
  
@@ -3308,7 +3313,7 @@
          const ui::d3d12::D3D12Provider& provider = GetD3D12Provider();
          ID3D12Device* device = provider.GetDevice();
  
-@@ -2089,9 +4756,9 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -2089,9 +4761,9 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
          }
  
          // Destination, source, and if bindful, gamma ramp.
@@ -3320,7 +3325,7 @@
                                                  apply_gamma_descriptors)) {
            return false;
          }
-@@ -2109,6 +4776,7 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -2109,6 +4781,7 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
          ID3D12Resource* guest_output_resource =
              static_cast<ui::d3d12::D3D12Presenter::D3D12GuestOutputRefreshContext&>(context)
                  .resource_uav_capable();
@@ -3328,7 +3333,7 @@
  
          if (use_fxaa) {
            fxaa_source_texture_submission_ = submission_current_;
-@@ -2134,8 +4802,8 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -2134,8 +4807,8 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
          device->CreateUnorderedAccessView(apply_gamma_dest, nullptr, &apply_gamma_dest_uav_desc,
                                            apply_gamma_descriptors[0].first);
  
@@ -3339,7 +3344,7 @@
  
          PushTransitionBarrier(gamma_ramp_buffer_.Get(), gamma_ramp_buffer_state_,
                                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-@@ -2243,17 +4911,256 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+@@ -2243,17 +4916,256 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
                                  apply_gamma_dest_initial_state);
          }
  
@@ -3596,7 +3601,7 @@
  }
  
  void D3D12CommandProcessor::OnPrimaryBufferEnd() {
-@@ -2268,6 +5175,41 @@ Shader* D3D12CommandProcessor::LoadShader(xenos::ShaderType shader_type, uint32_
+@@ -2268,6 +5180,41 @@ Shader* D3D12CommandProcessor::LoadShader(xenos::ShaderType shader_type, uint32_
    return pipeline_cache_->LoadShader(shader_type, host_address, dword_count);
  }
  
@@ -3638,7 +3643,7 @@
  bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint32_t index_count,
                                        IndexBufferInfo* index_buffer_info,
                                        bool major_mode_explicit) {
-@@ -2278,11 +5220,170 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2278,11 +5225,170 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    ID3D12Device* device = GetD3D12Provider().GetDevice();
    const RegisterFile& regs = *register_file_;
  
@@ -3809,7 +3814,7 @@
  
    bool surface_pitch_is_zero = regs.Get<reg::RB_SURFACE_INFO>().surface_pitch == 0;
  
-@@ -2290,6 +5391,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2290,6 +5396,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    auto vertex_shader = static_cast<D3D12Shader*>(active_vertex_shader());
    if (!vertex_shader) {
      // Always need a vertex shader.
@@ -3817,7 +3822,7 @@
      return false;
    }
    pipeline_cache_->AnalyzeShaderUcode(*vertex_shader);
-@@ -2301,6 +5403,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2301,6 +5408,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    if (surface_pitch_is_zero && is_rasterization_done) {
      // Doesn't actually draw.
      // Unlikely that zero would even really be legal though.
@@ -3825,7 +3830,7 @@
      return true;
    }
    D3D12Shader* pixel_shader = nullptr;
-@@ -2312,6 +5415,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2312,6 +5420,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
        if (pixel_shader) {
          pipeline_cache_->AnalyzeShaderUcode(*pixel_shader);
          if (!draw_util::IsPixelShaderNeededWithRasterization(*pixel_shader, regs)) {
@@ -3833,7 +3838,7 @@
            pixel_shader = nullptr;
          }
        }
-@@ -2321,6 +5425,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2321,6 +5430,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
      // cache.
      if (!memexport_used_vertex) {
        // This draw has no effect.
@@ -3841,7 +3846,7 @@
        return true;
      }
    }
-@@ -2328,16 +5433,19 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2328,16 +5438,19 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    bool memexport_used = memexport_used_vertex || memexport_used_pixel;
  
    if (!BeginSubmission(true)) {
@@ -3861,7 +3866,7 @@
      return true;
    }
  
-@@ -2366,6 +5474,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2366,6 +5479,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
                     : 0;
    if (!render_target_cache_->Update(is_rasterization_done, normalized_depth_control,
                                      normalized_color_mask, *vertex_shader)) {
@@ -3869,7 +3874,7 @@
      return false;
    }
  
-@@ -2392,14 +5501,122 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2392,14 +5506,148 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    }
    void* pipeline_handle;
    ID3D12RootSignature* root_signature;
@@ -3891,10 +3896,36 @@
 +    replace_color.alpha_srcblend = xenos::BlendFactor::kOne;
 +    blend_reg = replace_color.value;
 +  }
-+  const bool configured = pipeline_cache_->ConfigurePipeline(
-+      vertex_shader_translation, pixel_shader_translation, primitive_processing_result,
-+      normalized_depth_control, normalized_color_mask, bound_depth_and_color_render_target_bits,
-+      bound_depth_and_color_render_target_formats, &pipeline_handle, &root_signature);
++  const auto configure_pipeline = [&]() {
++    return pipeline_cache_->ConfigurePipeline(
++        vertex_shader_translation, pixel_shader_translation, primitive_processing_result,
++        normalized_depth_control, normalized_color_mask, bound_depth_and_color_render_target_bits,
++        bound_depth_and_color_render_target_formats, &pipeline_handle, &root_signature);
++  };
++  bool configured = configure_pipeline();
++  // Venom: a draw to a target that is not drawn every frame (boxer skin and gear textures at load) must
++  // not be skipped while its shaders are being prepared, or the texture stays black.
++  static ::venom::shader_wait::Tracker venom_shader_wait;
++  const bool venom_one_off = venom_shader_wait.MustWait(
++      frame_current_, regs[XE_GPU_REG_RB_SURFACE_INFO], regs[XE_GPU_REG_RB_COLOR_INFO],
++      regs[XE_GPU_REG_PA_SC_WINDOW_SCISSOR_BR]);
++  if (configured && REXCVAR_GET(async_shader_compilation) &&
++      pipeline_cache_->GetD3D12PipelineByHandle(pipeline_handle) == nullptr) {
++    const bool wait = venom_one_off && REXCVAR_GET(venom_wait_one_off_shaders);
++    const auto wait_start = std::chrono::steady_clock::now();
++    if (wait) {
++      pipeline_cache_->EndSubmission();   // creates and awaits everything queued
++      configured = configure_pipeline();  // the root signature is known only now
++    }
++    static uint32_t logged[2] = {};
++    if (logged[wait]++ < 32) {
++      REXGPU_INFO("VENOM_SHADER_WAIT wait={} ms={:.1f} frame={} surface={:08X} color={:08X} scissor={:08X} ps={:016X}",
++                  wait, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - wait_start).count(),
++                  frame_current_, regs[XE_GPU_REG_RB_SURFACE_INFO], regs[XE_GPU_REG_RB_COLOR_INFO],
++                  regs[XE_GPU_REG_PA_SC_WINDOW_SCISSOR_BR],
++                  pixel_shader ? pixel_shader->ucode_data_hash() : 0);
++    }
++  }
 +  if (menu_unblended) blend_reg = saved_blend;
 +  if (!configured) {
 +    trace_admission("pipeline_failed");
@@ -3996,7 +4027,7 @@
      return true;
    }
  
-@@ -2458,6 +5675,39 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2458,6 +5706,39 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    scissor.offset[1] *= draw_resolution_scale_y;
    scissor.extent[0] *= draw_resolution_scale_x;
    scissor.extent[1] *= draw_resolution_scale_y;
@@ -4036,7 +4067,7 @@
  
    // Update viewport, scissor, blend factor and stencil reference.
    UpdateFixedFunctionState(viewport_info, scissor, primitive_polygonal, normalized_depth_control);
-@@ -2469,6 +5719,292 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2469,6 +5750,292 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
                               primitive_processing_result.host_shader_index_endian, viewport_info,
                               used_texture_mask, normalized_depth_control, normalized_color_mask);
  
@@ -4329,7 +4360,7 @@
    // Update constant buffers, descriptors and root parameters.
    if (!UpdateBindings(vertex_shader, pixel_shader, root_signature, memexport_used)) {
      return false;
-@@ -2512,6 +6048,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2512,6 +6079,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
          continue;
        }
        if (!shared_memory_->RequestRange(vfetch_constant.address << 2, vfetch_constant.size << 2)) {
@@ -4337,7 +4368,7 @@
          REXGPU_ERROR(
              "Failed to request vertex buffer at 0x{:08X} (size {}) in the "
              "shared memory",
-@@ -2617,6 +6154,559 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2617,6 +6185,559 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
    SetPrimitiveTopology(primitive_topology);
    // Must not call anything that may change the primitive topology from now on!
  
@@ -4897,7 +4928,7 @@
    // Draw.
    if (primitive_processing_result.index_buffer_type ==
        PrimitiveProcessor::ProcessedIndexBufferType::kNone) {
-@@ -2628,8 +6718,82 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2628,8 +6749,82 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
      SubmitBarriers();
      PROFILE_DRAW_CALL();
      PROFILE_VERTICES(primitive_processing_result.host_draw_vertex_count);
@@ -4982,7 +5013,7 @@
    } else {
      D3D12_INDEX_BUFFER_VIEW index_buffer_view;
      index_buffer_view.SizeInBytes = primitive_processing_result.host_draw_vertex_count;
-@@ -2687,13 +6851,37 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+@@ -2687,13 +6882,37 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
      SubmitBarriers();
      PROFILE_DRAW_CALL();
      PROFILE_VERTICES(primitive_processing_result.host_draw_vertex_count);
@@ -5022,7 +5053,7 @@
    if (memexport_used) {
      // Make sure this memexporting draw is ordered with other work using shared
      // memory as a UAV.
-@@ -2871,25 +7059,72 @@ bool D3D12CommandProcessor::IssueDraw_MemexportReadbackFastPath(uint32_t total_s
+@@ -2871,25 +7090,72 @@ bool D3D12CommandProcessor::IssueDraw_MemexportReadbackFastPath(uint32_t total_s
  }
  
  bool D3D12CommandProcessor::IssueCopy() {
@@ -5104,7 +5135,7 @@
      return false;
    }
  
-@@ -3131,14 +7366,36 @@ void D3D12CommandProcessor::CheckSubmissionFence(uint64_t await_submission) {
+@@ -3131,14 +7397,36 @@ void D3D12CommandProcessor::CheckSubmissionFence(uint64_t await_submission) {
      await_submission = submission_current_ - 1;
    }
  
@@ -5144,7 +5175,7 @@
      }
    }
    if (submission_completed_ < await_submission) {
-@@ -3215,22 +7472,34 @@ void D3D12CommandProcessor::LogDeviceRemovalDiagnostics(ID3D12Device* device, HR
+@@ -3215,22 +7503,34 @@ void D3D12CommandProcessor::LogDeviceRemovalDiagnostics(ID3D12Device* device, HR
    }
    REXGPU_ERROR("D3D12 device removed: HRESULT 0x{:08X} - {}", static_cast<unsigned>(reason),
                 reason_str);
@@ -5181,7 +5212,7 @@
        uint32_t last = std::min(*node->pLastBreadcrumbValue, node->BreadcrumbCount);
        uint32_t start = last > 3 ? last - 3 : 0;
        uint32_t end = std::min(last + 1, node->BreadcrumbCount);
-@@ -3241,9 +7510,53 @@ void D3D12CommandProcessor::LogDeviceRemovalDiagnostics(ID3D12Device* device, HR
+@@ -3241,9 +7541,53 @@ void D3D12CommandProcessor::LogDeviceRemovalDiagnostics(ID3D12Device* device, HR
      }
    }
  
@@ -5237,7 +5268,7 @@
    }
  }
  
-@@ -3279,6 +7592,7 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
+@@ -3279,6 +7623,7 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
    // await the availability of the current frame.
    CheckSubmissionFence(is_opening_frame ? closed_frame_submissions_[frame_current_ % kQueueFrames]
                                          : 0);
@@ -5245,7 +5276,7 @@
    // TODO(Triang3l): If failed to await (completed submission < awaited frame
    // submission), do something like dropping the draw command that wanted to
    // open the frame.
-@@ -4474,8 +8788,40 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
+@@ -4474,8 +8819,40 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
      bool edram_rov_used =
          render_target_cache_->GetPath() == RenderTargetCache::Path::kPixelShaderInterlock;
  
@@ -5287,7 +5318,7 @@
      if (write_textures_vertex) {
        view_count_partial_update += texture_count_vertex;
      }
-@@ -4484,7 +8830,7 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
+@@ -4484,7 +8861,7 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
      }
      // Shared memory SRV and null UAV + null SRV and shared memory UAV +
      // textures.
@@ -5296,7 +5327,7 @@
      if (edram_rov_used) {
        // + EDRAM UAV in two tables (with the shared memory SRV and with the
        // shared memory UAV).
-@@ -4602,6 +8948,65 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
+@@ -4602,6 +8979,65 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
        current_graphics_root_up_to_date_ &=
            ~(1u << current_graphics_root_bindful_extras_.textures_pixel);
      }
@@ -5362,7 +5393,7 @@
      if (write_samplers_vertex) {
        assert_true(current_graphics_root_bindful_extras_.samplers_vertex !=
                    RootBindfulExtraParameterIndices::kUnavailable);
-@@ -5009,3 +9414,4 @@ void D3D12CommandProcessor::WriteGammaRampSRV(bool is_pwl,
+@@ -5009,3 +9445,4 @@ void D3D12CommandProcessor::WriteGammaRampSRV(bool is_pwl,
  }
  
  }  // namespace rex::graphics::d3d12
@@ -25215,3 +25246,58 @@
                      "Execute unclipped draw vertex shader on CPU");
  
  REXCVAR_DEFINE_BOOL(execute_unclipped_draw_vs_on_cpu_with_scissor, false, "GPU",
+--- /dev/null
++++ b/src/graphics/d3d12/venom_shader_wait.h
+@@ -0,0 +1,52 @@
++#pragma once
++#include <cstdint>
++#include <unordered_map>
++
++// Which draws must wait for their shaders instead of being skipped.
++//
++// With async_shader_compilation a draw whose pipeline is still being created is skipped. For the scene,
++// drawn again every frame, that is a short pop-in. The boxers' skin, gloves and trunks are different: the
++// game draws them into textures once, at load, so a skipped draw left them black for the whole fight (seen
++// with an empty shader cache, as on a new install).
++//
++// A render target setup counts as steady after it was drawn to in kStreak frames in a row. Draws to a
++// steady setup keep the old behavior (skip, no stutter). All others wait.
++namespace venom::shader_wait {
++
++constexpr uint32_t kStreak = 30;
++constexpr uint64_t kMaxGap = 2;  // frames; a longer pause starts the count again
++
++class Tracker {
++ public:
++  // Call for every draw, in order. True: this draw goes to a target that is not drawn every frame.
++  bool MustWait(uint64_t frame, uint32_t surface_info, uint32_t color_info, uint32_t scissor_br) {
++    const uint64_t key = (uint64_t(surface_info) * UINT64_C(0x9E3779B97F4A7C15)) ^
++                         (uint64_t(color_info) << 32 | scissor_br);
++    if (key == last_key_ && frame == last_frame_) return last_result_;
++    if (targets_.size() > 512) {
++      std::erase_if(targets_, [frame](const auto& t) { return t.second.last_frame + kMaxGap < frame; });
++    }
++    Target& t = targets_[key];
++    if (!t.streak || frame < t.last_frame || frame > t.last_frame + kMaxGap) {
++      t.streak = 1;
++    } else if (frame != t.last_frame) {
++      ++t.streak;
++    }
++    t.last_frame = frame;
++    last_key_ = key;
++    last_frame_ = frame;
++    return last_result_ = t.streak < kStreak;
++  }
++
++ private:
++  struct Target {
++    uint32_t streak = 0;
++    uint64_t last_frame = 0;
++  };
++  std::unordered_map<uint64_t, Target> targets_;
++  uint64_t last_key_ = 0;
++  uint64_t last_frame_ = UINT64_MAX;
++  bool last_result_ = true;
++};
++
++}  // namespace venom::shader_wait

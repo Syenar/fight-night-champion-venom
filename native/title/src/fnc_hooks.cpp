@@ -193,6 +193,7 @@ inline std::vector<uint32_t> VenomGymRows(uint32_t cat, int mask) {
   auto add = [&](uint32_t id) { want[id - 311] = true; };
   add(311); add(312);
   if (!creator) add(313);
+  const size_t skill_limit_after = creator ? 2 : 3;  // SKILL POINT LIMIT (330) follows the top rows
   if (gm) for (uint32_t id = 314; id <= 321; ++id) add(id);
   if (creator) { add(316); add(322); add(323); add(324); }
   if (gm && (mask & 8)) { add(325); add(326); }
@@ -201,6 +202,7 @@ inline std::vector<uint32_t> VenomGymRows(uint32_t cat, int mask) {
   if (mask & 64) add(329);  // M5: a fight this player may verify
   for (uint32_t id = 311; id <= 329; ++id)
     if (want[id - 311]) v.push_back(id);
+  v.insert(v.begin() + skill_limit_after, 330);
   return v;
 }
 
@@ -1202,6 +1204,12 @@ void EnsureLoaded() {
 }
 }  // namespace venom_display_settings
 
+// LEGACY > BAREKNUCKLE FIGHTS (row 341 of the settings overlay).
+// The switch lives in fnc_dlc_unlock.cpp, next to the Bare Knuckles unlock it depends on. It is not a
+// cvar on purpose: the online join check compares every cvar it does not know between two players.
+extern "C" bool fnc_legacy_bareknuckle_get();
+extern "C" void fnc_legacy_bareknuckle_set(bool on);
+
 // ---------------------------------------------------------------------------
 // v0.1.9 Settings tabs (DISPLAY FPS COUNTER, GRAPHICS, CAMERA, CONTROLS, UPDATE).
 // Rows set cvars owned by the title, runtime or GPU plugin (rex::cvar::SetFlagByName works across
@@ -1282,6 +1290,7 @@ inline void Save() {
     if (!rex::cvar::GetFlagInfo(s.flag)) continue;
     text += std::string(s.flag) + "=" + rex::cvar::GetFlagByName(s.flag) + "\n";
   }
+  text += std::string("venom_legacy_bareknuckle=") + (fnc_legacy_bareknuckle_get() ? "true" : "false") + "\n";
   if (venom_online_title::GymApi()) {  // M4: the Online switch for the next start (row 301)
     text += std::string("venom_online=") + (venom_online_title::GymRowValue(301) ? "true" : "false") + "\n";
   }
@@ -2506,6 +2515,11 @@ REXCVAR_DEFINE_BOOL(venom_online_menu_label, true, "Venom/Online",
 //   unset / 0: report success, notifications after the popups (default);
 //   1: report the sign-in UI as cancelled at once (ERROR_CANCELLED), notifications after the popups;
 //   2: off (stock behaviour: the runtime's sign-in UI stub).
+//
+// Legacy Mode also signs in on the way in, to look for purchased XP packs. That is not a wish to play
+// online, so it gets the game's own answer (not connected) and Online stays as the player set it.
+// Both requests look the same here (same caller and flags); the game mode tells them apart. The FE
+// manager (sub_82D00F88 returns *0x83061020) has the mode object at +16, whose +8 is 1 in Legacy Mode.
 extern "C" void __imp__sub_82C65070(PPCContext& __restrict ctx, uint8_t* base);
 extern "C" void sub_82C65070(PPCContext& __restrict ctx, uint8_t* base) {
   static const int mode = [] {
@@ -2516,11 +2530,16 @@ extern "C" void sub_82C65070(PPCContext& __restrict ctx, uint8_t* base) {
   static const OfflineSigninFn offline_signin = venom_online_title::RuntimeFn<OfflineSigninFn>(
       "?OfflineSigninRequested@venom_online@xam@kernel@rex@@YA_NXZ");
   static std::atomic_uint logged{0};
-  const bool venom = mode != 2 && REXCVAR_GET(venom_online_menu_label) && offline_signin &&
+  const auto manager = ReadSettingsWord(base, 0x83061020);
+  const auto mode_object = manager && *manager ? ReadSettingsWord(base, *manager + 16) : manager;
+  const auto game_mode = mode_object && *mode_object ? ReadSettingsWord(base, *mode_object + 8) : mode_object;
+  const bool legacy = mode_object && *mode_object && game_mode && *game_mode == 1;
+  const bool venom = mode != 2 && !legacy && REXCVAR_GET(venom_online_menu_label) && offline_signin &&
                      !venom_online_title::Active();
   if (logged.fetch_add(1) < 16)
-    REXLOG_INFO("VENOM_ONLINE_SIGNIN_UI users={} flags={:#x} lr={:08x} online={} venom_flow={} mode={}", ctx.r3.u32,
-                ctx.r4.u32, uint32_t(ctx.lr), venom_online_title::Active(), venom, mode);
+    REXLOG_INFO("VENOM_ONLINE_SIGNIN_UI users={} flags={:#x} lr={:08x} online={} venom_flow={} mode={} game_mode={}", ctx.r3.u32,
+                ctx.r4.u32, uint32_t(ctx.lr), venom_online_title::Active(), venom, mode,
+                mode_object && *mode_object && game_mode ? int(*game_mode) : -1);
   if (venom && offline_signin()) {
     ctx.r3.u64 = mode == 1 ? 1223u /* ERROR_CANCELLED */ : 0u;
     return;
@@ -3534,6 +3553,7 @@ constexpr DisplayControl kDisplayControls[] = {
     {230, 287, "keyboard:rs_left", 10, 60, nullptr},    {230, 288, "keyboard:rs_right", 12, 60, nullptr},
     {230, 289, "keyboard:rs_up_left", 21, 60, nullptr}, {230, 290, "keyboard:rs_up_right", 15, 60, nullptr},
     {230, 291, "keyboard:rs_down_left", 0, 60, nullptr}, {230, 292, "keyboard:rs_down_right", 0, 60, nullptr},
+    {340, 341, "legacy:bareknuckle", 0, 1, nullptr},        // LEGACY > BAREKNUCKLE FIGHTS OFF/ON
     {240, 241, "venom_update_request", 0, 7, nullptr},      // UPDATE GAME press row (label = state)
     // M4 ONLINE tab (300) and GYM tab (310): served by the runtime ("online:" rows).
     {300, 301, "online:online", 0, 1, nullptr},          {300, 302, "online:my_code", 0, 4, nullptr},
@@ -3548,11 +3568,13 @@ constexpr DisplayControl kDisplayControls[] = {
     {310, 321, "online:revoke", 0, 2, nullptr},          {310, 322, "online:creator_transfer", 0, 2, nullptr},
     {310, 323, "online:renounce", 0, 3, nullptr},        {310, 324, "online:reclaim", 0, 2, nullptr},
     {310, 325, "online:dispute", 0, 15, nullptr},        {310, 326, "online:rule", 0, 5, nullptr},
+    {310, 330, "online:skill_limit", 15, 15, nullptr},
     {310, 327, "online:readmit", 0, 2, nullptr},         {310, 328, "online:refound", 0, 2, nullptr},
 };
 
 inline bool IsKeyboardRow(const DisplayControl& c) { return std::strncmp(c.flag, "keyboard:", 9) == 0; }
 inline bool IsVenomActionRow(const DisplayControl& c) { return c.id == venom_rows::kResetRow; }
+inline bool IsLegacyRow(const DisplayControl& c) { return c.id == 341; }
 inline bool IsOnlineRow(const DisplayControl& c) { return std::strncmp(c.flag, "online:", 7) == 0; }  // M4
 
 // M4: rows whose label changed outside a row call (popups, gym events) are redrawn; when ONLINE
@@ -3590,7 +3612,7 @@ const DisplayControl* FindDisplayControl(PPCContext& ctx, uint8_t* base,
   const auto& control = *FindControlById(category.word, id.word);
   if (IsOnlineRow(control)) StartGymDirtyWatcher();  // M4
   if (!IsKeyboardRow(control) && !IsVenomActionRow(control) && !IsOnlineRow(control) &&
-      !rex::cvar::GetFlagInfo(control.flag)) {
+      !IsLegacyRow(control) && !rex::cvar::GetFlagInfo(control.flag)) {
     // A row whose feature is not in this build: answer its default and ignore changes (never
     // hand a Venom id to the game's settings manager).
     if (rejected.fetch_add(1, std::memory_order_relaxed) < 32) {
@@ -3609,6 +3631,7 @@ std::optional<uint32_t> GetDisplayControl(const DisplayControl& control) {
   if (IsVenomActionRow(control)) return venom_rows::g_reset_done.exchange(false) ? 1u : 0u;
   if (IsKeyboardRow(control)) return venom_rows::KeyGet(control.id - venom_rows::kKeyFirstRow);
   if (control.id == 241) return uint32_t(venom_update::g_row_state.load());
+  if (IsLegacyRow(control)) return fnc_legacy_bareknuckle_get() ? 1u : 0u;
   if (IsOnlineRow(control))  // M4: the runtime owns these rows
     return uint32_t(std::clamp(venom_online_title::GymRowValue(int(control.id)), 0, int(control.max_value)));
   if (control.id == 205) {  // ux-fix: RESOLUTION: label 3 = "1X (ONLINE LOCK)"
@@ -3774,6 +3797,12 @@ extern "C" void sub_82DDDFC0(PPCContext& ctx, uint8_t* base) {
       venom_ui::OnOnlineRowChanged("row");
       venom_rows::MarkDirty(205);
     }
+    return;
+  }
+  if (IsLegacyRow(*control)) {  // applies to the next Legacy Mode fight
+    fnc_legacy_bareknuckle_set(input.word != 0);
+    REXLOG_INFO("VENOM_NATIVE_DISPLAY setting=venom_legacy_bareknuckle value={}", input.word);
+    venom_ui_settings::Save();
     return;
   }
   if (control->id == 241) {  // v0.1.9 UPDATE GAME: any change is a press

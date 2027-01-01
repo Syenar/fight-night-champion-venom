@@ -1,9 +1,11 @@
 """Install official, pinned Windows build tools into the private Venom cache."""
 from hashlib import file_digest
 import json
+import os
 from pathlib import Path
 import shutil
 import stat
+import subprocess
 import tarfile
 from tempfile import TemporaryDirectory
 import urllib.request
@@ -108,6 +110,20 @@ def cached_tool(tool, cache):
     return exe
 
 
+def windows_download(url, target):
+    """v0.1.28: download with Windows' own web client. A new Windows loads its root certificates only when its
+    own components need them, so Python cannot verify GitHub there yet. The caller still checks the SHA-256."""
+    script = ("$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; "
+              "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; "
+              "Invoke-WebRequest -UseBasicParsing -Uri $env:VENOM_GET_URL -OutFile $env:VENOM_GET_FILE")
+    shell = Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    result = subprocess.run([str(shell), "-NoProfile", "-NonInteractive", "-Command", script],
+                            env={**os.environ, "VENOM_GET_URL": url, "VENOM_GET_FILE": str(target)},
+                            stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", check=False)
+    if result.returncode != 0 or not target.is_file():
+        raise OSError(" ".join(result.stderr.split())[:300] or f"Windows download exit code {result.returncode}")
+
+
 def ensure_tool(tool, cache):
     ready = cached_tool(tool, cache)
     if ready:
@@ -117,15 +133,23 @@ def ensure_tool(tool, cache):
     check_path(home)
     home.mkdir(parents=True, exist_ok=True)
     folder = home / f"{tool}-{checksum[:12]}"
-    print(f"Downloading {tool} from its official release…", flush=True)
+    print(f"Downloading {tool} from its official release...", flush=True)
     with TemporaryDirectory(prefix=f"{tool}-download-", dir=home) as tmp:
         staging = Path(tmp)
         check_path(staging)
         archive = staging / "download"
-        with urllib.request.urlopen(url, timeout=80) as response, archive.open("xb") as output:
-            if not response.geturl().startswith("https://"):
-                raise ValueError("The official tool download redirected away from HTTPS.")
-            shutil.copyfileobj(response, output, length=1024 * 1024)
+        try:
+            with urllib.request.urlopen(url, timeout=80) as response, archive.open("xb") as output:
+                if not response.geturl().startswith("https://"):
+                    raise ValueError("The official tool download redirected away from HTTPS.")
+                shutil.copyfileobj(response, output, length=1024 * 1024)
+        except OSError as error:
+            archive.unlink(missing_ok=True)
+            try:
+                windows_download(url, archive)
+            except OSError as second:
+                raise ValueError(f"Setup could not download {tool} from {url}. Check the internet connection and "
+                                 f"try again. ({error}; {second})") from None
         if digest(archive) != checksum:
             raise ValueError(f"The {tool} download did not match its SHA-256.")
         unpacked = staging / "unpacked"

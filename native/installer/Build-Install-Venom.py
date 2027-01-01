@@ -1,4 +1,8 @@
-"""Build the pinned Venom SDK, helper and exact TU2 title, then install without launching."""
+"""Build the pinned Venom SDK, helper and exact TU2 title, then install without launching.
+
+A release package holds the engine, the content tool and everything of the game executable that does not
+come from the game (native/prebuilt); then only the player's own game files are translated and compiled
+here. Passing --sdk-checkout builds everything from source instead (release PC and developers)."""
 
 import argparse
 from hashlib import file_digest, sha256
@@ -13,6 +17,7 @@ import datetime
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # embeddable Python: no script dir
 from save_upgrade import prepare_saves
+import venom_prebuilt
 
 
 def auto_jobs():
@@ -201,6 +206,26 @@ def verify_runtime_imports(abi, expected_by_consumer, consumer):
     )
 
 
+def failure_tail(log_path):
+    """The last lines of a failed step's log, so the setup window shows the reason."""
+    lines = log_path.read_text(encoding='utf-8', errors='replace').strip().splitlines()[-12:]
+    return '\n' + '\n'.join('  ' + line[:400] for line in lines) if lines else ''
+
+
+def write_play_command(output_root, powershell, launcher):
+    """v0.1.28: 'Play Venom.cmd', so the game starts with a double-click also when PowerShell 7 is only in
+    Venom's own folder. A player's own file with that name is left alone."""
+    target = output_root / 'Play Venom.cmd'
+    mark = 'rem Made by Venom setup.'
+    if target.is_file() and mark not in target.read_text(encoding='utf-8', errors='replace'):
+        return
+    command = [str(path).replace('%', '%%') for path in (powershell, launcher)]
+    target.write_bytes('\r\n'.join((
+        '@echo off', mark, 'chcp 65001 >nul',
+        f'"{command[0]}" -NoProfile -ExecutionPolicy Bypass -File "{command[1]}" %*',
+        'if errorlevel 1 pause', '')).encode('utf-8'))
+
+
 def release_version():
     """v0.1.9: release tag of this package (release ZIP manifest, else venom-release.json)."""
     for path, key in ((NATIVE.parent / 'PACKAGE-MANIFEST.json', 'releaseVersion'),
@@ -244,7 +269,9 @@ def main():
                 help='Optional locked APT source directory (default: bundled apt-tools).',
             )
         else:
-            parser.add_argument('--' + name, type=Path, required=True, help=helptext)
+            optional = name in ('sdk-checkout', 'clang23', 'clang22')
+            parser.add_argument('--' + name, type=Path, required=not optional,
+                                help=helptext + (' Source builds only.' if optional else ''))
     parser.add_argument(
         '--install-root',
         type=Path,
@@ -294,6 +321,16 @@ def main():
     for name, value in vars(arguments).items():
         if isinstance(value, Path) and name != 'previous_output':
             setattr(arguments, name, value.resolve())
+    prebuilt = None
+    if arguments.sdk_checkout is None:
+        prebuilt = venom_prebuilt.folder(NATIVE)
+        require(prebuilt is not None, 'This is the source-only package. Download the Windows installer ZIP, or '
+                                      'pass --sdk-checkout, --clang23 and --clang22 to build from source')
+        arguments.online = True
+        print('Checking the ready-made Venom files...', flush=True)
+        prebuilt_record = venom_prebuilt.verify(prebuilt)
+    else:
+        require(arguments.clang23 and arguments.clang22, 'A source build needs --clang23 and --clang22')
     output_root = arguments.output
     arguments.install_root = arguments.install_root or output_root / 'installed'
     require(
@@ -307,6 +344,8 @@ def main():
         arguments.sdk_checkout,
         arguments.apt_tools_root,
     ):
+        if owned is None:
+            continue
         require(
             not output_root.is_relative_to(owned) and (not owned.is_relative_to(output_root)),
             f'Output overlaps read-only input:{owned}',
@@ -357,6 +396,7 @@ def main():
         'args': {
             k: str(v) if isinstance(v, Path) else v
             for (k, v) in vars(arguments).items()
+            if v is not None or k not in ('sdk_checkout', 'clang23', 'clang22')
             if k not in ('resume', 'previous_output', 'update_in_place', 'reuse_title_from', 'jobs')
         },
         'retailSha256': digest(retail_xex),
@@ -370,6 +410,8 @@ def main():
             for runtime_filename in ('aptpatch_display.py', 'refpack_enc.py', 'refpack.py')
         },
     }
+    if prebuilt:
+        input_identity['prebuiltSha256'] = venom_prebuilt.identity(NATIVE)
     in_place = arguments.update_in_place and output_root.is_dir() and not (output_root / 'pipeline-inputs.json').exists()
     if in_place:
         require(not arguments.resume, '--update-in-place and --resume are separate modes')
@@ -486,16 +528,14 @@ def main():
         require(
             completed_process.returncode == 0,
             (
-                f'{phase_name}'
-                f'failed('
-                f'{completed_process.returncode}'
-                f');retainoutputsandinspect'
-                f'{log_path}'
+                f'{phase_name} failed (code {completed_process.returncode}). Log: {log_path}'
+                + failure_tail(log_path)
             ),
         )
         print(f'{phase_name}: passed', flush=True)
-    readobj = arguments.clang23.with_name('llvm-readobj.exe')
-    require(readobj.is_file(), f'Missing LLVM object inspector: {readobj}')
+    if not prebuilt:
+        readobj = arguments.clang23.with_name('llvm-readobj.exe')
+        require(readobj.is_file(), f'Missing LLVM object inspector: {readobj}')
     sdk_output_root = output_root / 'sdk'
     sdk_receipt_path = sdk_output_root / 'sdk-build-receipt.json'
     if not sdk_receipt_path.exists():
@@ -503,29 +543,33 @@ def main():
             not sdk_output_root.exists(),
             'Incomplete SDK stage retained; it has no completed receipt',
         )
-        execute(
-            'sdk-build',
-            [
-                sys.executable,
-                '-B',
-                NATIVE / 'sdk/build-sdk.py',
-                '--upstream',
-                arguments.sdk_checkout,
-                '--output',
-                sdk_output_root,
-                '--clang23',
-                arguments.clang23,
-                '--clang22',
-                arguments.clang22,
-                '--cmake',
-                arguments.cmake,
-                '--ninja',
-                arguments.ninja,
-                '--jobs',
-                str(arguments.jobs),
-                *(['--deterministic'] if arguments.online else []),
-            ],
-        )
+        if prebuilt:
+            venom_prebuilt.stage_engine(prebuilt, output_root)
+            print('engine: ready', flush=True)
+        else:
+            execute(
+                'sdk-build',
+                [
+                    sys.executable,
+                    '-B',
+                    NATIVE / 'sdk/build-sdk.py',
+                    '--upstream',
+                    arguments.sdk_checkout,
+                    '--output',
+                    sdk_output_root,
+                    '--clang23',
+                    arguments.clang23,
+                    '--clang22',
+                    arguments.clang22,
+                    '--cmake',
+                    arguments.cmake,
+                    '--ninja',
+                    arguments.ninja,
+                    '--jobs',
+                    str(arguments.jobs),
+                    *(['--deterministic'] if arguments.online else []),
+                ],
+            )
     sdk_build_record = load(sdk_receipt_path)
     require(
         bool(sdk_build_record.get('deterministic')) == bool(arguments.online),
@@ -537,14 +581,16 @@ def main():
         'SDK patch lock differs',
     )
     runtime_bundle = Path(sdk_build_record['runtimeBundle'])
-    sdk_source_root = Path(sdk_build_record['sdkSource'])
-    sdk_build_root = Path(sdk_build_record['sdkBuild'])
-    sdk_libraries_root = Path(sdk_build_record['sdkLibs'])
+    if not prebuilt:
+        sdk_source_root = Path(sdk_build_record['sdkSource'])
+        sdk_build_root = Path(sdk_build_record['sdkBuild'])
+        sdk_libraries_root = Path(sdk_build_record['sdkLibs'])
     sdk_cli = Path(sdk_build_record['cli'])
     expect(sdk_cli, sdk_build_record['cliSha256'])
     for name, expected_hash in sdk_build_record['dllSha256'].items():
         expect(runtime_bundle / name, expected_hash)
-    sdk_abi = inspect_abi(
+    # The ready-made files are hash-checked copies of the ones inspected on the release PC.
+    sdk_abi = prebuilt_record['abi']['sdk'] if prebuilt else inspect_abi(
         readobj,
         [sdk_cli, *[runtime_bundle / runtime_filename for runtime_filename in RUNTIME]],
         logs_root / 'sdk-abi',
@@ -599,20 +645,24 @@ def main():
             not content_tool_output_root.exists(),
             'Incomplete content-helper stage retained without receipt',
         )
-        execute(
-            'content-helper-build',
-            [
-                sys.executable,
-                '-B',
-                NATIVE / 'content-tool/build-content-tool.py',
-                '--sdk-receipt',
-                sdk_receipt_path,
-                '--clang23',
-                arguments.clang23,
-                '--output',
-                content_tool_output_root,
-            ],
-        )
+        if prebuilt:
+            venom_prebuilt.stage_content_tool(prebuilt, output_root)
+            print('content-tool: ready', flush=True)
+        else:
+            execute(
+                'content-helper-build',
+                [
+                    sys.executable,
+                    '-B',
+                    NATIVE / 'content-tool/build-content-tool.py',
+                    '--sdk-receipt',
+                    sdk_receipt_path,
+                    '--clang23',
+                    arguments.clang23,
+                    '--output',
+                    content_tool_output_root,
+                ],
+            )
     content_tool_record = load(helper_receipt_path)
     content_tool_bin_root = Path(content_tool_record['ToolRoot'])
     require(
@@ -621,7 +671,7 @@ def main():
     )
     for name, expected_hash in content_tool_record['ToolFiles'].items():
         expect(content_tool_bin_root / name, expected_hash)
-    helper_abi = inspect_abi(
+    helper_abi = prebuilt_record['abi']['contentTool'] if prebuilt else inspect_abi(
         readobj,
         [
             content_tool_bin_root / runtime_filename
@@ -634,6 +684,21 @@ def main():
     # The public title profile remains immutable; this recipe is private output.
     bound_title_recipe = output_root / 'bound-title-recipe'
     binding_path = bound_title_recipe / 'recipe-binding-receipt.json'
+    if prebuilt and not binding_path.exists():
+        require(not bound_title_recipe.exists(), 'Incomplete bound title recipe retained without receipt')
+        bound_title_recipe.mkdir()
+        for name in ('title-build-profile.json', 'author-hook-transforms.json'):
+            durable(bound_title_recipe / name, (NATIVE / 'title' / name).read_bytes())
+        save(
+            binding_path,
+            {
+                'baseProfileSha256': digest(base_profile_path),
+                'boundProfileSha256': digest(bound_title_recipe / 'title-build-profile.json'),
+                'sdkBuildReceiptSha256': digest(sdk_receipt_path),
+                'prebuiltSha256': input_identity['prebuiltSha256'],
+                'bindingChanges': [],
+            },
+        )
     if not binding_path.exists():
         require(
             not bound_title_recipe.exists(),
@@ -686,45 +751,61 @@ def main():
     title_receipt_path = title_output_root / 'build-receipt.json'
     if not title_receipt_path.exists():
         require(not title_output_root.exists(), 'Incomplete title build retained without receipt')
-        execute(
-            'title-build',
-            [
-                sys.executable,
-                '-B',
-                bound_title_recipe / 'build-venom-tu2.py',
-                '--retail-xex',
-                retail_xex,
-                '--tu2-xexp',
-                tu2_patch,
-                '--rexglue',
-                sdk_cli,
-                '--sdk-source',
-                sdk_source_root,
-                '--sdk-build',
-                sdk_build_root,
-                '--sdk-libs',
-                sdk_libraries_root,
-                '--runtime',
-                runtime_bundle,
-                '--clang23',
-                arguments.clang23,
-                '--clang22',
-                arguments.clang22,
-                '--output',
-                title_output_root,
-                '--jobs',
-                str(arguments.jobs),
-                *(['--deterministic'] if arguments.online else []),
-                *(['--reuse-from', arguments.reuse_title_from]
-                  if arguments.reuse_title_from and (arguments.reuse_title_from / 'build-receipt.json').is_file()
-                  else []),
-            ],
-        )
+        if prebuilt:
+            execute(
+                'title-build',
+                [
+                    sys.executable, '-B', NATIVE / 'title/venom_guest_build.py',
+                    '--prebuilt', prebuilt,
+                    '--generated', qualification / 'generated/default',
+                    '--output', title_output_root,
+                    '--jobs', str(arguments.jobs),
+                ],
+            )
+        else:
+            execute(
+                'title-build',
+                [
+                    sys.executable,
+                    '-B',
+                    bound_title_recipe / 'build-venom-tu2.py',
+                    '--retail-xex',
+                    retail_xex,
+                    '--tu2-xexp',
+                    tu2_patch,
+                    '--rexglue',
+                    sdk_cli,
+                    '--sdk-source',
+                    sdk_source_root,
+                    '--sdk-build',
+                    sdk_build_root,
+                    '--sdk-libs',
+                    sdk_libraries_root,
+                    '--runtime',
+                    runtime_bundle,
+                    '--clang23',
+                    arguments.clang23,
+                    '--clang22',
+                    arguments.clang22,
+                    '--output',
+                    title_output_root,
+                    '--jobs',
+                    str(arguments.jobs),
+                    *(['--deterministic'] if arguments.online else []),
+                    *(['--reuse-from', arguments.reuse_title_from]
+                      if arguments.reuse_title_from and (arguments.reuse_title_from / 'build-receipt.json').is_file()
+                      else []),
+                ],
+            )
     title_receipt = load(title_receipt_path)
     require(len(title_receipt['compiledObjects']) == 219, 'All 219 title objects required')
     for compiled_object in title_receipt['compiledObjects']:
+        if compiled_object.get('prebuilt'):
+            continue  # linked on the release PC; part of the executable whose hash is checked below
         expect(Path(compiled_object['object']), compiled_object['objectSha256'])
         expect(Path(compiled_object['source']), compiled_object['sourceSha256'])
+        if prebuilt:
+            continue
         coff_result = subprocess.run(
             [
                 str(readobj),
@@ -743,15 +824,18 @@ def main():
             ),
             f"Invalid title COFF object: {compiled_object['object']}",
         )
-    link_response_path = title_output_root / 'responses/link.rsp'
-    expect(link_response_path, title_receipt['executedLinkResponseSha256'])
-    linked_objects = re.findall('"([^"\\n]+\\.obj)"', link_response_path.read_text())
-    require(
-        # Venom M0.4: the deterministic link names objects relative to the title work folder.
-        [str((title_output_root / element).resolve()) for element in linked_objects]
-        == [str(Path(element['object']).resolve()) for element in title_receipt['compiledObjects']],
-        'Actual title link object vector differs',
-    )
+    if prebuilt:
+        expect(title_output_root / TITLE, prebuilt_record['titleReceipt']['titleSha256'])
+    else:
+        link_response_path = title_output_root / 'responses/link.rsp'
+        expect(link_response_path, title_receipt['executedLinkResponseSha256'])
+        linked_objects = re.findall('"([^"\\n]+\\.obj)"', link_response_path.read_text())
+        require(
+            # Venom M0.4: the deterministic link names objects relative to the title work folder.
+            [str((title_output_root / element).resolve()) for element in linked_objects]
+            == [str(Path(element['object']).resolve()) for element in title_receipt['compiledObjects']],
+            'Actual title link object vector differs',
+        )
     expect(title_output_root / TITLE, title_receipt['titleSha256'])
     for name, expected_hash in title_receipt['runtimeFiles'].items():
         expect(title_output_root / name, expected_hash)
@@ -776,15 +860,18 @@ def main():
     else:
         for name, expected_hash in expected_sources.items():
             expect(title_output_root / 'project/generated/default' / name, hooks.get(name, expected_hash))
-    title_abi = inspect_abi(
-        readobj,
-        [
-            title_output_root / TITLE,
-            *[title_output_root / runtime_filename for runtime_filename in RUNTIME],
-        ],
-        logs_root / 'title-abi',
-    )
-    verify_runtime_imports(title_abi, expected_runtime_imports, TITLE)
+    if prebuilt:
+        title_abi = {'titleSha256': title_receipt['titleSha256'], 'inspectedOnReleasePc': True}
+    else:
+        title_abi = inspect_abi(
+            readobj,
+            [
+                title_output_root / TITLE,
+                *[title_output_root / runtime_filename for runtime_filename in RUNTIME],
+            ],
+            logs_root / 'title-abi',
+        )
+        verify_runtime_imports(title_abi, expected_runtime_imports, TITLE)
     save(output_root / 'title-abi-receipt.json', title_abi)
     run_root = output_root / 'runs'
     user_data_root = output_root / 'user-data'
@@ -840,6 +927,7 @@ def main():
         'installed-preflight',
         [powershell, '-NoProfile', '-NonInteractive', '-File', installed_launcher, '-CheckOnly'],
     )
+    write_play_command(output_root, powershell, installed_launcher)
     installed_config = load(arguments.install_root / 'venom-install.json')
     for name, expected_hash in installed_config['InstalledFiles'].items():
         expect(arguments.install_root / name, expected_hash)
@@ -898,6 +986,7 @@ def main():
         'pipelineSourceSha256': digest(Path(__file__)),
         'resumed': arguments.resume,
         'executedPhases': current_phases,
+        'prebuiltSha256': input_identity.get('prebuiltSha256'),
         'freshSdkBuild': 'sdk-build' in current_phases,
         'freshTitleBuild': 'title-build' in current_phases,
         'reusedCompletedBuildStages': [
@@ -916,4 +1005,8 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except (ValueError, OSError, RuntimeError) as error:
+        print(f'ERROR: {error}', file=sys.stderr, flush=True)
+        raise SystemExit(1)
