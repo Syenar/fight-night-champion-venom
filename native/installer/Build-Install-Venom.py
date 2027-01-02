@@ -16,7 +16,7 @@ import sys
 import datetime
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # embeddable Python: no script dir
-from save_upgrade import prepare_saves
+from save_upgrade import prepare_saves, present_dlc
 import venom_prebuilt
 
 
@@ -388,6 +388,7 @@ def main():
     for name, expected_hash in apt_lock['AdditionalSha256'].items():
         expect(PACKAGE / 'apt-tools' / name, expected_hash)
     dlc_manifest = load(PACKAGE / 'owned-dlc-manifest.json')
+    dlc_manifest = present_dlc(arguments.dlc_title_root, dlc_manifest)
     for entry in dlc_manifest:
         rel = Path(entry['Path'])
         require(not rel.is_absolute() and '..' not in rel.parts, f'Invalid DLC manifest path: {rel}')

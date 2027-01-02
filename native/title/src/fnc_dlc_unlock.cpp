@@ -39,6 +39,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -61,6 +62,9 @@ REXCVAR_DEFINE_BOOL(fnc_dlc_unlock, true, "Game",
                     "Unlock all DLC: boxers, Legends venues, Bare Knuckles (EA's servers are closed)");
 
 extern "C" {
+void __imp__sub_82D6AF30(PPCContext& __restrict ctx, uint8_t* base);
+void __imp__sub_82D311A8(PPCContext& __restrict ctx, uint8_t* base);
+void sub_82D86D28(PPCContext& __restrict ctx, uint8_t* base);  // face slot: move its files to a boxer id
 void __imp__sub_82D3BCD8(PPCContext& __restrict ctx, uint8_t* base);
 void __imp__sub_82D0F410(PPCContext& __restrict ctx, uint8_t* base);
 void __imp__sub_82DA0C38(PPCContext& __restrict ctx, uint8_t* base);
@@ -120,7 +124,77 @@ constexpr uint32_t kBareKnucklesGameMode = 2;
 // The Fight Night Legends Pack package (its folder name under ...\45410915\00000002).
 constexpr const char* kLegendsPackage = "E40F674A98DA244CD018C51ACA9815966328CED345";
 
-bool Enabled() { return REXCVAR_GET(fnc_dlc_unlock); }
+int RuntimeValue(const char* name) {  // 0 with a runtime that does not have it
+  HMODULE m = GetModuleHandleW(L"rexruntimerd.dll");
+  if (!m) m = GetModuleHandleW(L"rexruntime.dll");
+  auto fn = m ? reinterpret_cast<int (*)()>(GetProcAddress(m, name)) : nullptr;
+  return fn ? fn() : 0;
+}
+bool OnlineActive() {  // started with Online on
+  static const bool active = RuntimeValue("VenomOnline_IsActive") != 0;
+  return active;
+}
+
+// --- Extras (Settings > EXTRAS, and the camera adjustments in Settings > CAMERA) ---
+// Each row is a choice index, saved in venom-settings as venom_extra_<name>=<index> by the Settings screen
+// (venom_ui_settings::Save). Not cvars on purpose: the online join check compares every cvar it does not
+// know between two players, and none of these changes an online fight.
+struct Extra {
+  int id;            // Settings row
+  const char* name;  // venom_extra_<name>
+  int max, def;
+};
+constexpr Extra kExtras[] = {
+    {224, "camera_distance", 8, 2}, {225, "camera_height", 7, 2},  {226, "camera_side", 5, 2},
+    {227, "camera_zoom", 4, 2},     {228, "camera_fp_zoom", 4, 2}, {229, "camera_smooth", 4, 2},
+    {351, "skill_cap", 4, 0},       {352, "dlc", 1, 1},            {353, "skip_movies", 1, 1},
+    {354, "developer_menu", 1, 0},  {355, "stat_block", 1, 0},
+    {356, "texture_memory", 2, 0},  // used by the launcher
+};
+constexpr size_t kExtraCount = sizeof(kExtras) / sizeof(kExtras[0]);
+std::array<std::atomic<int>, kExtraCount> g_extra;
+std::array<int, kExtraCount> g_extra_start;  // as the game started
+
+int ExtraIndex(int id) {
+  for (size_t i = 0; i < kExtraCount; ++i)
+    if (kExtras[i].id == id) return int(i);
+  return -1;
+}
+// The saved choices, read once; false while the game's folders are not known yet.
+bool LoadExtras() {
+  static std::atomic<bool> loaded{false};
+  if (loaded.load(std::memory_order_acquire)) return true;
+  static std::mutex mutex;
+  std::lock_guard<std::mutex> lock(mutex);
+  if (loaded.load()) return true;
+  auto* runtime = rex::Runtime::instance();
+  if (!runtime) return false;
+  for (size_t i = 0; i < kExtraCount; ++i) g_extra[i].store(kExtras[i].def);
+  std::ifstream in(runtime->user_data_root() / "venom-settings");
+  for (std::string line; std::getline(in, line);) {
+    for (size_t i = 0; i < kExtraCount; ++i) {
+      const std::string key = std::string("venom_extra_") + kExtras[i].name + "=";
+      if (line.rfind(key, 0) != 0) continue;
+      const std::string value = line.substr(key.size(), line.find_last_not_of("\r \t") + 1 - key.size());
+      if (value.size() == 1 && value[0] >= '0' && value[0] - '0' <= kExtras[i].max) g_extra[i].store(value[0] - '0');
+    }
+  }
+  for (size_t i = 0; i < kExtraCount; ++i) g_extra_start[i] = g_extra[i].load();
+  loaded.store(true, std::memory_order_release);
+  return true;
+}
+int ExtraValue(int id) {
+  const int i = ExtraIndex(id);
+  return i < 0 ? 0 : LoadExtras() ? g_extra[size_t(i)].load(std::memory_order_relaxed) : kExtras[i].def;
+}
+
+// EXTRAS > DOWNLOADABLE CONTENT: LOCKED behaves like a console without EA's servers. As the game started
+// (the licenses are applied once, at start-up); always unlocked while Online is on, so both players have
+// the same content.
+bool Enabled() {
+  static const bool wanted = ExtraValue(352) != 0;
+  return REXCVAR_GET(fnc_dlc_unlock) && (wanted || OnlineActive());
+}
 
 bool LegendsPackInstalled() {
   static const bool installed = [] {
@@ -442,13 +516,6 @@ constexpr uint32_t kCostName = 0x822024C8;  // "COST"
 // (the total) and sub_82E033A0 (what is left of it) read it, and the Skills screen refuses to buy above it.
 // A gym leader can set a lower one (GYM > SKILL POINT LIMIT). It counts for online boxers only
 // (game mode 2), never in Legacy Mode.
-int RuntimeValue(const char* name) {  // 0 with a runtime that does not have it
-  HMODULE m = GetModuleHandleW(L"rexruntimerd.dll");
-  if (!m) m = GetModuleHandleW(L"rexruntime.dll");
-  auto fn = m ? reinterpret_cast<int (*)()>(GetProcAddress(m, name)) : nullptr;
-  return fn ? fn() : 0;
-}
-
 uint32_t GameMode(PPCContext& ctx, uint8_t* base) {  // 0: skills are free, 1 Legacy Mode, 2 online
   sub_82D00F88(ctx, base);
   const uint32_t state = Ld(base, ctx.r3.u32 + 16);
@@ -457,6 +524,15 @@ uint32_t GameMode(PPCContext& ctx, uint8_t* base) {  // 0: skills are free, 1 Le
 
 int GymLimitForEditing(PPCContext& ctx, uint8_t* base) {  // changes ctx.r3
   return GameMode(ctx, base) == 2 ? RuntimeValue("VenomOnline_GymSkillLimit") : 0;
+}
+
+// EXTRAS > LEGACY SKILL LEVEL CAP. 17 skills x 20 levels = 340 exist. Legacy Mode only (game mode 1).
+// The two functions that read the total were found by FNC Reborn TU2 (fork of FNC Reborn by Whompay, Apache-2.0).
+constexpr int kGameSkillCap = 220;
+int LegacySkillCap(PPCContext& ctx, uint8_t* base) {  // 0 = the game's own; changes ctx.r3
+  static constexpr int kCaps[] = {kGameSkillCap, 260, 300, 320, 340};
+  const int cap = kCaps[ExtraValue(351)];
+  return cap > kGameSkillCap && GameMode(ctx, base) == 1 ? cap : 0;
 }
 
 // Scales skill levels down to a total of `limit`, in proportion, so the boxer keeps its style. Whole numbers
@@ -574,7 +650,99 @@ uint32_t ResetSkillPoints(PPCContext& ctx, uint8_t* base, uint32_t boxer_id, boo
   return uint32_t(refund);
 }
 
+// --- Live stat block (EXTRAS > LIVE STAT BLOCK) ---
+// Adapted from FNC Reborn TU2 (fnc_stat_editor.cpp, a fork of FNC Reborn by Whompay, Apache-2.0; see NOTICE).
+// The game copies a boxer's database row into a short-lived record for every read, so a memory editor such
+// as Cheat Engine finds only stale copies. fnc_stats is one fixed, exported block (little-endian int32). When
+// the game loads the record of your Legacy boxer, numbers changed in the block are written to the record and
+// saved, then the block is refreshed. Off by default, and never while Online is on.
+constexpr uint32_t kStatFields[] = {
+    127, 128, 129, 130, 131, 132,  // strength, speed, endurance, conditioning, toughness, reflex
+    133, 134, 199, 235,            // cuts, swelling, XP, money
+    110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126};  // the 17 skills
+constexpr uint32_t kStatCount = sizeof(kStatFields) / sizeof(kStatFields[0]);
+int32_t ClampStat(uint32_t field, int32_t v) {
+  if (field >= 110 && field <= 126) return std::clamp(v, 0, 20);
+  if (field >= 127 && field <= 134) return std::clamp(v, 0, 100);
+  return std::max(v, 0);
+}
+std::atomic<uint32_t> g_stat_boxer{0};  // the boxer the Legacy screens ask about
+
 }  // namespace
+
+// +0x00 "FNCSTATS", +0x08 version, +0x0C boxer id (0 = none yet), +0x10 refreshes, +0x14 edits applied,
+// +0x18 reserved, +0x20 values[27] in kStatFields order. Same layout as FNC Reborn TU2.
+struct FncStatBlock {
+  char magic[8];
+  int32_t version, boxer_id, refreshes, edits_applied, reserved[2], values[kStatCount];
+};
+extern "C" __declspec(dllexport) volatile FncStatBlock fnc_stats = {
+    {'F', 'N', 'C', 'S', 'T', 'A', 'T', 'S'}, 1, 0, 0, 0, {0, 0}, {}};
+
+// After the game's boxer lookup sub_82DA2080 (hooked in fnc_hooks.cpp); ctx.r3 = the record.
+extern "C" void fnc_stat_block_sync(PPCContext& ctx, uint8_t* base, uint32_t boxer_id) {
+  const uint32_t record = ctx.r3.u32;
+  if (!record || !boxer_id || boxer_id != g_stat_boxer.load() || !ExtraValue(355) || OnlineActive()) return;
+  static std::mutex mutex;
+  static int32_t shadow[kStatCount];  // the numbers last written to the block here
+  thread_local bool busy = false;     // the record functions can look a boxer up themselves
+  if (busy) return;
+  std::unique_lock lock(mutex, std::try_to_lock);
+  if (!lock.owns_lock()) return;
+  busy = true;
+  const PPCContext saved = ctx;
+  // Room for a stack frame of our own, as the other callers here do.
+  const uint32_t sp = saved.r1.u32 - 112;
+  *reinterpret_cast<volatile uint32_t*>(base + sp) = __builtin_bswap32(saved.r1.u32);
+  ctx.r1.u64 = sp;
+  int applied = 0;
+  if (uint32_t(fnc_stats.boxer_id) == boxer_id) {
+    for (uint32_t i = 0; i < kStatCount; ++i) {
+      const int32_t want = fnc_stats.values[i];
+      if (want == shadow[i]) continue;
+      const int32_t v = ClampStat(kStatFields[i], want);
+      VCall(ctx, base, record, kRecSet, kStatFields[i], uint32_t(v));
+      REXLOG_INFO("VENOM_STAT_BLOCK boxer {} field {}: {} -> {}", boxer_id, kStatFields[i], shadow[i], v);
+      ++applied;
+    }
+    if (applied) {
+      VCall(ctx, base, record, kRecSave);
+      fnc_stats.edits_applied = fnc_stats.edits_applied + applied;
+    }
+  }
+  for (uint32_t i = 0; i < kStatCount; ++i)
+    fnc_stats.values[i] = shadow[i] = int32_t(VCall(ctx, base, record, kRecGet, kStatFields[i]));
+  if (uint32_t(fnc_stats.boxer_id) != boxer_id) REXLOG_INFO("VENOM_STAT_BLOCK shows boxer {}", boxer_id);
+  fnc_stats.boxer_id = int32_t(boxer_id);
+  fnc_stats.refreshes = fnc_stats.refreshes + 1;
+  ctx = saved;
+  busy = false;
+}
+
+// GetBoxerInfoForSkillGrowth(this, boxer id, out): the Legacy Calendar, Skills and Athleticism screens.
+extern "C" void __imp__sub_82DC7B08(PPCContext& __restrict ctx, uint8_t* base);
+extern "C" void sub_82DC7B08(PPCContext& __restrict ctx, uint8_t* base) {
+  const uint32_t boxer_id = ctx.r4.u32;
+  if (boxer_id && boxer_id != 98 && boxer_id != 99) g_stat_boxer.store(boxer_id);  // 98, 99: aliases
+  __imp__sub_82DC7B08(ctx, base);
+}
+
+extern "C" bool fnc_extra_is(int id) { return ExtraIndex(id) >= 0; }
+extern "C" int fnc_extra_get(int id) { return ExtraValue(id); }
+extern "C" void fnc_extra_set(int id, int value) {
+  const int i = ExtraIndex(id);
+  if (i >= 0 && LoadExtras()) g_extra[size_t(i)].store(std::clamp(value, 0, kExtras[i].max));
+}
+extern "C" bool fnc_extra_changed(int id) {  // since the game started
+  const int i = ExtraIndex(id);
+  return i >= 0 && LoadExtras() && g_extra[size_t(i)].load() != g_extra_start[size_t(i)];
+}
+std::string fnc_extra_lines() {  // for venom-settings
+  std::string text;
+  for (const auto& e : kExtras)
+    text += std::string("venom_extra_") + e.name + "=" + std::to_string(ExtraValue(e.id)) + "\n";
+  return text;
+}
 
 extern "C" bool fnc_legacy_bareknuckle_get() { return LegacyBareknuckle(); }
 extern "C" void fnc_legacy_bareknuckle_set(bool on) { g_legacy_bareknuckle.store(on); }
@@ -592,6 +760,119 @@ extern "C" void sub_82D3BCD8(PPCContext& __restrict ctx, uint8_t* base) {
   __imp__sub_82D3BCD8(ctx, base);
 }
 
+// Created boxers as Legacy Mode opponents: keeps every imported boxer's face files apart.
+//
+// The boxer manager (*0x82FE7FA4) has 20 face slots for career boxers: a list of boxer ids (pointer at
+// +0x22B9C, -1 = free) and the slots themselves (+0x22BFC, 0x580 bytes each, the boxer id at +4). The id in the
+// slot names the slot's files ("cboxer%d_face.fg" and four more).
+//
+// Importing a created boxer (sub_82D24A98) gives it the first free career id and a slot, then swaps that id with
+// the id of the ranked boxer it replaces (sub_82D6AF30). The swap updates the list but not the id in the slot,
+// so the next import gets the same first free id, and its files overwrite the previous boxer's.
+//
+// Nothing counts the slots either: a 21st boxer is written behind the list and over the manager.
+namespace venom_cab {
+
+constexpr uint32_t kSlots = 20, kSlotSize = 0x580, kSlotIds = 0x22B9C, kSlotData = 0x22BFC;
+constexpr uint32_t kFree = 0xFFFFFFFF, kTempId = 8999;  // career ids are 7500 to 8749
+constexpr uint32_t kClasses = 8;
+
+inline uint32_t Rd(const uint8_t* base, uint32_t a) {
+  uint32_t v;
+  std::memcpy(&v, base + a, 4);
+  return __builtin_bswap32(v);
+}
+inline void Wr(uint8_t* base, uint32_t a, uint32_t v) {
+  v = __builtin_bswap32(v);
+  std::memcpy(base + a, &v, 4);
+}
+
+// Gives every used slot whose id is out of date its new id, through rename(slot address, id), which moves the
+// files. A slot whose new id is still another slot's old one goes through kTempId, so no file is overwritten.
+template <class Rename>
+int SyncSlots(uint8_t* base, uint32_t manager, Rename rename) {
+  const uint32_t ids = Rd(base, manager + kSlotIds);
+  uint32_t todo[kSlots];
+  int count = 0;
+  for (uint32_t i = 0; i < kSlots; ++i) {
+    const uint32_t id = Rd(base, ids + i * 4), slot = manager + kSlotData + i * kSlotSize;
+    if (id != kFree && Rd(base, slot + 4) != id) todo[count++] = i;
+  }
+  if (count > 1)
+    for (int n = 0; n < count; ++n) rename(manager + kSlotData + todo[n] * kSlotSize, kTempId + n);
+  for (int n = 0; n < count; ++n)
+    rename(manager + kSlotData + todo[n] * kSlotSize, Rd(base, ids + todo[n] * 4));
+  return count;
+}
+
+// lists: the wanted ranking of each weight class (begin, end, capacity, allocator). Created boxers that do not
+// fit in the free slots give their place to a ranked boxer of that class who is not in the list.
+inline int LimitImports(uint8_t* base, uint32_t manager, uint32_t roster, uint32_t lists) {
+  const uint32_t ids = Rd(base, manager + kSlotIds);
+  uint32_t free_slots = 0;
+  for (uint32_t i = 0; i < kSlots; ++i) free_slots += Rd(base, ids + i * 4) == kFree;
+  int replaced = 0;
+  for (uint32_t c = 0; c < kClasses; ++c) {
+    const uint32_t begin = Rd(base, lists + c * 16), end = Rd(base, lists + c * 16 + 4);
+    const uint32_t ranking = Rd(base, roster + (c + 28) * 4);
+    for (uint32_t p = begin; p < end; p += 4) {
+      const uint32_t id = Rd(base, p);
+      if (id < 200 || id > 299) continue;
+      if (free_slots) {
+        --free_slots;
+        continue;
+      }
+      // The ranking is two lists of boxers (champions, then the rest); the boxer id is at +4.
+      bool done = false;
+      for (uint32_t part = 0; ranking && !done && part < 2; ++part) {
+        uint32_t q = Rd(base, ranking + (part ? 8 : 0xEC));
+        const uint32_t q_end = Rd(base, ranking + (part ? 12 : 0xF0));
+        for (; !done && q < q_end; q += 4) {
+          const uint32_t other = Rd(base, Rd(base, q) + 4);
+          bool listed = false;
+          for (uint32_t k = begin; !listed && k < end; k += 4) listed = Rd(base, k) == other;
+          if (!listed) {
+            Wr(base, p, other);
+            ++replaced;
+            done = true;
+          }
+        }
+      }
+    }
+  }
+  return replaced;
+}
+
+}  // namespace venom_cab
+
+// Swaps the ids of two career boxers (manager, record, record).
+extern "C" void sub_82D6AF30(PPCContext& __restrict ctx, uint8_t* base) {
+  const uint32_t manager = ctx.r3.u32;
+  __imp__sub_82D6AF30(ctx, base);
+  const uint64_t r1 = ctx.r1.u64, lr = ctx.lr;
+  const uint32_t sp = uint32_t(r1) - 112;
+  venom_cab::Wr(base, sp, uint32_t(r1));
+  ctx.r1.u64 = sp;
+  venom_cab::SyncSlots(base, manager, [&](uint32_t slot, uint32_t id) {
+    REXLOG_INFO("VENOM_LEGACY_IMPORT face slot {:08X}: boxer {} -> {}", slot, Ld(base, slot + 4), id);
+    ctx.r3.u64 = slot;
+    ctx.r4.u64 = id;
+    sub_82D86D28(ctx, base);
+  });
+  ctx.r1.u64 = r1;
+  ctx.lr = lr;
+}
+
+// Takes the wanted rankings of a new career (Legacy Mode object, 8 lists of boxer ids).
+extern "C" void sub_82D311A8(PPCContext& __restrict ctx, uint8_t* base) {
+  const uint32_t manager = Ld(base, 0x82FE7FA4), roster = Ld(base, ctx.r3.u32 + 364);
+  if (manager && roster) {
+    const int left_out = venom_cab::LimitImports(base, manager, roster, ctx.r4.u32);
+    if (left_out) REXLOG_WARN("VENOM_LEGACY_IMPORT {} created boxers left out: no free face slot", left_out);
+  }
+  __imp__sub_82D311A8(ctx, base);
+}
+
 // GetGrowthSkillLevelInfo(this, boxer_id, skill, level, result).
 extern "C" void sub_82DE6400(PPCContext& __restrict ctx, uint8_t* base) {
   const uint32_t boxer_id = ctx.r4.u32, skill = ctx.r5.u32, result = ctx.r7.u32;
@@ -605,24 +886,26 @@ extern "C" void sub_82DE6400(PPCContext& __restrict ctx, uint8_t* base) {
 // The most skill points a boxer may use (this).
 extern "C" void sub_82E01590(PPCContext& __restrict ctx, uint8_t* base) {
   const uint64_t tables = ctx.r3.u64, lr = ctx.lr;
-  const int limit = GymLimitForEditing(ctx, base);
+  const int limit = GymLimitForEditing(ctx, base), cap = LegacySkillCap(ctx, base);
   ctx.r3.u64 = tables;
   ctx.lr = lr;
   __imp__sub_82E01590(ctx, base);
   if (limit > 0 && ctx.r3.s32 > limit) ctx.r3.u64 = uint32_t(limit);
+  if (cap > ctx.r3.s32) ctx.r3.u64 = uint32_t(cap);
 }
 
 // The skill points a boxer has left (this, its 17 levels).
 extern "C" void sub_82E033A0(PPCContext& __restrict ctx, uint8_t* base) {
   const uint64_t tables = ctx.r3.u64, levels = ctx.r4.u64, lr = ctx.lr;
-  const int limit = GymLimitForEditing(ctx, base);
+  const int limit = GymLimitForEditing(ctx, base), cap = LegacySkillCap(ctx, base);
   int used = 0;
-  for (uint32_t i = 0; limit > 0 && i < kSkills; ++i) used += int(Ld(base, uint32_t(levels) + i * 4));
+  for (uint32_t i = 0; (limit > 0 || cap > 0) && i < kSkills; ++i) used += int(Ld(base, uint32_t(levels) + i * 4));
   ctx.r3.u64 = tables;
   ctx.r4.u64 = levels;
   ctx.lr = lr;
   __imp__sub_82E033A0(ctx, base);
   if (limit > 0) ctx.r3.u64 = uint32_t(std::clamp(limit - used, 0, std::max(0, ctx.r3.s32)));
+  else if (cap > 0) ctx.r3.u64 = uint32_t(std::max(cap - used, 0));
 }
 
 // Makes a boxer's fight data (this, corner, boxer id, ...). In an online fight both corners are copies made for

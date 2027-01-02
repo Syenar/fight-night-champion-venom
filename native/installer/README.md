@@ -92,6 +92,21 @@ v0.1.23: true stereo draws the fight once and the GPU replays it for the second 
 
 v0.1.24: true stereo fights run at 60 frames per second. The launcher's default `ReadbackResolve full` copies every resolve back to guest memory and waits for the GPU each time; in a true-stereo fight frame (eye markers seen in that frame or the one before) the resolves feed only later GPU passes, so they are no longer read back. Menus, loading and everything outside true-stereo fights keep the full readback (the game builds the boxers' glove and trunk textures with read-back resolves). On the same PC the walk-out and the first round went from about 40 to 60 frames per second.
 
+## Camera, EXTRAS and controller drop-outs (v0.1.29)
+
+Settings > CAMERA has distance, height, side and zoom for the camera behind the boxer, first-person zoom and smoothing. Settings > EXTRAS has LEGACY SKILL LEVEL CAP (220 to 340), DOWNLOADABLE CONTENT, SKIP START-UP MOVIES (on by default), DEVELOPER MENU, LIVE STAT BLOCK and TEXTURE MEMORY. The game saves them as `venom_extra_*` lines in `venom-settings`. The skill cap, the developer menu and the stat block do nothing online, and DLC is always unlocked online. TEXTURE MEMORY only sets how much graphics memory unused textures may keep, so it may differ between two online players. A controller that disappears for up to 3 seconds stays connected for the game. After a crash the game writes `venom-crash.txt` in `user-data`. This code derives from FNC Reborn TU2 (see THIRD_PARTY_NOTICES.md).
+
+Setup needs the Legends Pack; the other DLC packs are optional. It reads .rar and .7z files with an installed 7-Zip, and a first install copies the saves of an FNC Reborn install.
+
+## Online and closing fixes (v0.1.29)
+
+- A match is announced only when both players report the connection, in either order, and a player's first message is kept until the other side has sent its own. Before, one player could stay on "Searching for Opponent" or "Transferring boxer information".
+- DNF: closing the game during a ranked fight counts as a quit, and so does a crash, because they look the same. A lost connection counts for neither player. Invites and gym fights don't count.
+- The sync check leaves out button presses once the fight is decided, so a fight that ended normally is no longer marked "unverified".
+- On PCs with two graphics chips the game uses the fastest one with its own memory, unless Windows' graphics settings say otherwise.
+- The game ends its process at once after saving. The libraries' clean-up at that point could crash.
+- Legacy Mode moves a boxer's face files along when the game swaps two boxers' ids, and leaves imported boxers out of a new career when there is no free face slot.
+
 ## Window title and network symbol (v0.1.27)
 
 The window title shows the installed version (the launcher reads it from `venom-release.json` and passes it as `--venom_version`). With Online on, the "network busy" symbol used to stay on in every menu. The game shows it while an online request is open, and it cancelled one of its own requests by accident at sign-in (the gym settings) and then waited for it forever: a request has a field that the game never fills in but still checks when it cancels an owner's requests. The title now fills it in (`sub_82606C58` in `fnc_hooks.cpp`). The built-in server also tells the game's news ticker to ask for messages every 10 minutes instead of every second.

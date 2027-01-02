@@ -35,6 +35,8 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:  # the embeddable Python does not add the script directory
     sys.path.insert(0, str(HERE))
 
+from save_upgrade import present_dlc
+
 TITLE = 'venom_fnc_tu2_dlc.exe'
 RUNTIME_DLLS = ('rexruntimerd.dll', 'rexgpu-xenosrd.dll', 'TracyClientrd.dll')
 # Files the installed launcher folder carries (v0.1.9+). Older installs list theirs in
@@ -451,7 +453,7 @@ def verify(install, package_native=None):
     dlc_manifest = install.launcher / 'owned-dlc-manifest.json'
     if dlc_manifest.is_file():
         fix = 'reimport-dlc' if dlc_source(install) else 'manual'
-        for entry in load(dlc_manifest):
+        for entry in present_dlc(install.user_data / DLC_REL, load(dlc_manifest)):
             report.file('dlc', entry['Path'], install.user_data / DLC_REL / entry['Path'], entry['SHA256'], fix)
     # 7. Portable Python identity (if the installer prepared one).
     python = install.paths.get('PythonExecutable')
@@ -750,7 +752,8 @@ def resolve_build_args(install, native, log):
 
     def dlc_ok(root):
         return root is not None and root.is_dir() and all(
-            (root / e['Path']).is_file() and digest(root / e['Path']) == e['SHA256'].lower() for e in manifest)
+            (root / e['Path']).is_file() and digest(root / e['Path']) == e['SHA256'].lower()
+            for e in present_dlc(root, manifest))
     if not dlc_ok(dlc):
         # v0.1.6 installs or a moved DLC folder: copy the verified import out of the user data.
         imported = install.user_data / DLC_REL
@@ -759,7 +762,7 @@ def resolve_build_args(install, native, log):
         dlc = cache / 'dlc-import-45410915'
         if not dlc_ok(dlc):
             log(f'  staging the verified imported DLC into {dlc}')
-            for entry in manifest:
+            for entry in present_dlc(imported, manifest):
                 target = dlc / entry['Path']
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(imported / entry['Path'], target)
@@ -1067,7 +1070,7 @@ def reimport_dlc(install, log):
     manifest = load(install.launcher / 'owned-dlc-manifest.json')
     target_root = install.user_data / DLC_REL
     fixed = 0
-    for entry in manifest:
+    for entry in present_dlc(source, manifest):
         src, dst = source / entry['Path'], target_root / entry['Path']
         expected = entry['SHA256'].lower()
         if dst.is_file() and digest(dst) == expected:

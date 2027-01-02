@@ -4,6 +4,7 @@ from hashlib import file_digest
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 from tempfile import TemporaryDirectory
@@ -112,6 +113,48 @@ def save_inventory(root):
     return files
 
 
+def present_dlc(root, manifest):
+    """The manifest rows of the DLC packs in root. Packs are optional, except the Legends Pack (the Settings
+    menu and speech are made from it)."""
+    def pack(row):
+        parts = row['Path'].replace('\\', '/').split('/')
+        return parts[1] if parts[0] == '00000002' else parts[2][:-len('.header')]
+    return [row for row in manifest
+            if pack(row) == 'E40F674A98DA244CD018C51ACA9815966328CED345' or (Path(root) / '00000002' / pack(row)).is_dir()]
+
+
+def documents_folder():
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r'Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders') as key:
+            return Path(os.path.expandvars(winreg.QueryValueEx(key, 'Personal')[0]))
+    except (ImportError, OSError):
+        return Path.home() / 'Documents'
+
+
+def reborn_inventory(root):
+    """The saves (not DLC or caches) of an FNC Reborn folder; same layout and player id as Venom's."""
+    files = {}
+    for part in ('00000001', 'Headers/00000001'):
+        for path in sorted(root.glob(f'*/45410915/{part}/**/*')):
+            if path.is_file() and re.fullmatch('[0-9A-Fa-f]{16}', path.relative_to(root).parts[0]):
+                check_path(path)
+                files[path.relative_to(root)] = file_hash(path)
+    return files
+
+
+def reborn_saves():
+    """FNC Reborn's saves for a first Venom install: the TU2 version's, else the disc version's."""
+    for name in ('FNCReborn-TU2', 'FNCReborn'):
+        root = documents_folder() / name
+        if root.is_dir():
+            files = reborn_inventory(root)
+            if files:
+                return root, files
+    return None, {}
+
+
 def ancestry(output):
     path = output / 'user-data' / SAVE_RECEIPT
     if not path.is_file():
@@ -179,8 +222,15 @@ def prepare_saves(output, previous_output=None):
         return {'status': 'existing-profile', 'filesPreserved': len(existing), 'ancestors': []}
 
     previous, profile, files = choose_previous(output, previous_output)
+    inventory = save_inventory
+    if previous is None and not target.exists():
+        profile, files = reborn_saves()
+        inventory = reborn_inventory
+        if files:
+            print(f'Copying your FNC Reborn saves from {profile} ({len(files)} files; the originals stay).', flush=True)
     record = {'status': 'copied' if files else 'new-profile',
               'previousOutput': str(previous) if previous else None,
+              'importedFrom': str(profile) if previous is None and files else None,
               'filesPreserved': len(files),
               'ancestors': list(dict.fromkeys([str(previous), *ancestry(previous)])) if previous else []}
     if target.exists():
@@ -199,7 +249,7 @@ def prepare_saves(output, previous_output=None):
             shutil.copy2(src, dst)
             if file_hash(dst) != checksum:
                 raise ValueError(f'Save changed while being copied: {src}')
-        if profile is not None and save_inventory(profile) != files:
+        if profile is not None and inventory(profile) != files:
             raise ValueError('Previous saves changed during the upgrade. Close the earlier game and retry.')
         write_upgrade_receipt(work, record)
         check_path(target)

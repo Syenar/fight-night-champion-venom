@@ -58,6 +58,13 @@ REXCVAR_DEFINE_BOOL(fnc_debug_menu, false, "Game",
                     "Enable the game's developer menu (hold left on the left stick and click it)");
 
 extern "C" void __imp__sub_827C9378(PPCContext& __restrict ctx, uint8_t* base);
+// Settings > EXTRAS and the camera adjustments (fnc_dlc_unlock.cpp): row id -> choice index.
+extern "C" bool fnc_extra_is(int id);
+extern "C" int fnc_extra_get(int id);
+extern "C" void fnc_extra_set(int id, int value);
+extern "C" bool fnc_extra_changed(int id);
+std::string fnc_extra_lines();
+extern "C" void fnc_stat_block_sync(PPCContext& ctx, uint8_t* base, uint32_t boxer_id);
 
 // ===========================================================================
 // Venom Online M1 (title side). The runtime's virtual Live layer is reached through two exported C
@@ -254,7 +261,9 @@ extern "C" void sub_827C9378(PPCContext& __restrict ctx, uint8_t* base) {
   if (ctx.lr == 0x822A9564 && ctx.f1.f64 == 30.0) {
     g_fnc_frame_timer.store(ctx.r3.u32, std::memory_order_release);
   }
-  if (ctx.lr == 0x822A9564 && REXCVAR_GET(fnc_debug_menu)) {
+  // EXTRAS > DEVELOPER MENU; never while Online is on.
+  if (ctx.lr == 0x822A9564 &&
+      (REXCVAR_GET(fnc_debug_menu) || (fnc_extra_get(354) && !venom_online_title::Active()))) {
     char* name = reinterpret_cast<char*>(base + 0x82218884);
     if (std::memcmp(name, "IsFinal", 8) == 0) {
       // The string sits in read-only image data.
@@ -871,6 +880,8 @@ void Mount() {
 // go through sub_82837D38(?, scope "_global", event name, args, ...). With fnc_skip_intro the
 // full boot flow is replaced by the quick one, the game's own short path (no EA logo).
 REXCVAR_DEFINE_BOOL(fnc_skip_intro, false, "Game", "Skip the EA logo and intro movies at start-up");
+// The launcher asks to skip them; EXTRAS > SKIP START-UP MOVIES = OFF plays them.
+static bool SkipIntro() { return REXCVAR_GET(fnc_skip_intro) && fnc_extra_get(353); }
 
 namespace venom_sbs_profile { void EnsureLoaded(); }
 extern "C" void __imp__sub_82837D38(PPCContext& __restrict ctx, uint8_t* base);
@@ -878,7 +889,7 @@ extern "C" void sub_82837D38(PPCContext& __restrict ctx, uint8_t* base) {
   constexpr uint32_t kStartFullBootflow = 0x821FFE60;   // "StartFullBootflow"
   constexpr uint32_t kQuickScope = 0x821FFE90;          // "_global"
   constexpr uint32_t kStartQuickBootflow = 0x821FFE7C;  // "StartQuickBootflow"
-  if (ctx.r5.u32 == kStartFullBootflow && REXCVAR_GET(fnc_skip_intro)) {
+  if (ctx.r5.u32 == kStartFullBootflow && SkipIntro()) {
     REXLOG_INFO("[FNC-INTRO] start-up movies skipped (fnc_skip_intro)");
     ctx.r4.u64 = kQuickScope;
     ctx.r5.u64 = kStartQuickBootflow;
@@ -899,7 +910,7 @@ extern "C" void sub_82DD8CE0(PPCContext& __restrict ctx, uint8_t* base) {
   static bool boot_intro_seen = false;
   if (ctx.r4.u32 == kIntroVideoType && !boot_intro_seen) {
     boot_intro_seen = true;
-    if (REXCVAR_GET(fnc_skip_intro)) {
+    if (SkipIntro()) {
       REXLOG_INFO("[FNC-INTRO] intro movie skipped (fnc_skip_intro)");
       return;  // the caller's result holder stays empty: no movie
     }
@@ -1291,6 +1302,7 @@ inline void Save() {
     text += std::string(s.flag) + "=" + rex::cvar::GetFlagByName(s.flag) + "\n";
   }
   text += std::string("venom_legacy_bareknuckle=") + (fnc_legacy_bareknuckle_get() ? "true" : "false") + "\n";
+  text += fnc_extra_lines();
   if (venom_online_title::GymApi()) {  // M4: the Online switch for the next start (row 301)
     text += std::string("venom_online=") + (venom_online_title::GymRowValue(301) ? "true" : "false") + "\n";
   }
@@ -1467,6 +1479,9 @@ inline std::string PendingText() {
   if (SavedScale() != RunningScale()) add("RESOLUTION");
   if (venom_ui_settings::PendingRestartFlag("venom_button_prompts")) add("BUTTON PICTURES");
   if (venom_ui_settings::PendingRestartFlag("venom_true_stereo")) add("3D MODE");
+  if (fnc_extra_changed(352)) add("DOWNLOADABLE CONTENT");
+  if (fnc_extra_changed(354)) add("DEVELOPER MENU");
+  if (fnc_extra_changed(356)) add("TEXTURE MEMORY");
   if (venom_online_title::GymApi() && venom_online_lock::OnlineNextStart() != venom_online_title::Active())
     add(venom_online_lock::OnlineNextStart() ? "ONLINE ON" : "ONLINE OFF");
   return t;
@@ -2143,7 +2158,8 @@ inline bool IsKeyRow(uint32_t id) { return id >= kKeyFirstRow && id < kKeyFirstR
 // Row order of the Venom tabs (must match the overlay's TABS).
 uint32_t FocusedRowIndex() {
   static const std::vector<uint32_t> display = {201, 202, 203, 204, 205, 208, 211, 213, 215, 212, 207, 206};
-  static const std::vector<uint32_t> camera = {221, 222, 223};
+  static const std::vector<uint32_t> camera = {221, 222, 223, 224, 225, 226, 227, 228, 229};
+  static const std::vector<uint32_t> extras = {351, 352, 353, 354, 355, 356};
   static const std::vector<uint32_t> input = [] {
     std::vector<uint32_t> v{234};
     for (uint32_t i = 0; i < 10; ++i) v.push_back(251 + i);
@@ -2160,7 +2176,7 @@ uint32_t FocusedRowIndex() {
   const uint32_t row = venom_sbs_preview::g_focus_setting.load();
   std::vector<uint32_t> gym_rows;  // M4: the rows the movie lists for the current mask
   if (venom_online_title::IsGymTab(cat)) gym_rows = venom_online_title::VenomGymRows(cat, venom_online_title::GymVariant(int(cat)));
-  const auto* order = cat == 200 ? &display : cat == 220 ? &camera : cat == 230 ? &input
+  const auto* order = cat == 200 ? &display : cat == 220 ? &camera : cat == 230 ? &input : cat == 350 ? &extras
                     : venom_online_title::IsGymTab(cat) ? &gym_rows : nullptr;
   if (!order) return 0;
   const auto it = std::find(order->begin(), order->end(), row);
@@ -3100,6 +3116,7 @@ extern "C" void sub_82DA2080(PPCContext& __restrict ctx, uint8_t* base) {
       REXLOG_INFO("VENOM_FIGHTER_FIND id {} -> {:08x} ({}) from {:08x}", id, ctx.r3.u32,
                   ctx.r3.u32 ? "found" : "NONE", lr);
   }
+  fnc_stat_block_sync(ctx, base, uint32_t(id));
 }
 // r48: the OWC weight-class table ([0x82FE1E34]+224..+268) once a second for 2 minutes after each
 // startMatchmaking (the runtime sets VENOM_MM_STARTED), and whenever it changes (bounded).
@@ -3554,6 +3571,13 @@ constexpr DisplayControl kDisplayControls[] = {
     {230, 289, "keyboard:rs_up_left", 21, 60, nullptr}, {230, 290, "keyboard:rs_up_right", 15, 60, nullptr},
     {230, 291, "keyboard:rs_down_left", 0, 60, nullptr}, {230, 292, "keyboard:rs_down_right", 0, 60, nullptr},
     {340, 341, "legacy:bareknuckle", 0, 1, nullptr},        // LEGACY > BAREKNUCKLE FIGHTS OFF/ON
+    // Choices kept by fnc_dlc_unlock.cpp (kExtras): the camera adjustments and the EXTRAS tab.
+    {220, 224, "extra:camera_distance", 2, 8, nullptr}, {220, 225, "extra:camera_height", 2, 7, nullptr},
+    {220, 226, "extra:camera_side", 2, 5, nullptr},     {220, 227, "extra:camera_zoom", 2, 4, nullptr},
+    {220, 228, "extra:camera_fp_zoom", 2, 4, nullptr},  {220, 229, "extra:camera_smooth", 2, 4, nullptr},
+    {350, 351, "extra:skill_cap", 0, 4, nullptr},       {350, 352, "extra:dlc", 1, 1, nullptr},
+    {350, 353, "extra:skip_movies", 1, 1, nullptr},          {350, 354, "extra:developer_menu", 0, 1, nullptr},
+    {350, 355, "extra:stat_block", 0, 1, nullptr},       {350, 356, "extra:texture_memory", 0, 2, nullptr},
     {240, 241, "venom_update_request", 0, 7, nullptr},      // UPDATE GAME press row (label = state)
     // M4 ONLINE tab (300) and GYM tab (310): served by the runtime ("online:" rows).
     {300, 301, "online:online", 0, 1, nullptr},          {300, 302, "online:my_code", 0, 4, nullptr},
@@ -3575,6 +3599,7 @@ constexpr DisplayControl kDisplayControls[] = {
 inline bool IsKeyboardRow(const DisplayControl& c) { return std::strncmp(c.flag, "keyboard:", 9) == 0; }
 inline bool IsVenomActionRow(const DisplayControl& c) { return c.id == venom_rows::kResetRow; }
 inline bool IsLegacyRow(const DisplayControl& c) { return c.id == 341; }
+inline bool IsExtraRow(const DisplayControl& c) { return fnc_extra_is(int(c.id)); }
 inline bool IsOnlineRow(const DisplayControl& c) { return std::strncmp(c.flag, "online:", 7) == 0; }  // M4
 
 // M4: rows whose label changed outside a row call (popups, gym events) are redrawn; when ONLINE
@@ -3612,7 +3637,7 @@ const DisplayControl* FindDisplayControl(PPCContext& ctx, uint8_t* base,
   const auto& control = *FindControlById(category.word, id.word);
   if (IsOnlineRow(control)) StartGymDirtyWatcher();  // M4
   if (!IsKeyboardRow(control) && !IsVenomActionRow(control) && !IsOnlineRow(control) &&
-      !IsLegacyRow(control) && !rex::cvar::GetFlagInfo(control.flag)) {
+      !IsLegacyRow(control) && !IsExtraRow(control) && !rex::cvar::GetFlagInfo(control.flag)) {
     // A row whose feature is not in this build: answer its default and ignore changes (never
     // hand a Venom id to the game's settings manager).
     if (rejected.fetch_add(1, std::memory_order_relaxed) < 32) {
@@ -3632,6 +3657,7 @@ std::optional<uint32_t> GetDisplayControl(const DisplayControl& control) {
   if (IsKeyboardRow(control)) return venom_rows::KeyGet(control.id - venom_rows::kKeyFirstRow);
   if (control.id == 241) return uint32_t(venom_update::g_row_state.load());
   if (IsLegacyRow(control)) return fnc_legacy_bareknuckle_get() ? 1u : 0u;
+  if (IsExtraRow(control)) return uint32_t(fnc_extra_get(int(control.id)));
   if (IsOnlineRow(control))  // M4: the runtime owns these rows
     return uint32_t(std::clamp(venom_online_title::GymRowValue(int(control.id)), 0, int(control.max_value)));
   if (control.id == 205) {  // ux-fix: RESOLUTION: label 3 = "1X (ONLINE LOCK)"
@@ -3805,6 +3831,12 @@ extern "C" void sub_82DDDFC0(PPCContext& ctx, uint8_t* base) {
     venom_ui_settings::Save();
     return;
   }
+  if (IsExtraRow(*control)) {
+    fnc_extra_set(int(control->id), int(input.word));
+    REXLOG_INFO("VENOM_NATIVE_DISPLAY setting={} value={}", control->flag, input.word);
+    venom_ui_settings::Save();
+    return;
+  }
   if (control->id == 241) {  // v0.1.9 UPDATE GAME: any change is a press
     REXLOG_INFO("VENOM_NATIVE_DISPLAY setting={} value={} (press)", control->flag, input.word);
     venom_update::Request("row");
@@ -3906,6 +3938,12 @@ LRESULT CALLBACK VenomWindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
   constexpr LPARAM kPreviousDown = LPARAM(1) << 30;
   if (REXCVAR_GET(venom_alt_enter_borderless)) {
     switch (msg) {
+      case WM_KEYDOWN:
+        if (wparam == VK_F11) {  // F11 does the same as Alt+Enter
+          if (!(lparam & kPreviousDown)) ToggleBorderless();
+          return 0;
+        }
+        break;
       case WM_SYSKEYDOWN:
         if (wparam == VK_RETURN && (lparam & kAltContext)) {
           if (!(lparam & kPreviousDown)) {  // ignore auto-repeat while held
@@ -3922,6 +3960,7 @@ LRESULT CALLBACK VenomWindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
         break;
       case WM_KEYUP:
       case WM_SYSKEYUP:
+        if (wparam == VK_F11) return 0;
         if (wparam == VK_RETURN && g_swallow_return_up) {
           g_swallow_return_up = false;
           return 0;
@@ -4066,6 +4105,17 @@ inline bool Plausible(uint32_t p) { return p >= 0x40000000u && p < 0xF0000000u &
 struct V3 {
   float x = 0, y = 0, z = 0;
 };
+// Settings > CAMERA adjustments: the labels of rows 224..229 in Build-SbsSettingsOverlay.py. Index 2 is
+// the default and keeps the cvar values.
+inline float Pick(int id, const float* table, double own) {
+  const int i = fnc_extra_get(id);
+  return i == 2 ? float(own) : table[i];
+}
+constexpr float kDistance[] = {3, 4, 4.5f, 5, 6, 7, 8, 10, 12};
+constexpr float kHeight[] = {0, 0.5f, 1, 1.5f, 1.8f, 2.5f, 3, 4};
+constexpr float kSide[] = {-3, -1.5f, 0, 0.75f, 1.5f, 3};
+constexpr float kZoom[] = {0.70f, 0.85f, 1, 1.15f, 1.3f};    // times the field of view
+constexpr float kFollow[] = {1, 0.45f, 0.20f, 0.10f, 0.05f};  // share of the way per 60 Hz update
 inline V3 operator+(V3 a, V3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
 inline V3 operator-(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 inline V3 operator*(V3 a, float s) { return {a.x * s, a.y * s, a.z * s}; }
@@ -4297,18 +4347,20 @@ void AfterUpdate(uint8_t* base, uint32_t mgr) {
     const float forward = std::clamp(along - 1.4f, 0.0f, float(REXCVAR_GET(venom_camera_fp_forward)));
     eye = my_head + dir * forward;
     target = their_head * 0.7f + their_chest * 0.3f;
-    fov = float(REXCVAR_GET(venom_camera_fp_fov));
+    fov = float(REXCVAR_GET(venom_camera_fp_fov)) * kZoom[fnc_extra_get(228)];
   } else {
-    eye = my_head - dir * float(REXCVAR_GET(venom_camera_behind_distance));
-    eye.y += float(REXCVAR_GET(venom_camera_behind_height));
+    eye = my_head - dir * Pick(224, kDistance, REXCVAR_GET(venom_camera_behind_distance));
+    eye.y += Pick(225, kHeight, REXCVAR_GET(venom_camera_behind_height));
+    eye = eye + V3{-dir.z, 0, dir.x} * kSide[fnc_extra_get(226)];  // + = over the right shoulder
     target = their_head * 0.5f + their_chest * 0.5f;
-    fov = float(REXCVAR_GET(venom_camera_behind_fov));
+    fov = float(REXCVAR_GET(venom_camera_behind_fov)) * kZoom[fnc_extra_get(227)];
   }
   // Light smoothing (frame-rate independent enough at 30-144 Hz): heads move fast on punches.
   if (!g_smooth.valid || g_smooth.mode != mode || Len(eye - g_smooth.eye) > 6.0f) {
     g_smooth = {true, mode, eye, target};
   } else {
-    const float ke = mode == 1 ? 0.25f : 0.20f, kt = 0.20f;
+    const int smooth = fnc_extra_get(229);
+    const float ke = smooth == 2 && mode == 1 ? 0.25f : kFollow[smooth], kt = kFollow[smooth];
     g_smooth.eye = g_smooth.eye + (eye - g_smooth.eye) * ke;
     g_smooth.target = g_smooth.target + (target - g_smooth.target) * kt;
   }
@@ -4625,7 +4677,12 @@ Events ReadEvents(uint8_t* base) {
 // object's heap-pointer words below; the consumed pads agree except the camera yaw at a round break.
 // v2 = v1 with: a version word first; those words hashed as kMaskedWord. Both copies must run v2.
 // ux-fix desync-pads: v3 = v2 with the pad's local input-time words masked (see kPadStamp).
-constexpr uint32_t kStateHashVersion = 0x56480003u;  // "VH" 3: the first hashed word
+// v0.1.29: v4 = v3 without the pad block once the fight is decided (StateContextFight +44, the end reason,
+// is set). The two sides stop exchanging presses there, but the simulation runs on through the walk-out
+// and the scorecard, so each side then sees only its own buttons (fight e4ce7205: decided at frame 79817,
+// 438 of 438 differing hashes after it are frames whose pads differ). Everything else, the end reason
+// included, stays hashed to the last frame, so sides that disagree about the outcome still differ.
+constexpr uint32_t kStateHashVersion = 0x56480004u;  // "VH" 4: the first hashed word
 constexpr uint32_t kMaskedWord = 0x4D41534Bu;        // "MASK": hashed in place of a per-process word
 // Health object (vtable 0x82034A68, 328 bytes) words that hold guest heap pointers (offsets from the
 // object; the hash reads +12..+327).
@@ -4714,7 +4771,12 @@ uint64_t StateHash(uint8_t* base, std::string* dump = nullptr) {
   f.Section("frame", 0);
   f.Word(g.frame);
   f.End();
-  if (Plausible(g.sim)) {
+  const bool decided = Plausible(g.context_fight) && U32(base, g.context_fight + 44) != 0;
+  if (decided) {
+    f.Section("pad not hashed: the fight is decided", 0);
+    f.Word(kMaskedWord);
+    f.End();
+  } else if (Plausible(g.sim)) {
     f.Section("pad (PadInput[4] at sim+36; yaw +28, input time +40, repeat mask +48 of each pad masked)", g.sim + kPadOffset);
     f.Block(base, g.sim + kPadOffset, uint32_t(kPadBytes), [](uint32_t off, uint32_t) { return PadLocalWord(off); });
     f.End();
@@ -4980,7 +5042,7 @@ extern "C" void sub_822CA698(PPCContext& __restrict ctx, uint8_t* base) {
   } else if (A().frame) {
     const Events e = ReadEvents(base);
     if (g.frame == 0)
-      REXLOG_INFO("[VENOM-ONLINE-M3] state hash v3 (ux-fix r50: per-process pointer words and pad yaw masked; desync-pads: pad input time/repeat masked)");
+      REXLOG_INFO("[VENOM-ONLINE-M3] state hash v4 (ux-fix r50: per-process pointer words and pad yaw masked; desync-pads: pad input time/repeat masked; pads left out once the fight is decided)");
     const bool dump = HashDumpFrame(g.frame, e.round);  // ux-fix r50
     std::string hash_input;
     const uint64_t hash = StateHash(base, dump ? &hash_input : nullptr);
@@ -5518,3 +5580,398 @@ void Poll(PPCContext& ctx, uint8_t* base) {
 void VenomGraphicsPresetOnFrameTimer() { venom_graphics_preset::OnFrameTimer(); }
 void VenomGraphicsPresetPoll(PPCContext& ctx, uint8_t* base) { venom_graphics_preset::Poll(ctx, base); }
 // v019-graphics END
+
+// --- Crash report and profiler ---
+// From FNC Reborn TU2 (a fork of FNC Reborn by Whompay, Apache-2.0; see NOTICE).
+// A crash writes venom-crash.txt in the user data folder: the error, the registers and the call stack with
+// the game functions. The profiler runs only when a file named profile_on is in that folder; every 5 seconds
+// it logs which game functions the simulation, render and job threads were in.
+#include <csignal>
+#include <psapi.h>
+#include <tlhelp32.h>
+#pragma comment(lib, "winmm.lib")
+extern "C" __declspec(dllimport) UINT WINAPI timeBeginPeriod(UINT uPeriod);
+
+namespace fnc_prof {
+
+namespace {
+
+struct Mapping {  // layout of PPCFuncMapping
+  size_t guest;
+  void* host;
+};
+
+struct HostFn {
+  uintptr_t host;
+  uint32_t guest;
+};
+
+std::vector<HostFn> g_fns;  // sorted by host address, exe-only
+uintptr_t g_exe_lo = 0, g_exe_hi = 0;
+
+uint32_t GuestOf(uintptr_t rip) {
+  if (rip < g_exe_lo || rip >= g_exe_hi || g_fns.empty()) return 0;
+  auto it = std::upper_bound(g_fns.begin(), g_fns.end(), rip,
+                             [](uintptr_t v, const HostFn& f) { return v < f.host; });
+  if (it == g_fns.begin()) return 0;
+  // Past the last game function is our own host code (sampler, overlay...).
+  if (it == g_fns.end() && rip - std::prev(it)->host > 0x4000) return 0;
+  return std::prev(it)->guest;
+}
+
+std::string ModuleOfUncached(uintptr_t addr);
+std::string ModuleOf(uintptr_t addr) {
+  static std::unordered_map<uintptr_t, std::string> cache;
+  auto it = cache.find(addr);
+  if (it != cache.end()) return it->second;
+  if (cache.size() > 200000) cache.clear();
+  return cache[addr] = ModuleOfUncached(addr);
+}
+std::string ModuleOfUncached(uintptr_t addr) {
+  HMODULE m = nullptr;
+  if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                              GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                          reinterpret_cast<LPCWSTR>(addr), &m) || !m) {
+    return "?";
+  }
+  wchar_t buf[MAX_PATH];
+  DWORD n = GetModuleFileNameW(m, buf, MAX_PATH);
+  std::wstring w(buf, n);
+  auto slash = w.find_last_of(L"\\/");
+  if (slash != std::wstring::npos) w = w.substr(slash + 1);
+  std::string s;
+  for (wchar_t c : w) s.push_back(c < 128 ? char(c) : '?');
+  // Nearest exported symbol at or below addr (names ntdll syscall stubs etc).
+  auto base = reinterpret_cast<const uint8_t*>(m);
+  uint32_t rva = uint32_t(addr - reinterpret_cast<uintptr_t>(m));
+  auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+  auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+  const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+  const char* best_name = nullptr;
+  uint32_t best_rva = 0;
+  if (dir.VirtualAddress && dir.Size) {
+    auto exp = reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(base + dir.VirtualAddress);
+    auto funcs = reinterpret_cast<const uint32_t*>(base + exp->AddressOfFunctions);
+    auto names = reinterpret_cast<const uint32_t*>(base + exp->AddressOfNames);
+    auto ords = reinterpret_cast<const uint16_t*>(base + exp->AddressOfNameOrdinals);
+    for (uint32_t i = 0; i < exp->NumberOfNames; ++i) {
+      uint32_t f = funcs[ords[i]];
+      if (f <= rva && f > best_rva) {
+        best_rva = f;
+        best_name = reinterpret_cast<const char*>(base + names[i]);
+      }
+    }
+  }
+  char off[160];
+  if (best_name) {
+    std::snprintf(off, sizeof(off), "!%.100s+0x%X", best_name, rva - best_rva);
+  } else {
+    std::snprintf(off, sizeof(off), "+0x%X", rva);
+  }
+  return s + off;
+}
+
+typedef HRESULT(WINAPI* GetThreadDescriptionFn)(HANDLE, PWSTR*);
+
+std::string ThreadName(HANDLE h) {
+  static auto fn = reinterpret_cast<GetThreadDescriptionFn>(
+      GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetThreadDescription"));
+  std::string out;
+  PWSTR w = nullptr;
+  if (fn && SUCCEEDED(fn(h, &w)) && w) {
+    for (const wchar_t* p = w; *p; ++p) out.push_back(*p < 128 ? char(*p) : '?');
+    LocalFree(w);
+  }
+  return out;
+}
+
+bool WantThread(const std::string& name) {
+  return name.rfind("FGGameSim", 0) == 0 || name.rfind("FGGameRender", 0) == 0 ||
+         name.rfind("Job Thread 0", 0) == 0;
+}
+
+struct Target {
+  HANDLE h;
+  std::string name;
+  std::unordered_map<std::string, uint32_t> hist;
+  std::unordered_map<uint32_t, uint32_t> incl;  // [FNC-PROFI] inclusive: any guest fn on the stack
+  uint32_t samples = 0;
+};
+
+constexpr int kMaxFrames = 48;
+
+// Walks the suspended thread's stack. No heap allocation in here.
+int Unwind(CONTEXT ctx, uintptr_t* out) {
+  int n = 0;
+  for (int i = 0; i < kMaxFrames; ++i) {
+    uintptr_t rip = ctx.Rip;
+    if (!rip) break;
+    out[n++] = rip;
+    DWORD64 image_base = 0;
+    PRUNTIME_FUNCTION fe = RtlLookupFunctionEntry(rip, &image_base, nullptr);
+    if (!fe) {
+      if (!ctx.Rsp) break;
+      ctx.Rip = *reinterpret_cast<DWORD64*>(ctx.Rsp);
+      ctx.Rsp += 8;
+    } else {
+      PVOID handler_data = nullptr;
+      DWORD64 establisher = 0;
+      RtlVirtualUnwind(UNW_FLAG_NHANDLER, image_base, rip, fe, &ctx, &handler_data,
+                       &establisher, nullptr);
+    }
+  }
+  return n;
+}
+
+// Stack walk under an SEH guard: a thread caught mid-prologue (or with a
+// half-built frame) can make RtlVirtualUnwind read garbage. That crashed the
+// game once; now the sample is just dropped.
+int SafeUnwind(const CONTEXT& ctx, uintptr_t* out) {
+  __try {
+    return Unwind(ctx, out);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return 0;
+  }
+}
+
+std::string Describe(const uintptr_t* frames, int n) {
+  // innermost guest function, the module we were in if not the exe, and the
+  // guest caller of that function.
+  int gi = -1;
+  for (int i = 0; i < n; ++i) {
+    if (GuestOf(frames[i])) { gi = i; break; }
+  }
+  char buf[160];
+  if (gi < 0) {
+    return n ? "[no game frame] " + ModuleOf(frames[0]) : "[empty]";
+  }
+  uint32_t g = GuestOf(frames[gi]);
+  uint32_t caller = 0;
+  for (int i = gi + 1; i < n; ++i) {
+    uint32_t c = GuestOf(frames[i]);
+    if (c && c != g) { caller = c; break; }
+  }
+  std::string where = gi == 0 ? "" : " in " + ModuleOf(frames[0]);
+  std::snprintf(buf, sizeof(buf), "sub_%08X%s <- sub_%08X", g, where.c_str(), caller);
+  return buf;
+}
+
+void BuildTable(const Mapping* maps) {
+  // Build the host->guest table for functions in the game program.
+  MODULEINFO mi{};
+  GetModuleInformation(GetCurrentProcess(), GetModuleHandleW(nullptr), &mi, sizeof(mi));
+  g_exe_lo = reinterpret_cast<uintptr_t>(mi.lpBaseOfDll);
+  g_exe_hi = g_exe_lo + mi.SizeOfImage;
+  for (const Mapping* m = maps; m && m->host; ++m) {
+    uintptr_t h = reinterpret_cast<uintptr_t>(m->host);
+    if (h >= g_exe_lo && h < g_exe_hi) g_fns.push_back({h, uint32_t(m->guest)});
+  }
+  std::sort(g_fns.begin(), g_fns.end(),
+            [](const HostFn& a, const HostFn& b) { return a.host < b.host; });
+}
+
+std::wstring g_crash_path;
+std::string g_crash_version;
+
+// Crash report: written straight to venom-crash.txt (no logger), then the normal
+// crash handling continues.
+LONG WINAPI CrashFilter(EXCEPTION_POINTERS* ep) {
+  static std::atomic<bool> once{false};
+  if (once.exchange(true)) return EXCEPTION_CONTINUE_SEARCH;
+  FILE* f = _wfopen(g_crash_path.c_str(), L"w");
+  if (!f) return EXCEPTION_CONTINUE_SEARCH;
+  auto* er = ep->ExceptionRecord;
+  uintptr_t pc = reinterpret_cast<uintptr_t>(er->ExceptionAddress);
+  std::fprintf(f, "Fight Night Champion Venom crash report\n");
+  SYSTEMTIME st;
+  GetLocalTime(&st);
+  std::fprintf(f, "%s, %04d-%02d-%02d %02d:%02d:%02d\n", g_crash_version.c_str(), st.wYear, st.wMonth, st.wDay,
+               st.wHour, st.wMinute, st.wSecond);
+  std::fprintf(f, "exception 0x%08lX at %s", er->ExceptionCode, ModuleOf(pc).c_str());
+  if (uint32_t g = GuestOf(pc)) std::fprintf(f, "  (game function sub_%08X)", g);
+  std::fprintf(f, "\nthread %lu\n", GetCurrentThreadId());
+  if (er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && er->NumberParameters >= 2) {
+    std::fprintf(f, "access violation: %s address 0x%llX\n",
+                 er->ExceptionInformation[0] == 0   ? "read"
+                 : er->ExceptionInformation[0] == 1 ? "write"
+                                                    : "execute",
+                 (unsigned long long)er->ExceptionInformation[1]);
+  }
+  auto* c = ep->ContextRecord;
+  std::fprintf(f, "rax=%llX rbx=%llX rcx=%llX rdx=%llX rsi=%llX rdi=%llX\n", c->Rax, c->Rbx, c->Rcx,
+               c->Rdx, c->Rsi, c->Rdi);
+  std::fprintf(f, "r8=%llX r9=%llX r10=%llX r11=%llX rsp=%llX rbp=%llX\n", c->R8, c->R9, c->R10,
+               c->R11, c->Rsp, c->Rbp);
+  std::fprintf(f, "\ncall stack (innermost first):\n");
+  uintptr_t frames[kMaxFrames];
+  int n = SafeUnwind(*c, frames);
+  for (int i = 0; i < n; ++i) {
+    uint32_t g = GuestOf(frames[i]);
+    if (g) {
+      std::fprintf(f, "  %2d  sub_%08X\n", i, g);
+    } else {
+      std::fprintf(f, "  %2d  %s\n", i, ModuleOf(frames[i]).c_str());
+    }
+  }
+  std::fclose(f);
+  return EXCEPTION_CONTINUE_SEARCH;
+}
+
+// REX_FATAL (e.g. a call to an unregistered function) ends with abort(), which is not an
+// exception: report it the same way, from the aborting thread's own stack.
+void AbortHandler(int) {
+  CONTEXT ctx{};
+  RtlCaptureContext(&ctx);
+  EXCEPTION_RECORD er{};
+  er.ExceptionCode = 0xE0000ABE;  // marker: abort()
+  er.ExceptionAddress = reinterpret_cast<void*>(ctx.Rip);
+  EXCEPTION_POINTERS ep{&er, &ctx};
+  CrashFilter(&ep);
+}
+
+void SamplerMain() {
+  REXLOG_INFO("[FNC-PROF] sampler started, {} game functions indexed", g_fns.size());
+
+  timeBeginPeriod(1);
+  std::vector<Target> targets;
+  const DWORD pid = GetCurrentProcessId();
+  const DWORD self = GetCurrentThreadId();
+  auto last_scan = std::chrono::steady_clock::time_point{};
+  auto last_report = std::chrono::steady_clock::now();
+  uintptr_t frames[kMaxFrames];
+
+  for (;;) {
+    auto now = std::chrono::steady_clock::now();
+    if (now - last_scan > std::chrono::seconds(3)) {
+      last_scan = now;
+      HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+      if (snap != INVALID_HANDLE_VALUE) {
+        THREADENTRY32 te{};
+        te.dwSize = sizeof(te);
+        if (Thread32First(snap, &te)) {
+          do {
+            if (te.th32OwnerProcessID != pid || te.th32ThreadID == self) continue;
+            HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT |
+                                      THREAD_QUERY_LIMITED_INFORMATION,
+                                  FALSE, te.th32ThreadID);
+            if (!h) continue;
+            std::string name = ThreadName(h);
+            bool known = false;
+            for (auto& t : targets) {
+              if (t.name == name) { known = true; break; }
+            }
+            if (!known && WantThread(name)) {
+              targets.push_back({h, name, {}, {}, 0});
+            } else {
+              CloseHandle(h);
+            }
+          } while (Thread32Next(snap, &te));
+        }
+        CloseHandle(snap);
+      }
+    }
+
+    for (auto& t : targets) {
+      if (SuspendThread(t.h) == DWORD(-1)) continue;
+      CONTEXT ctx{};
+      ctx.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+      int n = 0;
+      if (GetThreadContext(t.h, &ctx)) n = SafeUnwind(ctx, frames);
+      ResumeThread(t.h);
+      if (n) {
+        t.hist[Describe(frames, n)]++;
+        t.samples++;
+        uint32_t seen[kMaxFrames];
+        int ns = 0;
+        for (int i = 0; i < n; ++i) {
+          uint32_t g = GuestOf(frames[i]);
+          if (!g) continue;
+          bool dup = false;
+          for (int j = 0; j < ns; ++j) if (seen[j] == g) { dup = true; break; }
+          if (dup) continue;
+          seen[ns++] = g;
+          t.incl[g]++;
+        }
+      }
+    }
+
+    if (now - last_report > std::chrono::seconds(5)) {
+      last_report = now;
+      for (auto& t : targets) {
+        if (!t.samples) continue;
+        std::vector<std::pair<std::string, uint32_t>> v(t.hist.begin(), t.hist.end());
+        std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second > b.second; });
+        REXLOG_INFO("[FNC-PROF] thread {} ({} samples):", t.name, t.samples);
+        for (size_t i = 0; i < v.size() && i < 15; ++i) {
+          REXLOG_INFO("[FNC-PROF]   {:5.1f}%  {}", 100.0 * v[i].second / t.samples, v[i].first);
+        }
+        {
+          std::vector<std::pair<uint32_t, uint32_t>> iv(t.incl.begin(), t.incl.end());
+          std::sort(iv.begin(), iv.end());
+          std::string line;
+          for (auto& e : iv) {
+            double pct = 100.0 * e.second / t.samples;
+            if (pct >= 0.2) line += fmt::format(" {:08X}:{:.1f}", e.first, pct);
+          }
+          REXLOG_INFO("[FNC-PROFI] {} n={}{}", t.name, t.samples, line);
+        }
+        t.incl.clear();
+        t.hist.clear();
+        t.samples = 0;
+      }
+    }
+    Sleep(1);
+  }
+}
+
+}  // namespace
+
+void Start(const void* func_mappings, const std::filesystem::path& folder, const std::string& version) {
+  BuildTable(static_cast<const Mapping*>(func_mappings));
+  g_crash_path = (folder / "venom-crash.txt").wstring();
+  g_crash_version = version.empty() ? "unknown version" : version;
+  SetUnhandledExceptionFilter(CrashFilter);
+  std::signal(SIGABRT, AbortHandler);
+  REXLOG_INFO("VENOM_CRASH reports go to venom-crash.txt ({} game functions indexed)", g_fns.size());
+  std::error_code ec;
+  if (std::filesystem::exists(folder / "profile_on", ec)) std::thread(SamplerMain).detach();
+}
+
+}  // namespace fnc_prof
+
+
+// --- Start-up crash: the network client is asked to connect or disconnect before it has a session object ---
+// The client (+20 = its session object) is created by one queued message; a later kind can be handled first on
+// a busy PC, and the game then reads through a null pointer. Without the object these do what they already do
+// while it is not ready: remember the request, which the game repeats when the session is (sub_82E44C58).
+extern "C" void __imp__sub_82E44AB0(PPCContext& __restrict ctx, uint8_t* base);
+extern "C" void __imp__sub_82E44BE8(PPCContext& __restrict ctx, uint8_t* base);
+extern "C" void __imp__sub_82E44B68(PPCContext& __restrict ctx, uint8_t* base);
+namespace venom_session_guard {
+bool Missing(uint8_t* base, uint32_t client, const char* what) {
+  if (*reinterpret_cast<volatile uint32_t*>(base + client + 20)) return false;
+  REXLOG_WARN("VENOM_SESSION_GUARD {} asked before the session exists; kept for later", what);
+  return true;
+}
+void Put(uint8_t* base, uint32_t address, uint32_t value) {
+  *reinterpret_cast<volatile uint32_t*>(base + address) = __builtin_bswap32(value);
+}
+}  // namespace venom_session_guard
+extern "C" void sub_82E44AB0(PPCContext& __restrict ctx, uint8_t* base) {
+  const uint32_t c = ctx.r3.u32;
+  if (!venom_session_guard::Missing(base, c, "connect")) return __imp__sub_82E44AB0(ctx, base);
+  venom_session_guard::Put(base, c + 36, ctx.r4.u32);
+  venom_session_guard::Put(base, c + 40, ctx.r5.u32);
+  base[c + 32] = 1;
+}
+extern "C" void sub_82E44BE8(PPCContext& __restrict ctx, uint8_t* base) {
+  const uint32_t c = ctx.r3.u32;
+  if (!venom_session_guard::Missing(base, c, "disconnect")) return __imp__sub_82E44BE8(ctx, base);
+  base[c + 24] = 1;
+}
+extern "C" void sub_82E44B68(PPCContext& __restrict ctx, uint8_t* base) {
+  const uint32_t c = ctx.r3.u32;
+  if (!venom_session_guard::Missing(base, c, "request")) return __imp__sub_82E44B68(ctx, base);
+  venom_session_guard::Put(base, c + 28, ctx.r4.u32);
+  base[c + 25] = 1;
+}

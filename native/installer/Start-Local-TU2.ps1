@@ -120,12 +120,13 @@ $settingsOutputs = [ordered]@{
     # v0.1.21: DISPLAY tab adds 3D MODE (RESTART) DEPTH MAP / TRUE STEREO (row 208).
     # GYM tab: SKILL POINT LIMIT (row 330).
     # LEGACY tab (category 340): BAREKNUCKLE FIGHTS (row 341).
-    'base\gamesettingdata.big'    = 'FC7B7A16AAD1CB344C3721388E39520C0D7F423CC470E566C40DD9047476ED4B'
+    # EXTRAS tab (category 350, rows 351-356) and the CAMERA adjustments (rows 224-229).
+    'base\gamesettingdata.big'    = '317188F806BD8FD70F1702E52D63A7C637EAAFFC8B44D52A7062FECD52E84578'
     # sbs-preview-r1: press-start screen with VENOM under the logo (served by the runtime redirect).
     'base\03_pressstart.big'      = '68D6618A791CD6DC41AE4F2596EF131272AA8E3674B405EDDAC05A6384D0DAB6'
-    'legends\gamesettingdata.big' = 'D1B97B738E973DDC649AACD3416F38367337C9B29AF48B2E806334B83884E95F'
-    'legends\dlc_main.big'        = '21690A9320BB4D4EF181D0047AF226A3B3570BEDCACA85E3F709E2E12250518D'
-    'legends\dlc.toc'             = '61FE3F65FE6BB193C9458612508E5603F599D86047EC5B0EB301EF3D4563FECA'
+    'legends\gamesettingdata.big' = '8F522231652ECC6E6359778578D3BA7DB0D5ECE9EBA1BCF5CA66DFBA85B2A38D'
+    'legends\dlc_main.big'        = '06A71835F08000E1B926330E9B4BF3F89FAFA8DD2E173E22CC05CAA3765E51E9'
+    'legends\dlc.toc'             = 'B53D3606CCAFA9BD16008833426E395D5B7C0E420BB48D12A06629F2BAA77BAC'
 }
 # v0.1.9: PlayStation / keyboard button pictures (INPUT > BUTTON PICTURES). Generated into
 # <settings-ui>\prompts from your own stock glyph movies when that setting is not Xbox; the runtime
@@ -318,6 +319,11 @@ function New-TU2LaunchArgumentList {
             # v0.1.21: DISPLAY > 3D MODE = TRUE STEREO (next start; the frame script is generated below).
             'venom_true_stereo')
         foreach ($line in Get-Content -LiteralPath $savedSettings) {
+            # EXTRAS > TEXTURE MEMORY: how much graphics memory unused textures may keep (soft/hard limit, MB).
+            if ($line -match '^\s*venom_extra_texture_memory=([12])\s*$') {
+                $limits = @{ '1' = @(1536, 2560); '2' = @(4096, 6144) }[$Matches[1]]
+                $arguments += "--texture_cache_memory_limit_soft=$($limits[0])", "--texture_cache_memory_limit_hard=$($limits[1])"
+            }
             if ($line -match '^\s*(venom_[a-z0-9_]+)=(true|false|-?[0-9]{1,3})\s*$' -and $allowed -contains $Matches[1]) {
                 $arguments += "--$($Matches[1])=$($Matches[2])"
             }

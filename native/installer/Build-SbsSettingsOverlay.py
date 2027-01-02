@@ -84,6 +84,13 @@ TABS = [
         (221, 'CAMERA VIEW', 'toggle', ['TV', 'FIRST PERSON', 'BEHIND BOXER'], [0, 1, 2], 6),
         (222, 'FIRST PERSON IN CYCLE', 'toggle', ['OFF', 'ON'], [0, 1], 6),
         (223, 'BACK BUTTON SWITCHES CAMERA', 'toggle', ['OFF', 'ON'], [0, 1], 6),
+        # Camera adjustments (title: fnc_extras in fnc_dlc_unlock.cpp; labels follow its value tables).
+        (224, 'BEHIND: DISTANCE', 'toggle', ['3 FT', '4 FT', '4.5 FT (DEFAULT)', '5 FT', '6 FT', '7 FT', '8 FT', '10 FT', '12 FT'], [0, 1, 2, 3, 4, 5, 6, 7, 8], 6),
+        (225, 'BEHIND: HEIGHT', 'toggle', ['0 FT', '0.5 FT', '1 FT (DEFAULT)', '1.5 FT', '1.8 FT', '2.5 FT', '3 FT', '4 FT'], [0, 1, 2, 3, 4, 5, 6, 7], 6),
+        (226, 'BEHIND: SIDE', 'toggle', ['3 FT LEFT', '1.5 FT LEFT', 'CENTER (DEFAULT)', '0.75 FT RIGHT', '1.5 FT RIGHT', '3 FT RIGHT'], [0, 1, 2, 3, 4, 5], 6),
+        (227, 'BEHIND: ZOOM', 'toggle', ['CLOSEST', 'CLOSER', 'DEFAULT', 'WIDER', 'WIDEST'], [0, 1, 2, 3, 4], 6),
+        (228, 'FIRST PERSON: ZOOM', 'toggle', ['CLOSEST', 'CLOSER', 'DEFAULT', 'WIDER', 'WIDEST'], [0, 1, 2, 3, 4], 6),
+        (229, 'CAMERA SMOOTHING', 'toggle', ['OFF', 'LIGHT', 'DEFAULT', 'HEAVY', 'VERY HEAVY'], [0, 1, 2, 3, 4], 6),
     ]),
     (230, 'INPUT', [
         # v0.1.9: CONTROLLER LAYOUT (XBOX / PLAYSTATION presets fill the binding rows; changing a binding
@@ -180,6 +187,15 @@ TABS = [
     (340, 'LEGACY', [
         # The next Legacy Mode fights use the game's own Bare Knuckles rules (title: fnc_dlc_unlock.cpp).
         (341, 'BAREKNUCKLE FIGHTS', 'toggle', ['OFF', 'ON'], [0, 1], 6),
+    ]),
+    (350, 'EXTRAS', [
+        # Title: fnc_extras in fnc_dlc_unlock.cpp.
+        (351, 'LEGACY SKILL LEVEL CAP', 'toggle', ['220 (ORIGINAL)', '260', '300', '320', '340 (EVERY SKILL)'], [0, 1, 2, 3, 4], 6),
+        (352, 'DOWNLOADABLE CONTENT (RESTART)', 'toggle', ['LOCKED', 'UNLOCKED'], [0, 1], 6),
+        (353, 'SKIP START-UP MOVIES', 'toggle', ['OFF', 'ON'], [0, 1], 6),
+        (354, 'DEVELOPER MENU (RESTART)', 'toggle', ['OFF', 'ON'], [0, 1], 6),
+        (355, 'LIVE STAT BLOCK', 'toggle', ['OFF', 'ON'], [0, 1], 6),
+        (356, 'TEXTURE MEMORY (RESTART)', 'toggle', ['DEFAULT', 'HIGH', 'VERY HIGH'], [0, 1, 2], 6),
     ]),
     (240, 'UPDATE', [
         # v0.1.9: a press row; the label is the live update state (title answers the state index).

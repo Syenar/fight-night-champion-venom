@@ -103,6 +103,12 @@ def pack_rows(pack, files):
             for name, value in files.items()}
 
 
+def row_pack(row):
+    """The pack a DLC manifest row belongs to."""
+    parts = row["Path"].replace("\\", "/").split("/")
+    return parts[1] if parts[0] == "00000002" else parts[2][:-len(".header")]
+
+
 def pack_name(name):
     return f"{DLC_NAMES.get(name, 'DLC')} ({name[:8]})"
 
@@ -192,14 +198,91 @@ def scan_raw(raw, path):
                     note_once(raw, f"{path.name} > {name}: cannot read this zip member (encrypted or unsupported).")
                 elif size >= 256 << 20 and size <= om.MAX_IMAGE_BYTES:
                     raw.zip_images.append((path, name, size))
-        elif kind == "rar":
-            note_once(raw, f"{path.name} is a RAR archive. Extract the RAR first (for example with 7-Zip), "
-                           "then select the folder again.")
-        elif kind == "7z":
-            note_once(raw, f"{path.name} is a 7z archive. Extract it first (for example with 7-Zip), "
-                           "then select the folder again.")
+        elif kind in ("rar", "7z"):  # see unpack_archives
+            text = ARCHIVE_NOTES.get(key, NO_7ZIP.format(path.name))
+            if text:
+                note_once(raw, text)
     except (om.MediaError, OSError, zipfile.BadZipFile, EOFError) as error:
         note_once(raw, f"{path.name}: cannot be read ({error}).")
+
+
+ARCHIVE_NOTES = {}  # .rar/.7z path -> what to tell the player ("" = nothing)
+NO_7ZIP = "{} is a .rar or .7z archive. Install 7-Zip (7-zip.org) and run setup again, or extract it yourself."
+
+
+def seven_zip(tool, *arguments):
+    """Run the player's own 7-Zip; never waits for a password."""
+    return subprocess.run([str(tool), *map(str, arguments)], stdin=subprocess.DEVNULL, capture_output=True,
+                          text=True, encoding="utf-8", errors="replace")
+
+
+def archive_wanted(name, size):
+    """Could this archive member be the game image, extracted game files, TU2 or a DLC package?"""
+    base = re.split(r"[\\/]", name)[-1].casefold()
+    return (base in ("default.xex", "default.xexp") or (base.endswith(".iso") and size >= 256 << 20) or
+            base.startswith("tu_") or base.split(".")[0].upper() in dlc_packs())
+
+
+def unpack_archives(roots, cache):
+    """Unpack selected .rar/.7z files that hold game files into the installer cache, once, with an
+    installed 7-Zip. Returns the folders to search as well. The archives are not changed."""
+    import owned_media as om
+    folders = {str(path).casefold(): path for root in roots if root.is_dir() for path in directories(root)}
+    tool = existing("7z", Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "7-Zip/7z.exe",
+                    Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "7-Zip/7z.exe")
+    found = []
+    for path in candidate_files([root for root in roots if root.is_file()], list(folders.values())):
+        key = str(path).casefold()
+        if key in ARCHIVE_NOTES and not ARCHIVE_NOTES[key]:
+            continue
+        try:
+            with open(path, "rb") as stream:
+                head = stream.read(6)
+        except OSError:
+            continue
+        if head not in (om.RAR_MAGIC[:6], om.SEVENZIP_MAGIC[:6]):
+            continue
+        part = re.search(r"\.part0*(\d+)\.rar$", path.name, re.IGNORECASE)
+        if part and int(part.group(1)) != 1:
+            ARCHIVE_NOTES[key] = ""  # read through part 1
+            continue
+        if tool is None:
+            ARCHIVE_NOTES[key] = NO_7ZIP.format(path.name)
+            continue
+        listing = seven_zip(tool, "l", "-slt", "-ba", "-sccUTF-8", "-p-", "--", path)
+        if listing.returncode != 0:
+            ARCHIVE_NOTES[key] = f"{path.name}: 7-Zip cannot read it (damaged, password-protected or a missing part)."
+            continue
+        members = re.findall(r"^Path = (.*?)\r?$.*?^Size = (\d*)", listing.stdout, re.MULTILINE | re.DOTALL)
+        members = [(name, int(size or 0)) for name, size in members]
+        if not any(archive_wanted(name, size) for name, size in members):
+            ARCHIVE_NOTES[key] = ""
+            continue
+        final = cache / ("archive-" + om.quick_identity(path)[:12])
+        staging, receipt = final.with_name(final.name + ".partial"), final.with_name(final.name + ".json")
+        for target in (final, staging, receipt):
+            check_path(target)
+        if not (final.is_dir() and read_receipt(receipt)):
+            total = sum(size for _, size in members)
+            check_space(cache, total + GIB, f"the files inside {path.name}")
+            print(f"Unpacking {path.name} with 7-Zip ({total / GIB:.1f} GB; this can take a few minutes)...", flush=True)
+            for left in (staging, final):  # an unfinished earlier try of this installer
+                if left.exists():
+                    shutil.rmtree(left)
+            staging.mkdir(parents=True)
+            result = seven_zip(tool, "x", "-y", "-bd", "-bso0", "-p-", f"-o{staging}", "--", path)
+            if result.returncode != 0:
+                shutil.rmtree(staging, ignore_errors=True)
+                ARCHIVE_NOTES[key] = f"{path.name}: 7-Zip could not unpack it: {result.stderr.strip()[-300:]}"
+                continue
+            for item in staging.rglob("*"):
+                if getattr(item.lstat(), "st_file_attributes", 0) & REPARSE_POINT:
+                    raise ValueError(f"{path.name} holds a link ({item.name}); extract it yourself.")
+            staging.rename(final)
+            receipt.write_text(json.dumps({"format": 1, "source": path.name}) + "\n", encoding="utf-8")
+        ARCHIVE_NOTES[key] = ""
+        found.append(final)
+    return found
 
 
 def candidate_files(roots, folders):
@@ -449,7 +532,8 @@ def build_dlc(raw, base, extracted_packs, need_update_layout):
     import owned_media as om
     final, staging, receipt = base / "dlc", base / "dlc.partial", base / "dlc.json"
     record = read_receipt(receipt)
-    rows = {row["Path"]: row["SHA256"].lower() for row in DLC}
+    rows = {row["Path"]: row["SHA256"].lower() for row in DLC
+            if row_pack(row) in raw.packs or row_pack(row) in extracted_packs}
     if final.is_dir() and record and tree_matches(final, record.get("files", {})) and all(
             (final / path).is_file() and digest(final / path) == value for path, value in rows.items()):
         return final
@@ -467,7 +551,7 @@ def build_dlc(raw, base, extracted_packs, need_update_layout):
                 header = package.xenia_header(pack)
             target = om.safe_target(staging, ("Headers", "00000002", pack + ".header"))
             files[f"Headers/00000002/{pack}.header"] = (len(header), om._write_stream(iter([header]), target, len(header)))
-        else:
+        elif pack in extracted_packs:
             folder = extracted_packs[pack]
             for relative in pack_rows(pack, entry):
                 target = om.safe_target(staging, tuple(relative.split("/")))
@@ -520,6 +604,8 @@ def media(roots, cache=None, extract=True):
     image, the TU2 package, DLC packages, raw or in zip files; detected by content, not by name)
     and extracted once into cache/extracted-<id>, then verified against the same hashes."""
     roots = [roots] if isinstance(roots, Path) else list(roots)
+    if cache is not None:
+        roots += unpack_archives(roots, cache)
     hashes = PROFILE["inputHashes"]
     folders, seen = [], set()
     for root in roots:
@@ -585,13 +671,18 @@ def media(roots, cache=None, extract=True):
         problems.append("retail game: no extracted default.xex and no Xbox 360 game image (.iso) found")
     if update is None and not raw.updates:
         problems.append("TU2 update: no default.xexp and no TU2 package (TU_12K228L_000000C000000.00000000000G3) found")
-    if missing_packs:
-        problems.append("owned DLC: missing or different: " + ", ".join(pack_name(pack) for pack in missing_packs))
+    # Venom's Settings menu and speech are made from the Legends Pack; the other packs are optional.
+    if LEGENDS in missing_packs:
+        problems.append("owned DLC: missing or different: " + pack_name(LEGENDS))
     if problems:
         raise ValueError("Could not find verified " + "; ".join(problems) + "." +
                          "".join("\n  " + text for text in pack_notes + raw.notes) +
                          "\nPut your game ISO, the TU2 file and your DLC files (or zips) in one folder and "
                          "select it, or drop them onto the installer.")
+    if missing_packs:
+        print("Installing without these optional DLC packs (missing or different): " +
+              ", ".join(pack_name(pack) for pack in missing_packs) +
+              ". Online fights need the same DLC on both PCs.", flush=True)
     if cache is None:
         raise ValueError("Original game files were found but need extracting; choose an installation output.")
     # The cache also gets the complete Xenia content layout of the title update whenever the TU2
@@ -606,6 +697,8 @@ def media(roots, cache=None, extract=True):
         sources += sorted(("dlc", pack, quick_source(source[0]), member or "")
                           for pack, (source, member, _) in raw.packs.items() if pack in missing_packs)
         sources += sorted(("dlc-folder", pack) for pack in packs if pack not in missing_packs and pack not in raw.packs)
+    if missing_packs:
+        sources.append(("dlc-without", sorted(missing_packs)))
     base = cache / ("extracted-" + sha256(json.dumps(sources).encode()).hexdigest()[:12])
     check_path(base)
     check_game_root_length(game or base / "game")
@@ -615,7 +708,7 @@ def media(roots, cache=None, extract=True):
     if update is None:
         update = extract_update(raw, base)
     if rebuild_dlc:
-        dlc = build_dlc(raw, base, {pack: extracted_packs[pack] for pack in packs if pack not in raw.packs},
+        dlc = build_dlc(raw, base, {pack: extracted_packs[pack] for pack in extracted_packs if pack not in raw.packs},
                         bool(raw.updates))
     if game is None:
         game = extract_game(raw, base, dlc)

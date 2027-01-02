@@ -27,6 +27,10 @@ REXCVAR_DEFINE_STRING(venom_renderdoc_capture, "", "Venom/Research",
 REXCVAR_DEFINE_BOOL(venom_writable_guest_cache, false, "Venom/Research",
                     "Use a writable guest cache in the private user data root");
 
+namespace fnc_prof {  // fnc_hooks.cpp
+void Start(const void* func_mappings, const std::filesystem::path& folder, const std::string& version);
+}
+
 class VenomFncApp final : public rex::ReXApp {
  public:
   using rex::ReXApp::ReXApp;
@@ -73,6 +77,7 @@ class VenomFncApp final : public rex::ReXApp {
   }
 
   void OnPostSetup() override {
+    fnc_prof::Start(PPCImageConfig.func_mappings, user_data_root(), REXCVAR_GET(venom_version));
     const auto path = REXCVAR_GET(venom_capture_ppm);
     if (path.empty()) return;
     const int seconds = REXCVAR_GET(venom_capture_delay_seconds);

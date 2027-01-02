@@ -43,9 +43,22 @@ function Get-VenomOwnedDlcHash {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToUpperInvariant()
 }
 
+# The manifest entries of the DLC packs in a folder. Packs are optional, except the Legends Pack (the Settings
+# menu and speech are made from it).
+function Select-VenomPresentDlc {
+    param([string]$Root, [object[]]$Files)
+    foreach ($entry in $Files) {
+        $parts = ([string]$entry.Path).Split('/')
+        $pack = if ($parts[0] -eq '00000002') { $parts[1] } else { $parts[2] -replace '\.header$', '' }
+        if ($pack -eq 'E40F674A98DA244CD018C51ACA9815966328CED345' -or
+            (Test-Path -LiteralPath (Join-Path $Root "00000002/$pack") -PathType Container)) { $entry }
+    }
+}
+
 function Assert-VenomOwnedDlc {
     param([string]$TitleRoot, [object[]]$Files)
     $root = [IO.Path]::GetFullPath($TitleRoot)
+    $Files = @(Select-VenomPresentDlc -Root $root -Files $Files)
     foreach ($entry in $Files) {
         $file = Get-VenomOwnedDlcPath -Root $root -RelativePath $entry.Path
         if ($entry.SHA256 -notmatch '^[A-Fa-f0-9]{64}$') { throw "Invalid DLC manifest hash: $($entry.Path)" }
@@ -64,6 +77,7 @@ function Install-VenomOwnedDlc {
 
     $sourceRoot = [IO.Path]::GetFullPath($Source)
     if (!(Test-Path -LiteralPath $sourceRoot -PathType Container)) { throw "Owned DLC source is missing: $sourceRoot" }
+    $Files = @(Select-VenomPresentDlc -Root $sourceRoot -Files $Files)
     $publicProfile = Join-Path ([IO.Path]::GetFullPath($UserDataRoot)) '0000000000000000'
     $target = Join-Path $publicProfile '45410915'
 

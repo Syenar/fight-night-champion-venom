@@ -650,10 +650,10 @@ index 3593403f6a386ea049329acca1c464d463afc80b..d3e8a246ad7cb1861b37bb72a99cd861
      case 0x00058004: {
 diff --git a/src/kernel/xam/venom_blaze_gm.cpp b/src/kernel/xam/venom_blaze_gm.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..4a0d4e9983b2d5e1a13d993f795f29436051a66c
+index 0000000000000000000000000000000000000000..dd4604d9d646eba7037b3c5fe1ebef67048685a2
 --- /dev/null
 +++ b/src/kernel/xam/venom_blaze_gm.cpp
-@@ -0,0 +1,1212 @@
+@@ -0,0 +1,1231 @@
 +/**
 + * @file        venom_blaze_gm.cpp
 + * @brief       Venom Online M3: GameManager schemas and the host's authority (venom_blaze_gm.h).
@@ -1427,6 +1427,7 @@ index 0000000000000000000000000000000000000000..4a0d4e9983b2d5e1a13d993f795f2943
 +  n.Add(Tag("PID"), Value::Int(persona));
 +  n.Add(Tag("REAS"), Value::Int(reason));
 +  game_.players.erase(game_.players.begin() + (p - game_.players.data()));
++  for (auto& q : game_.players) q.conn.erase(persona);  // v0.1.29: an old report must not count for a rejoin
 +  Push(t, everyone, gm::kNotifyPlayerRemoved, schema::NotifyPlayerRemoved(), n);
 +}
 +
@@ -1531,11 +1532,19 @@ index 0000000000000000000000000000000000000000..4a0d4e9983b2d5e1a13d993f795f2943
 +  Value ext = Value::Struct();
 +  if (who.pnet.type == T::kUnion && who.pnet.uidx != kUnionNone) ext.Add(Tag("ADDR"), who.pnet);
 +  ext.Add(Tag("CTY"), Value::Str("enUS"));
++  AddDnf(&ext, who.who.dnf);
 +  Value added = Value::Struct();
 +  added.Add(Tag("DATA"), ext);
 +  added.Add(Tag("USER"), user);
 +  GmTargeted a{to, GmNotify{2, 0x7802, &schema::NotifyUserAdded(), added}};
 +  t->push_back(std::move(a));
++  // v0.1.29: a client that already knows the user keeps its old data (a rematch showed the old DNF):
++  // UserSessionExtendedDataUpdate (1) brings it up to date.
++  Value fresh = Value::Struct();
++  fresh.Add(Tag("DATA"), ext);
++  fresh.Add(Tag("USID"), Value::Int(who.who.persona));
++  GmTargeted f{to, GmNotify{1, 0x7802, &schema::NotifyExtendedDataUpdate(), fresh}};
++  t->push_back(std::move(f));
 +  Value upd = Value::Struct();
 +  upd.Add(Tag("FLGS"), Value::Int(3));
 +  upd.Add(Tag("ID"), Value::Int(who.who.persona));
@@ -1667,9 +1676,19 @@ index 0000000000000000000000000000000000000000..4a0d4e9983b2d5e1a13d993f795f2943
 +            // GameManager listener (slot 2, sub_824B65E8 -> fight object sub_824B6548) then never
 +            // fired, the host's fight state machine sat in state 2 (b313 0) on "Transferring
 +            // boxer information". UX95/UX98 (working order) had the joiner's report first.
-+            Player* joiner = self->state == gm::kActiveConnecting ? self : nullptr;
++            // v0.1.29: nor before the host's own report. The same listener runs on the host and makes
++            // its fight object only if its peer link is up at that moment; with 116/30 207 ms early it
++            // never did, and the joiner waited on "Transferring boxer information". So both sides
++            // must have reported the link, in either order.
 +            const bool host_link = IsHost(self->who) || IsHost(other->who);
-+            if (joiner && host_link) {
++            Player* joiner = IsHost(self->who) ? other : self;
++            Player* hp = joiner == self ? other : self;
++            const auto up = [](const Player& p, int64_t to) {
++              const auto it = p.conn.find(to);
++              return it != p.conn.end() && it->second == gm::kConnected;
++            };
++            if (host_link && joiner->state == gm::kActiveConnecting && up(*joiner, hp->who.persona) &&
++                up(*hp, joiner->who.persona)) {
 +              joiner->state = gm::kActiveConnected;
 +              {  // r48c (reference item a): NotifyGamePlayerStateChange {STAT 4} to all, before 30
 +                Value ps = Gid(game_.gid);
@@ -1868,10 +1887,10 @@ index 0000000000000000000000000000000000000000..4a0d4e9983b2d5e1a13d993f795f2943
 +}  // namespace venom::blaze
 diff --git a/src/kernel/xam/venom_blaze_gm.h b/src/kernel/xam/venom_blaze_gm.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..46a806419d40fea68d324fe56a1dc5e60789689c
+index 0000000000000000000000000000000000000000..5693e8c50d1751accbdf80b141e291ed481bc5d2
 --- /dev/null
 +++ b/src/kernel/xam/venom_blaze_gm.h
-@@ -0,0 +1,296 @@
+@@ -0,0 +1,297 @@
 +/**
 + * @file        venom_blaze_gm.h
 + * @brief       Venom Online M3: GameManager (Blaze component 4) in [A], host-authoritative
@@ -2042,6 +2061,7 @@ index 0000000000000000000000000000000000000000..46a806419d40fea68d324fe56a1dc5e6
 +  int64_t persona = 0;  // Blaze ID derived from the online XUID (M2)
 +  uint64_t xuid = 0;
 +  std::string name;
++  int32_t dnf = 0;      // v0.1.29: percentage of matched fights the player quit
 +};
 +
 +// ---- the host's authoritative GameManager -----------------------------------------------------
@@ -5491,10 +5511,10 @@ index 0000000000000000000000000000000000000000..8623b793fc734c29a0ca4a0373340f57
 +}  // namespace venom::blaze
 diff --git a/src/kernel/xam/venom_blaze_server.cpp b/src/kernel/xam/venom_blaze_server.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..4848bda24585f228a32fe7d19236be3d49d9e948
+index 0000000000000000000000000000000000000000..0af2369833a9c4905de6f24ae8cede66caeb201d
 --- /dev/null
 +++ b/src/kernel/xam/venom_blaze_server.cpp
-@@ -0,0 +1,1997 @@
+@@ -0,0 +1,2010 @@
 +/**
 + * @file        venom_blaze_server.cpp
 + * @brief       Venom Online M2: embedded Blaze server [A], login set (see venom_blaze_server.h).
@@ -5782,6 +5802,7 @@ index 0000000000000000000000000000000000000000..4848bda24585f228a32fe7d19236be3d
 +SPEC(XboxServerAddress, F("PORT", K::kU16), F("SITE", K::kStr, kStr), F("SVID", K::kU32))
 +SPEC(UserSessionExtendedData, U("ADDR", {&XboxClientAddress(), &XboxServerAddress()}),
 +     F("BPS", K::kStr, kStr), F("CTY", K::kStr, 8),
++     M("DMAP", K::kU32, K::kI32, 64),  // v0.1.29: mDataMap (+8, visit sub_8265A740 tag 0x92D870)
 +     F("HWFG", K::kBitfield),
 +     S("QDAT", NetworkQosData()), F("UATT", K::kU64),
 +     // r74: ULST (+36, list<ObjectId>, visit sub_8265A740 tag 0xD6CCF4): the objects the user belongs
@@ -6141,7 +6162,8 @@ index 0000000000000000000000000000000000000000..4848bda24585f228a32fe7d19236be3d
 +  return true;
 +}
 +
-+static Value OwnExtData(const Identity& id, GymService* gyms);  // r81 (defined below)
++static Value OwnExtData(const Identity& id, GymService* gyms, int32_t dnf);  // r81 (defined below)
++static int32_t Dnf(const Backend& b, int64_t persona) { return b.dnf_percent ? b.dnf_percent(persona) : 0; }
 +
 +void Session::Poll() {
 +  if (census_sub_ && logged_in_) CensusSend(false);  // r105: periodic census (5 s, or on a change)
@@ -6153,14 +6175,16 @@ index 0000000000000000000000000000000000000000..4848bda24585f228a32fe7d19236be3d
 +    if (user_added_sent_ && now != ulst_check_) {
 +      ulst_check_ = now;
 +      const int64_t clid = backend_.gyms->official_club_id();
-+      if (clid != ulst_sent_) {
++      const int32_t dnf = Dnf(backend_, 0);
++      if (clid != ulst_sent_ || dnf != dnf_sent_) {
 +        const Identity id = backend_.identity ? backend_.identity() : Identity{};
 +        Value n = Value::Struct();
-+        n.Add(Tag("DATA"), OwnExtData(id, backend_.gyms.get()));
++        n.Add(Tag("DATA"), OwnExtData(id, backend_.gyms.get(), dnf));
 +        n.Add(Tag("USID"), Value::Int(int64_t(id.persona_id)));
 +        Notify(kUserSessions, 1, schema::NotifyExtendedDataUpdate(), n);
-+        Log(Fmt("[A] extended data update: club id %lld -> %lld", (long long)ulst_sent_, (long long)clid));
++        Log(Fmt("[A] extended data update: club id %lld -> %lld, DNF %d -> %d", (long long)ulst_sent_, (long long)clid, dnf_sent_, dnf));
 +        ulst_sent_ = clid;
++        dnf_sent_ = dnf;
 +      }
 +    }
 +  }
@@ -6870,9 +6894,17 @@ index 0000000000000000000000000000000000000000..4848bda24585f228a32fe7d19236be3d
 +// local Blaze user's (User+360) ULST list (ext +36/+40, 16-byte ObjectIds {id; component; type})
 +// entry of type {component 0x000B, type 0x0001} (constant at 0x82F7DA78, lookup sub_828DC220);
 +// 0 = not in a gym -> the not-in-a-gym menu. Publish the gym's CLID there.
-+static Value OwnExtData(const Identity& id, GymService* gyms) {
++void AddDnf(Value* ext, int32_t percent) {
++  Value data = Value::Map(T::kInt, T::kInt);
++  data.items.push_back(Value::Int(0x00070001));
++  data.items.push_back(Value::Int(std::clamp<int32_t>(percent, 0, 100)));
++  ext->Add(Tag("DMAP"), std::move(data));
++}
++
++static Value OwnExtData(const Identity& id, GymService* gyms, int32_t dnf) {
 +  Value ext = Value::Struct();
 +  ext.Add(Tag("CTY"), Value::Str(id.country));
++  AddDnf(&ext, dnf);
 +  // r76: only an included member is "in a gym" for the game (a pending join is a petition).
 +  const uint32_t clid = gyms ? gyms->official_club_id() : 0;
 +  if (clid) {
@@ -6918,7 +6950,8 @@ index 0000000000000000000000000000000000000000..4848bda24585f228a32fe7d19236be3d
 +      user.Add(Tag("ID"), Value::Int(int64_t(id.persona_id)));
 +      user.Add(Tag("NAME"), Value::Str(id.name));
 +      user.Add(Tag("EXID"), Value::Int(int64_t(id.xuid)));
-+      Value ext = OwnExtData(id, backend_.gyms.get());
++      dnf_sent_ = Dnf(backend_, 0);
++      Value ext = OwnExtData(id, backend_.gyms.get(), dnf_sent_);
 +      ulst_sent_ = backend_.gyms ? backend_.gyms->official_club_id() : 0;  // r81
 +      Value n = Value::Struct();
 +      n.Add(Tag("USER"), user);
@@ -7115,8 +7148,8 @@ index 0000000000000000000000000000000000000000..4848bda24585f228a32fe7d19236be3d
 +            user.Add(Tag("EXID"), Value::Int(int64_t(exid)));
 +            user.Add(Tag("ID"), Value::Int(local ? int64_t(id.persona_id) : want_id));
 +            user.Add(Tag("NAME"), Value::Str(local ? id.name : want_name));
-+            Value ext = local ? OwnExtData(id, backend_.gyms.get()) : Value::Struct();
-+            if (!local) ext.Add(Tag("CTY"), Value::Str(id.country));
++            Value ext = local ? OwnExtData(id, backend_.gyms.get(), Dnf(backend_, 0)) : Value::Struct();
++            if (!local) ext.Add(Tag("CTY"), Value::Str(id.country)), AddDnf(&ext, Dnf(backend_, want_id));
 +            Value u = Value::Struct();
 +            u.Add(Tag("EDAT"), ext);
 +            u.Add(Tag("FLGS"), Value::Int(0));
@@ -7146,8 +7179,8 @@ index 0000000000000000000000000000000000000000..4848bda24585f228a32fe7d19236be3d
 +        user.Add(Tag("EXID"), Value::Int(int64_t(exid)));
 +        user.Add(Tag("ID"), Value::Int(local ? int64_t(id.persona_id) : want_id));
 +        user.Add(Tag("NAME"), Value::Str(local ? id.name : want_name));
-+        Value ext = local ? OwnExtData(id, backend_.gyms.get()) : Value::Struct();
-+        if (!local) ext.Add(Tag("CTY"), Value::Str(id.country));
++        Value ext = local ? OwnExtData(id, backend_.gyms.get(), Dnf(backend_, 0)) : Value::Struct();
++        if (!local) ext.Add(Tag("CTY"), Value::Str(id.country)), AddDnf(&ext, Dnf(backend_, want_id));
 +        Value r = Value::Struct();
 +        r.Add(Tag("EDAT"), ext);
 +        r.Add(Tag("FLGS"), Value::Int(0));
@@ -7494,10 +7527,10 @@ index 0000000000000000000000000000000000000000..4848bda24585f228a32fe7d19236be3d
 +}  // namespace venom::blaze
 diff --git a/src/kernel/xam/venom_blaze_server.h b/src/kernel/xam/venom_blaze_server.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..2d23f60813784b05d81a5d3cfe564f62b6ac551a
+index 0000000000000000000000000000000000000000..d4674575b10bd216ca777ea6c8ca37b76b18b4d2
 --- /dev/null
 +++ b/src/kernel/xam/venom_blaze_server.h
-@@ -0,0 +1,260 @@
+@@ -0,0 +1,269 @@
 +/**
 + * @file        venom_blaze_server.h
 + * @brief       Venom Online M2: the embedded Blaze server [A], login set (design v21 section 3.3).
@@ -7634,6 +7667,7 @@ index 0000000000000000000000000000000000000000..2d23f60813784b05d81a5d3cfe564f62
 +const StructSpec& ListEntitlementsRequest();
 +const StructSpec& Entitlements();
 +const StructSpec& NotifyUserAdded();
++const StructSpec& NotifyExtendedDataUpdate();
 +const StructSpec& NotifyUserUpdated();  // r48c: UserSessions 5, Blaze::UserStatus {FLGS, ID}
 +const StructSpec& NetworkInfo();
 +const StructSpec& FetchMessageResponse();
@@ -7646,6 +7680,11 @@ index 0000000000000000000000000000000000000000..2d23f60813784b05d81a5d3cfe564f62
 +}  // namespace schema
 +
 +// ---- Server -------------------------------------------------------------------------------------
++// v0.1.29: the DNF percentage the game shows for a player. It reads UserSessionExtendedData's data map
++// (DMAP, map<uint32, int32>; sub_82625E30 -> sub_82651C50) at key {component 7 Stats, attribute 1}: stat 0
++// of the title's table sub_82360E50, which the user lists show as "DNF" (sub_829A90D8).
++void AddDnf(Value* ext, int32_t percent);
++
 +struct Identity {
 +  uint64_t persona_id = 0;  // Blaze ID (BUID/UID/PID): derived from the online XUID
 +  uint64_t xuid = 0;        // online XUID (M1 identity)
@@ -7691,6 +7730,8 @@ index 0000000000000000000000000000000000000000..2d23f60813784b05d81a5d3cfe564f62
 +  // r105: CensusData (ONLINE INFO panel): players signed in to this Blaze network besides the local
 +  // game (the HELLO-checked fight-link peer). May be empty (= 0).
 +  std::function<uint32_t()> remote_online_players;
++  // v0.1.29: a player's DNF percentage (0 = the local player, else a Blaze ID). May be empty (= 0).
++  std::function<int32_t(int64_t persona)> dnf_percent;
 +};
 +
 +class Session final : public Responder {
@@ -7740,6 +7781,7 @@ index 0000000000000000000000000000000000000000..2d23f60813784b05d81a5d3cfe564f62
 +  bool closed_ = false;
 +  bool logged_in_ = false;
 +  bool user_added_sent_ = false;
++  int32_t dnf_sent_ = 0;     // v0.1.29: DNF percentage last given to the game (DMAP)
 +  int64_t ulst_sent_ = -1;    // r81: club id last given to the game in its extended data (ULST)
 +  uint32_t ulst_check_ = 0;   // r81: last second it was checked
 +  uint64_t last_grid_ = 0;     // r48: the GRID of the last NotifyGameReportingIdChange sent to the game
@@ -14045,10 +14087,10 @@ index 0000000000000000000000000000000000000000..2a7bbd53d901db20b06c08509ac0c305
 +}
 diff --git a/src/kernel/xam/venom_online_blaze.cpp b/src/kernel/xam/venom_online_blaze.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..c422a03c2c38862e586c655ef20811f8eb934bbc
+index 0000000000000000000000000000000000000000..4af9842e83743776bcb735690e09dd3409adca4f
 --- /dev/null
 +++ b/src/kernel/xam/venom_online_blaze.cpp
-@@ -0,0 +1,387 @@
+@@ -0,0 +1,388 @@
 +/**
 + * @file        venom_online_blaze.cpp
 + * @brief       Venom Online M2: runtime glue for the embedded Blaze server [A].
@@ -14243,6 +14285,7 @@ index 0000000000000000000000000000000000000000..c422a03c2c38862e586c655ef20811f8
 +  };
 +  b.report = [](uint16_t c, uint16_t cmd, const venom::blaze::Value& req) { peer::Report(c, cmd, req); };
 +  // r105: ONLINE INFO "Players Online": the HELLO-checked fight-link peer is signed in too.
++  b.dnf_percent = [](int64_t persona) { return peer::DnfPercent(persona); };
 +  b.remote_online_players = []() -> uint32_t {
 +    uint32_t ip = 0;
 +    return peer::LinkedPeerVirtualIp(&ip) ? 1u : 0u;
@@ -14712,7 +14755,7 @@ index 0000000000000000000000000000000000000000..f3306d9518bead5fe6e8573d125568e2
 +}  // namespace rex::kernel::xam::venom_online::crypto
 diff --git a/src/kernel/xam/venom_online_cvar_table.inc b/src/kernel/xam/venom_online_cvar_table.inc
 new file mode 100644
-index 0000000000000000000000000000000000000000..0c2e1b665446cabbe57c292a500c328b8af2f073
+index 0000000000000000000000000000000000000000..2fb413b32328025dd6b7d0f67b6a3c96f43a2e37
 --- /dev/null
 +++ b/src/kernel/xam/venom_online_cvar_table.inc
 @@ -0,0 +1,469 @@
@@ -14881,9 +14924,9 @@ index 0000000000000000000000000000000000000000..0c2e1b665446cabbe57c292a500c328b
 +{"snorm16_render_target_full_range", CvarClass::kFightFixed, "", "src/graphics/pipeline/render_target/cache.cpp"},
 +{"store_shaders", CvarClass::kSafe, "", "src/graphics/graphics_system.cpp"},
 +{"swap_post_effect", CvarClass::kFightFixed, "", "src/graphics/graphics_system.cpp"},
-+{"texture_cache_memory_limit_hard", CvarClass::kFightFixed, "", "src/graphics/pipeline/texture/cache.cpp"},
++{"texture_cache_memory_limit_hard", CvarClass::kSafe, "", "src/graphics/pipeline/texture/cache.cpp"},
 +{"texture_cache_memory_limit_render_to_texture", CvarClass::kFightFixed, "", "src/graphics/pipeline/texture/cache.cpp"},
-+{"texture_cache_memory_limit_soft", CvarClass::kFightFixed, "", "src/graphics/pipeline/texture/cache.cpp"},
++{"texture_cache_memory_limit_soft", CvarClass::kSafe, "", "src/graphics/pipeline/texture/cache.cpp"},
 +{"texture_cache_memory_limit_soft_lifetime", CvarClass::kFightFixed, "", "src/graphics/pipeline/texture/cache.cpp"},
 +{"texture_cache_trace_resources", CvarClass::kSafe, "", "src/graphics/flags.cpp"},
 +{"update_data_root", CvarClass::kSafe, "", "src/system/runtime.cpp"},
@@ -18472,10 +18515,10 @@ index 0000000000000000000000000000000000000000..e58eeb3d33d6dd81ba19415ef92f4de6
 +  static rex::ppc::detail::PPCFuncRegistrar _ppc_reg_##name(#name, &name);
 diff --git a/src/kernel/xam/venom_online_m3_core.cpp b/src/kernel/xam/venom_online_m3_core.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..9254a64b459c614b28d3d0cd328e59be4ff83c41
+index 0000000000000000000000000000000000000000..85a7df5d050f10b4b86ccf746abaa9e9339243c6
 --- /dev/null
 +++ b/src/kernel/xam/venom_online_m3_core.cpp
-@@ -0,0 +1,234 @@
+@@ -0,0 +1,235 @@
 +/**
 + * @file        venom_online_m3_core.cpp
 + * @brief       Venom Online M3: pure packet-path cores (see venom_online_m3_core.h).
@@ -18606,6 +18649,7 @@ index 0000000000000000000000000000000000000000..9254a64b459c614b28d3d0cd328e59be
 +    case 'S': m->blob = Rest(msg, r); return !m->blob.empty();
 +    case 'C': m->blob = r.bytes(16 * 1024); break;
 +    case 'E': m->u32a = r.u32(); break;
++    case 'K': m->u32a = r.u32(); break;                       // v0.1.29: the sender's DNF percentage
 +    case 'D': m->u32a = r.u32(); m->u8a = r.u8(); break;
 +    case 'P': case 'Q': m->blob = r.bytes(64 * 1024); break;
 +    case 'V': case 'W': m->blob = r.bytes(64 * 1024); break;  // M5: rival exchange / commit-reveal
@@ -21993,10 +22037,10 @@ index 0000000000000000000000000000000000000000..b319d7534d4c8ef8cafcca993e73d57e
 +}  // namespace rex::kernel::xam::venom_online::net
 diff --git a/src/kernel/xam/venom_online_peer.cpp b/src/kernel/xam/venom_online_peer.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d5bf8d48f
+index 0000000000000000000000000000000000000000..3418b2a1ce5aedb57bc2e7b9406548d27f8b72d7
 --- /dev/null
 +++ b/src/kernel/xam/venom_online_peer.cpp
-@@ -0,0 +1,1818 @@
+@@ -0,0 +1,1946 @@
 +/**
 + * @file        venom_online_peer.cpp
 + * @brief       Venom Online M3: peer layer (see venom_online_peer.h).
@@ -22167,11 +22211,13 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +  vg::DeviceCert cert;
 +  uint32_t vip = 0;  // our local virtual IP for the peer
 +  bool invite_posted = false, mm_sent = false;
++  int32_t dnf = 0;  // v0.1.29: the peer's own DNF percentage ('K')
 +  bool gym_fight = false;  // INVITE TO FIGHT between gym members (AllowGymFight)
 +  // Friends build: trusted-gym quick-match link. proof_wait: we trust the gym and wait for the peer's
 +  // membership proof ('G') before HELLO goes out or is answered.
 +  std::array<uint8_t, 32> tgym{};
 +  bool proof_wait = false;
++  bool hello_sent = false;  // v0.1.29: our own HELLO went out (the peer ignores anything before it)
 +  Bytes invite_session;  // r34: the host session last posted as an accepted invite
 +};
 +
@@ -22203,6 +22249,8 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +  fs::path dir;
 +  std::ofstream rec;
 +  bool yaw_logged = false;
++  bool decided = false;    // v0.1.29: the simulation has an end reason; leaving now is not quitting
++  bool peer_left = false;  // v0.1.29: the opponent left first
 +};
 +
 +struct State {
@@ -22219,6 +22267,7 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +  uint32_t next_rid = 1;
 +  vb::Value mm_request;
 +  uint32_t msid = 0;
++  bool matchmade = false;  // v0.1.29: the game's last way into a fight was its own matchmaking (counts for DNF)
 +  bool mm_pending = false;
 +  vg::Setup early_setup;  // r49: the counterpart's 'S' that arrived before our fight began
 +  bool have_early_setup = false;
@@ -22249,6 +22298,75 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +                      std::chrono::steady_clock::now().time_since_epoch()).count());
 +}
 +
++// ---- v0.1.29: DNF ----------------------------------------------------------------------------------
++// venom-online/dnf.txt: the matched fights this player started, how many of them they quit, and the one
++// still going ("open"). A fight still open at the next start was left by closing the game: it counts.
++// Losing the connection counts for neither side, since neither can tell whose it was. Invites and gym
++// fights are not counted. Each player's own copy keeps the number and tells it to the opponent.
++struct DnfRecord {
++  std::mutex m;
++  bool loaded = false;
++  uint32_t fights = 0, quits = 0;
++  std::string open;
++  std::atomic<int64_t> peer{0};
++  std::atomic<int32_t> peer_percent{0};
++  int32_t Percent() const { return fights ? int32_t((uint64_t(quits) * 100 + fights / 2) / fights) : 0; }
++  void Save() {
++    const fs::path p = Dir("") / "dnf.txt", t = Dir("") / "dnf.tmp";
++    {
++      std::ofstream o(t, std::ios::trunc);
++      o << "fights " << fights << "\nquits " << quits << '\n';
++      if (!open.empty()) o << "open " << open << '\n';
++      if (!o.flush()) return;
++    }
++    std::error_code ec;
++    fs::rename(t, p, ec);
++    if (ec) Log("DNF record not saved: " + ec.message());
++  }
++  void Load() {
++    if (loaded) return;
++    loaded = true;
++    std::ifstream i(Dir("") / "dnf.txt");
++    std::string k, v;
++    while (i >> k >> v) {
++      if (k == "fights") fights = uint32_t(std::strtoul(v.c_str(), nullptr, 10));
++      else if (k == "quits") quits = uint32_t(std::strtoul(v.c_str(), nullptr, 10));
++      else if (k == "open") open = v;
++    }
++    i.close();
++    if (!open.empty()) {
++      Log("DNF: fight " + open + " was left by closing the game; counted as quit");
++      open.clear();
++      ++quits;
++      Save();
++    }
++    quits = std::min(quits, fights);
++  }
++};
++DnfRecord& Dnf() {
++  static DnfRecord d;
++  return d;
++}
++void DnfBegin(const std::string& fight) {
++  auto& d = Dnf();
++  std::lock_guard lk(d.m);
++  d.Load();
++  ++d.fights;
++  d.open = fight;
++  d.Save();
++}
++// Closes the open fight (no effect when none is open).
++void DnfEnd(bool quit) {
++  auto& d = Dnf();
++  std::lock_guard lk(d.m);
++  d.Load();
++  if (d.open.empty()) return;
++  d.open.clear();
++  if (quit) ++d.quits;
++  d.Save();
++  Log(fmt::format("DNF: fight {}; {} of {} quit = {}%", quit ? "quit" : "not quit", d.quits, d.fights, d.Percent()));
++}
++
 +vb::GmParticipant Self() {
 +  vb::GmParticipant p;
 +  p.identity = OwnAbOnline();
@@ -22258,6 +22376,7 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +  if (!p.persona) p.persona = 1;
 +  p.name = OnlineName();  // r41: unique per identity
 +  if (p.name.empty()) p.name = "Venom";
++  p.dnf = DnfPercent(0);
 +  return p;
 +}
 +
@@ -22267,6 +22386,7 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +  p.xuid = l.xuid;
 +  p.persona = l.persona;
 +  p.name = l.name;
++  p.dnf = l.dnf;
 +  return p;
 +}
 +
@@ -22474,11 +22594,20 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +}
 +
 +// ---- simulation identity / HELLO -------------------------------------------------------------------
++// v0.1.29: our DNF percentage, before the HELLO (an older copy ignores the unknown message) and after a change.
++void SendDnf(const Link& l) {
++  vg::Writer w;
++  w.u8('K');
++  w.u32(uint32_t(DnfPercent(0)));
++  Send(l.id, w);
++}
++
 +void SendHello(State& s) {
 +  Link& l = *s.link;
 +  const auto id = simid::Current();
 +  if (!id.ready) return;  // retried from the link-up thread until ready
 +  auto& n = net::Net();
++  SendDnf(l);
 +  vg::Writer w;
 +  w.u8('H');
 +  w.u32(kProtocol);
@@ -22501,6 +22630,7 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +  w.str(JoinRefusalReason());
 +  w.u8(TestInput() ? 1 : 0);  // ux-fix r31: test session flag
 +  Send(l.id, w);
++  l.hello_sent = true;
 +  Log(fmt::format("HELLO sent on link {:x} (simulation identity {})", l.id,
 +                  crypto::ToHex(id.combined.data(), 8)));
 +}
@@ -22511,9 +22641,11 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +  // the host with "simulation identity differs: code (ours 0000000000000000 ...)"). Never compare
 +  // against an identity that is not ready: keep the HELLO; the link-up thread answers it right after
 +  // our own HELLO goes out.
-+  if (!simid::Current().ready || l.proof_wait) {  // friends build: or the gym proof is still awaited
++  // v0.1.29: nor before our own HELLO went out. Answering it at once sent the guest's matchmaking
++  // request ('M') first; the host drops everything before the HELLO, and both searched for good.
++  if (!simid::Current().ready || l.proof_wait || !l.hello_sent) {  // friends build: or the gym proof is still awaited
 +    l.pending_hello = msg;
-+    Log("peer HELLO received before our simulation identity is ready; it is answered once ours is");
++    Log("peer HELLO received before ours went out; it is answered right after");
 +    return;
 +  }
 +  venom::online_core::Hello h;
@@ -22564,6 +22696,8 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +  l.vip = VirtualIpFor(l.ab);
 +  l.peer_hello = true;
 +  l.hello_ok = true;
++  Dnf().peer_percent = l.dnf;
++  Dnf().peer = l.persona;
 +  // Friends build: recent opponents (last 20) and friend-code links. Called after this lock is
 +  // released (gym mutex order), on a copy.
 +  {
@@ -22738,6 +22872,7 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +    Send(l.id, y);
 +    FightLog(f, fmt::format("weight class: FNWeightClass '{}' -> {}", raw, ::venom::m5::weight_class_name(s.fight_wc)));
 +  }
++  if (s.matchmade) DnfBegin(f.setup.fight.hex(8));  // v0.1.29
 +  FightLog(f, fmt::format("online fight {} begins (we are fighter {}, boxer of a = {})",
 +                          f.setup.fight.hex(8), f.we_a ? "a" : "b", f.slot_a));
 +  if (s.have_early_setup) {  // r49
@@ -22903,9 +23038,17 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +  }
 +}
 +
++// v0.1.29: the opponent (or the host's whole game) is gone before this side left: not our DNF.
++void PeerLeftFight(State& s) {
++  if (!s.fight.active) return;
++  s.fight.peer_left = true;
++  DnfEnd(false);
++}
++
 +void EndFight(State& s, const char* why) {
 +  Fight& f = s.fight;
 +  if (!f.active) return;
++  DnfEnd(false);  // v0.1.29: no effect after a quit
 +  ResolveMismatch(s, kNoFrame);  // r112: a held mismatch is decided before the fight closes
 +  f.active = false;
 +  FightLog(f, std::string("fight ends: ") + why);
@@ -23029,6 +23172,11 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +    if (l.gym_fight) s.gym_refusal = c.text;
 +    return;
 +  }
++  if (c.type == 'K') {  // v0.1.29: before the HELLO, and again when it changed
++    l.dnf = int32_t(std::min<uint32_t>(c.u32a, 100));
++    if (l.hello_ok) Dnf().peer_percent = l.dnf;
++    return;
++  }
 +  if (!l.hello_ok) return;
 +  if (c.type == 'V' || c.type == 'W') {  // M5: copied out; the handler never takes this lock
 +    VenomOnline_M5OnPeerMessage(c.type, c.blob.data(), uint32_t(c.blob.size()));
@@ -23039,6 +23187,7 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +      if (!l.we_host) return;
 +      const uint32_t rid = c.u32a;
 +      const uint16_t cmd = c.u16a;
++      if (cmd == vb::gm::kRemovePlayer) PeerLeftFight(s);
 +      vb::Value raw, req = vb::Value::Struct();
 +      if (!DecodeTdfBytes(c.blob, &raw)) return;
 +      if (const auto* spec = vb::GmRequestSchema(vb::kGameManager, cmd)) req = vb::Rebuild(*spec, raw, nullptr, true);
@@ -23073,9 +23222,9 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +    case 'N': {  // guest: a host notification, replayed in the host's order
 +      const uint16_t nid = c.u16a;
 +      vb::Value body;
-+      if (nid & 0x8000u) {  // r48c: a UserSessions notification (UserAdded 2 / UserUpdated 5)
++      if (nid & 0x8000u) {  // r48c: a UserSessions notification (ExtendedDataUpdate 1 / UserAdded 2 / UserUpdated 5)
 +        const uint16_t un = nid & 0x7FFFu;
-+        const vb::StructSpec* us = un == 2 ? &vb::schema::NotifyUserAdded() : un == 5 ? &vb::schema::NotifyUserUpdated() : nullptr;
++        const vb::StructSpec* us = un == 2 ? &vb::schema::NotifyUserAdded() : un == 1 ? &vb::schema::NotifyExtendedDataUpdate() : un == 5 ? &vb::schema::NotifyUserUpdated() : nullptr;
 +        if (l.we_host || !us || !DecodeTdfBytes(c.blob, &body)) return;
 +        body = vb::Rebuild(*us, body, nullptr, true);
 +        PostToBlaze([un, us, body](vb::Session& ses) { ses.InjectNotify(vb::kUserSessions, un, *us, body); });
@@ -23085,6 +23234,7 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +      if (l.we_host || !spec || !DecodeTdfBytes(c.blob, &body)) return;
 +      body = vb::Rebuild(*spec, body, nullptr, true);
 +      if (nid == vb::gm::kNotifyGameStateChange) s.game_state = body.GetInt(vb::Tag("GSTA"));  // r48
++      if (nid == vb::gm::kNotifyGameRemoved || nid == vb::gm::kNotifyPlayerRemoved) PeerLeftFight(s);
 +      if (nid == vb::gm::kNotifyGameRemoved) s.game_removed = true;                          // r48
 +      if (nid == vb::gm::kNotifyGameSetup) {
 +        s.game_removed = false;
@@ -23372,8 +23522,16 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +vb::GmDisposition GmCall(const vb::Frame& f, const vb::Value& req, vb::GmAnswer* out) {
 +  auto& s = St();
 +  std::lock_guard lk(s.m);
++  // v0.1.29: this game leaves a fight that is not decided while the opponent is still there: a DNF.
++  if ((f.command == vb::gm::kRemovePlayer || f.command == vb::gm::kDestroyGame) && s.fight.active &&
++      !s.fight.decided && !s.fight.have_result && !s.fight.peer_left) {
++    DnfEnd(true);
++    if (s.link && s.link->hello_ok) SendDnf(*s.link);
++  }
++  if (f.command == vb::gm::kCreateGame || f.command == vb::gm::kJoinGame) s.matchmade = false;
 +  switch (f.command) {
 +    case vb::gm::kStartMatchmaking: {
++      s.matchmade = true;
 +      crypto::Random(&s.msid, 4);
 +      s.msid = (s.msid & 0x7FFFFFFF) | 1;
 +      s.mm_request = WithOwcMode(req);  // r106
@@ -23581,6 +23739,15 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +  net::Net().Close(id, "gym fight lobby gone");
 +}
 +
++int32_t DnfPercent(int64_t persona) {
++  auto& d = Dnf();
++  if (persona && persona == d.peer) return d.peer_percent;
++  if (persona && persona != int64_t(OnlineXuid() & 0x7FFFFFFFull)) return 0;
++  std::lock_guard lk(d.m);
++  d.Load();
++  return d.Percent();
++}
++
 +bool LinkedPeerVirtualIp(uint32_t* ip) {
 +  auto& s = St();
 +  std::lock_guard lk(s.m);
@@ -23678,7 +23845,12 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +  auto& s = pv::St();
 +  std::lock_guard lk(s.m);
 +  auto& f = s.fight;
-+  if (!f.active || !f.out) return;
++  if (!f.active) return;
++  if (end_reason && !f.decided) {  // v0.1.29
++    f.decided = true;
++    pv::DnfEnd(false);
++  }
++  if (!f.out) return;
 +  while (f.out->next_frame() < frame) f.out->add_input(f.out->next_frame(), f.last_input);
 +  if (!f.out->add_input(frame, f.last_input)) return;
 +  const uint32_t kd[2] = {kd0, kd1};
@@ -23817,10 +23989,10 @@ index 0000000000000000000000000000000000000000..11969472e6bf1619e717a7ca19df352d
 +}
 diff --git a/src/kernel/xam/venom_online_peer.h b/src/kernel/xam/venom_online_peer.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..4a8c6c442b71a1496f5b887eb1c10d97b75ca0ae
+index 0000000000000000000000000000000000000000..e19cd02f83f235cbe49f8a4749cc38ffc485fd01
 --- /dev/null
 +++ b/src/kernel/xam/venom_online_peer.h
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,107 @@
 +/**
 + * @file        venom_online_peer.h
 + * @brief       Venom Online M3: the peer layer between [A], [B], [T] and the title hooks.
@@ -23865,6 +24037,10 @@ index 0000000000000000000000000000000000000000..4a8c6c442b71a1496f5b887eb1c10d97
 +// exists for that peer.
 +bool SendGameDatagram(uint32_t peer_ip, uint16_t src_port, uint16_t dst_port, const uint8_t* data,
 +                      size_t len);
++
++// v0.1.29: the DNF percentage of the local player (0) or of the linked fight peer (its Blaze ID); 0 for
++// anyone else. Takes no lock of the peer layer.
++int32_t DnfPercent(int64_t persona);
 +
 +// ---- [B] events ----
 +// r37: the linked fight peer's virtual IP (this machine's view), false when no HELLO-checked link.

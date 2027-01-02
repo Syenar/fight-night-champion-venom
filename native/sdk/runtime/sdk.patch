@@ -2041,7 +2041,7 @@
  namespace rex::input {
  
  namespace {
-@@ -37,17 +92,87 @@ namespace {
+@@ -37,17 +92,144 @@ namespace {
  // flag and never reads this value.
  constexpr uint32_t kSyntheticOrdinal = UINT32_MAX;
  
@@ -2113,6 +2113,63 @@
 +  return changed;
 +}
 +
++// From FNC Reborn TU2 (a fork of FNC Reborn by Whompay, Apache-2.0; see NOTICE).
++// Hide brief controller drop-outs from the game.
++// SDL sometimes reports a wired pad removed and re-added ~0.35 s later. The
++// reconnected pad is put back on the same guest user, but the game has already
++// seen "user 0 not connected", paused the fight behind a reconnect prompt (fighters
++// and audio vanished) and never recovered. For up to kPadGraceMs after a user's
++// last successful poll, report it as connected with nothing pressed instead.
++constexpr int64_t kPadGraceMs = 3000;
++struct PadGrace {
++  std::mutex mutex;
++  bool seen[4] = {};
++  std::chrono::steady_clock::time_point last_ok[4];
++  X_INPUT_CAPABILITIES caps[4] = {};
++  bool have_caps[4] = {};
++  uint32_t packet[4] = {};
++  bool ghosting[4] = {};
++};
++PadGrace& pad_grace() {
++  static PadGrace* g = new PadGrace();  // never destroyed (polled until exit)
++  return *g;
++}
++bool PadInGrace(uint32_t user, const char* what) {
++  if (user >= 4) return false;
++  auto& g = pad_grace();
++  std::lock_guard<std::mutex> lock(g.mutex);
++  if (!g.seen[user]) return false;
++  auto age = std::chrono::duration_cast<std::chrono::milliseconds>(
++                 std::chrono::steady_clock::now() - g.last_ok[user])
++                 .count();
++  if (age > kPadGraceMs) {
++    if (g.ghosting[user]) {
++      REXLOG_WARN("VENOM_PAD user {} still gone after {} ms, reporting disconnect", user, age);
++      g.ghosting[user] = false;
++      g.seen[user] = false;
++    }
++    return false;
++  }
++  if (!g.ghosting[user]) {
++    g.ghosting[user] = true;
++    REXLOG_WARN("VENOM_PAD user {} pad dropped out ({}); hiding it from the game for up to {} ms",
++                user, what, kPadGraceMs);
++  }
++  return true;
++}
++void PadOk(uint32_t user, uint32_t packet) {
++  if (user >= 4) return;
++  auto& g = pad_grace();
++  std::lock_guard<std::mutex> lock(g.mutex);
++  if (g.ghosting[user]) {
++    REXLOG_INFO("VENOM_PAD user {} pad is back", user);
++    g.ghosting[user] = false;
++  }
++  g.seen[user] = true;
++  g.last_ok[user] = std::chrono::steady_clock::now();
++  g.packet[user] = packet;
++}
++
  }  // namespace
  
  InputSystem::InputSystem(rex::ui::Window* window) : window_(window) {}
@@ -2130,7 +2187,7 @@
    // device_owners_ holds raw driver pointers.
    devices_.clear();
    device_owners_.clear();
-@@ -55,6 +180,7 @@ void InputSystem::Shutdown() {
+@@ -55,6 +237,7 @@ void InputSystem::Shutdown() {
  }
  
  void InputSystem::AddDriver(std::unique_ptr<InputDriver> driver) {
@@ -2138,7 +2195,7 @@
    drivers_.push_back(std::move(driver));
  }
  
-@@ -66,12 +192,14 @@ void InputSystem::AttachWindow(rex::ui::Window* window) {
+@@ -66,12 +249,14 @@ void InputSystem::AttachWindow(rex::ui::Window* window) {
  }
  
  void InputSystem::SetActiveCallback(std::function<bool()> callback) {
@@ -2153,7 +2210,7 @@
    assignment_ = std::move(assignment);
    if (assignment_) {
      assignment_->OnDevicesChanged(devices_);
-@@ -156,10 +284,13 @@ void InputSystem::RefreshDevices() {
+@@ -156,10 +341,13 @@ void InputSystem::RefreshDevices() {
  
    devices_.clear();
    device_owners_.clear();
@@ -2167,7 +2224,7 @@
  
    if (changed && assignment_) {
      assignment_->OnDevicesChanged(devices_);
-@@ -187,6 +318,7 @@ const DeviceInfo* InputSystem::DeviceInfoFor(DeviceId id) const {
+@@ -187,6 +375,7 @@ const DeviceInfo* InputSystem::DeviceInfoFor(DeviceId id) const {
  X_RESULT InputSystem::GetCapabilities(uint32_t user_index, uint32_t flags,
                                        X_INPUT_CAPABILITIES* out_caps) {
    SCOPE_profile_cpu_f("hid");
@@ -2175,7 +2232,35 @@
    if (!out_caps || !assignment_) {
      return X_ERROR_DEVICE_NOT_CONNECTED;
    }
-@@ -214,37 +346,211 @@ X_RESULT InputSystem::GetCapabilities(uint32_t user_index, uint32_t flags,
+@@ -195,6 +384,14 @@ X_RESULT InputSystem::GetCapabilities(uint32_t user_index, uint32_t flags,
+   std::vector<DeviceId> ids;
+   assignment_->DevicesForUser(user_index, ids);
+   if (ids.empty()) {
++    if (PadInGrace(user_index, "caps")) {
++      auto& g = pad_grace();
++      std::lock_guard<std::mutex> grace_lock(g.mutex);
++      if (g.have_caps[user_index]) {
++        *out_caps = g.caps[user_index];
++        return X_ERROR_SUCCESS;
++      }
++    }
+     return X_ERROR_DEVICE_NOT_CONNECTED;
+   }
+ 
+@@ -209,42 +406,233 @@ X_RESULT InputSystem::GetCapabilities(uint32_t user_index, uint32_t flags,
+   if (!driver) {
+     return X_ERROR_DEVICE_NOT_CONNECTED;
+   }
+-  return driver->GetDeviceCapabilities(chosen, flags, out_caps);
++  const X_RESULT result = driver->GetDeviceCapabilities(chosen, flags, out_caps);
++  if (result == X_ERROR_SUCCESS && user_index < 4) {
++    auto& g = pad_grace();
++    std::lock_guard<std::mutex> grace_lock(g.mutex);
++    g.caps[user_index] = *out_caps;
++    g.have_caps[user_index] = true;
++  }
++  return result;
+ }
  
  X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
    SCOPE_profile_cpu_f("hid");
@@ -2236,8 +2321,18 @@
    }
  
    if (!any) {
++    if (PadInGrace(user_index, "state")) {
++      if (out_state) {
++        auto& g = pad_grace();
++        std::lock_guard<std::mutex> grace_lock(g.mutex);
++        *out_state = {};
++        out_state->packet_number = g.packet[user_index];
++      }
++      return X_ERROR_SUCCESS;
++    }
      return X_ERROR_DEVICE_NOT_CONNECTED;
    }
++  PadOk(user_index, merged.packet_number);
 +  const int start_after = REXCVAR_GET(venom_probe_start_after_seconds);
 +  if (user_index == 0 && start_after > 0 && start_after <= 300) {
 +    static const auto first_poll = std::chrono::steady_clock::now();
@@ -2409,7 +2504,7 @@
    if (out_state) {
      *out_state = merged;
    }
-@@ -252,7 +558,42 @@ X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
+@@ -252,7 +640,42 @@ X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
  }
  
  X_RESULT InputSystem::SetState(uint32_t user_index, X_INPUT_VIBRATION* vibration) {
@@ -2452,7 +2547,15 @@
    if (!assignment_) {
      return X_ERROR_DEVICE_NOT_CONNECTED;
    }
-@@ -295,6 +636,7 @@ X_RESULT InputSystem::SetState(uint32_t user_index, X_INPUT_VIBRATION* vibration
+@@ -289,12 +712,14 @@ X_RESULT InputSystem::SetState(uint32_t user_index, X_INPUT_VIBRATION* vibration
+   if (any_pad) {
+     return pad_rumbled ? X_ERROR_SUCCESS : pad_error;
+   }
+-  return any_synthetic ? X_ERROR_SUCCESS : X_ERROR_DEVICE_NOT_CONNECTED;
++  if (any_synthetic || PadInGrace(user_index, "vibration")) return X_ERROR_SUCCESS;
++  return X_ERROR_DEVICE_NOT_CONNECTED;
+ }
+ 
  X_RESULT InputSystem::GetKeystroke(uint32_t user_index, uint32_t flags,
                                     X_INPUT_KEYSTROKE* out_keystroke) {
    SCOPE_profile_cpu_f("hid");
@@ -2460,7 +2563,7 @@
    if (!assignment_) {
      return X_ERROR_DEVICE_NOT_CONNECTED;
    }
-@@ -303,6 +645,43 @@ X_RESULT InputSystem::GetKeystroke(uint32_t user_index, uint32_t flags,
+@@ -303,6 +728,43 @@ X_RESULT InputSystem::GetKeystroke(uint32_t user_index, uint32_t flags,
    std::vector<DeviceId> ids;
    assignment_->DevicesForUser(user_index, ids);
  
@@ -2504,7 +2607,17 @@
    bool any_connected = false;
    for (DeviceId id : ids) {
      auto* driver = DriverForDevice(id);
-@@ -356,3 +735,5 @@ std::unique_ptr<InputSystem> CreateDefaultInputSystem(bool tool_mode) {
+@@ -318,7 +780,8 @@ X_RESULT InputSystem::GetKeystroke(uint32_t user_index, uint32_t flags,
+       any_connected = true;
+     }
+   }
+-  return any_connected ? X_ERROR_EMPTY : X_ERROR_DEVICE_NOT_CONNECTED;
++  if (any_connected || PadInGrace(user_index, "keystroke")) return X_ERROR_EMPTY;
++  return X_ERROR_DEVICE_NOT_CONNECTED;
+ }
+ 
+ std::unique_ptr<InputSystem> CreateDefaultInputSystem(bool tool_mode) {
+@@ -356,3 +819,5 @@ std::unique_ptr<InputSystem> CreateDefaultInputSystem(bool tool_mode) {
  }
  
  }  // namespace rex::input
@@ -5931,7 +6044,18 @@
  #include <rex/kernel/init.h>
  #include <rex/string/numeric.h>
  #include <rex/system.h>
-@@ -251,11 +252,8 @@
+@@ -42,6 +43,10 @@
+ #include <fmt/format.h>
+ #include <imgui.h>
+ 
++#ifdef _WIN32
++#include <windows.h>
++#endif
++
+ #include <algorithm>
+ #include <filesystem>
+ #include <string_view>
+@@ -251,11 +256,8 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
    if (imgui_drawer_) {
      auto* input_sys = static_cast<rex::input::InputSystem*>(runtime_->input_system());
      if (input_sys) {
@@ -5945,7 +6069,7 @@
      }
    }
  
-@@ -401,6 +399,8 @@
+@@ -401,6 +403,8 @@ void ReXApp::SetupOverlays(rex::ui::Presenter* presenter, rex::ui::ImmediateDraw
        debug_overlay_ =
            std::make_unique<ui::DebugOverlayDialog>(imgui_drawer_.get(), frame_stats_provider_);
      }
@@ -5954,7 +6078,7 @@
    });
    rex::ui::RegisterBind("bind_console", "Backtick", "Toggle console overlay", [this] {
      if (console_overlay_) {
-@@ -408,6 +408,8 @@
+@@ -408,6 +412,8 @@ void ReXApp::SetupOverlays(rex::ui::Presenter* presenter, rex::ui::ImmediateDraw
      } else {
        console_overlay_ = std::make_unique<ui::ConsoleDialog>(imgui_drawer_.get(), log_sink_);
      }
@@ -5963,7 +6087,7 @@
    });
    rex::ui::RegisterBind("bind_settings", "F4", "Toggle settings overlay", [this] {
      if (settings_overlay_) {
-@@ -415,6 +417,8 @@
+@@ -415,6 +421,8 @@ void ReXApp::SetupOverlays(rex::ui::Presenter* presenter, rex::ui::ImmediateDraw
      } else {
        settings_overlay_ = std::make_unique<ui::SettingsDialog>(imgui_drawer_.get(), config_path_);
      }
@@ -5972,7 +6096,7 @@
    });
    rex::ui::RegisterBind("bind_achievements", "F7", "Toggle achievements overlay", [this] {
      if (achievements_overlay_) {
-@@ -422,9 +426,13 @@
+@@ -422,9 +430,13 @@ void ReXApp::SetupOverlays(rex::ui::Presenter* presenter, rex::ui::ImmediateDraw
      } else {
        achievements_overlay_ = CreateAchievementsOverlay();
      }
@@ -5986,7 +6110,7 @@
  }
  
  void ReXApp::LaunchModule() {
-@@ -496,12 +504,23 @@
+@@ -496,18 +508,34 @@ void ReXApp::OnKeyDown(ui::KeyEvent& e) {
  }
  
  void ReXApp::OnClosing(ui::UIEvent& e) {
@@ -6010,7 +6134,18 @@
    // Hard-exit rather than run subsystem teardown, which can deadlock on a host
    // lock still held by a straggler TerminateTitle left running. Flush (not
    // ShutdownLogging, which frees loggers a straggler may still use); the OS
-@@ -554,6 +573,10 @@
+   // reclaims the rest.
+   REXLOG_INFO("Title terminated; hard-exiting process.");
+   rex::FlushLogging();
++#ifdef _WIN32
++  // v0.1.29: std::_Exit still unloads the DLLs, which destroys their static objects after every other thread is
++  // gone: the online net threads end in std::terminate, and AMD's driver aborts on a late D3D12 release.
++  TerminateProcess(GetCurrentProcess(), 0);
++#endif
+   std::_Exit(0);
+ }
+ 
+@@ -554,6 +582,10 @@ void ReXApp::OnRestored(ui::UIEvent& e) {
  }
  
  void ReXApp::OnDestroy() {
@@ -6050,7 +6185,7 @@
  #include <rex/logging.h>
  #include <rex/platform.h>
  #include <rex/ui/windowed_app.h>
-@@ -68,6 +69,19 @@
+@@ -68,6 +69,22 @@ int RunWindowedApp(int argc, char** argv) {
  
      result = app->OnInitialize() ? app_context.RunMainMessageLoop() : EXIT_FAILURE;
  
@@ -6065,6 +6200,9 @@
 +                  controller_close.retained_resources, controller_close.retained_sdl_leases);
 +      rex::input::output::LogRetirementRecords();
 +      rex::FlushLogging();
++#if REX_PLATFORM_WIN32
++      TerminateProcess(GetCurrentProcess(), static_cast<UINT>(result));  // v0.1.29: see ReXApp::OnClosing
++#endif
 +      std::_Exit(result);
 +    }
      app->InvokeOnDestroy();
@@ -7176,3 +7314,128 @@
    if (file_handle_->Write(byte_offset, buffer.data(), buffer.size(), out_bytes_written)) {
      return X_STATUS_SUCCESS;
    } else {
+--- a/src/system/xevent.cpp
++++ b/src/system/xevent.cpp
+@@ -74,21 +74,27 @@ void XEvent::Query(uint32_t* out_type, uint32_t* out_state) {
+ }
+ 
+ int32_t XEvent::Set(uint32_t priority_increment, bool wait) {
++  // v0.1.29: a new event is in the handle table before Initialize has run, so only a late call through
++  // an old, reused handle can get here without event_. It was meant for the closed event: ignore it.
++  if (!event_) return 0;
+   event_->Set();
+   return 1;
+ }
+ 
+ int32_t XEvent::Pulse(uint32_t priority_increment, bool wait) {
++  if (!event_) return 0;  // see Set
+   event_->Pulse();
+   return 1;
+ }
+ 
+ int32_t XEvent::Reset() {
++  if (!event_) return 0;  // see Set
+   event_->Reset();
+   return 1;
+ }
+ 
+ void XEvent::Clear() {
++  if (!event_) return;  // see Set
+   event_->Reset();
+ }
+ 
+--- a/src/ui/d3d12/d3d12_provider.cpp
++++ b/src/ui/d3d12/d3d12_provider.cpp
+@@ -10,6 +10,8 @@
+  */
+ 
+ #include <cstdlib>
++#include <iterator>
++#include <string>
+ 
+ #include <rex/cvar.h>
+ #include <rex/logging.h>
+@@ -18,6 +20,7 @@
+ #include <rex/ui/d3d12/d3d12_presenter.h>
+ #include <rex/ui/d3d12/d3d12_provider.h>
+ 
++#include <dxgi1_6.h>
+ #include <malloc.h>
+ 
+ REXCVAR_DEFINE_BOOL(d3d12_debug, false, "UI/D3D12", "Enable Direct3D 12 and DXGI debug layer")
+@@ -30,7 +33,7 @@ REXCVAR_DEFINE_BOOL(d3d12_break_on_warning, false, "UI/D3D12",
+                     "Break on Direct3D 12 validation warnings");
+ 
+ REXCVAR_DEFINE_INT32(d3d12_adapter, -1, "UI/D3D12",
+-                     "Index of the DXGI adapter to use (-1 for any physical, -2 for WARP)")
++                     "Index of the DXGI adapter to use (-1 for the fastest physical, -2 for WARP)")
+     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+ 
+ REXCVAR_DEFINE_INT32(d3d12_queue_priority, 1, "UI/D3D12",
+@@ -120,6 +123,21 @@ bool D3D12Provider::EnableIncreaseBasePriorityPrivilege() {
+   return enabled;
+ }
+ 
++// The player's choice for this program in Windows' Settings > Display > Graphics ("GpuPreference=1;" is
++// power saving, 2 high performance, "SpecificAdapter=..." one adapter); empty when none was made.
++static std::wstring WindowsGraphicsChoice() {
++  wchar_t path[2048];
++  const DWORD length = GetModuleFileNameW(nullptr, path, DWORD(std::size(path)));
++  if (!length || length >= std::size(path)) return {};
++  wchar_t value[1024] = {};
++  DWORD bytes = sizeof(value);
++  if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\DirectX\\UserGpuPreferences", path,
++                   RRF_RT_REG_SZ, nullptr, value, &bytes) != ERROR_SUCCESS) {
++    return {};
++  }
++  return value;
++}
++
+ bool D3D12Provider::Initialize() {
+   // Load the core libraries.
+   library_dxgi_ = LoadLibraryW(L"dxgi.dll");
+@@ -253,7 +271,43 @@ bool D3D12Provider::Initialize() {
+   // Choose the adapter.
+   uint32_t adapter_index = 0;
+   IDXGIAdapter1* adapter = nullptr;
+-  while (dxgi_factory->EnumAdapters1(adapter_index, &adapter) == S_OK) {
++  // Venom v0.1.29: without a chosen index, take the fastest adapter instead of the first one listed (on a
++  // PC with built-in graphics that can be the slow one): in Windows' high-performance order, the first with
++  // its own memory, else the first. The order alone is not enough: some PCs get the same one for both
++  // preferences. A choice made for this game in Windows' graphics settings wins: power saving prefers the
++  // built-in graphics, a specific adapter keeps the order Windows gives.
++  if (REXCVAR_GET(d3d12_adapter) == -1) {
++    const std::wstring choice = WindowsGraphicsChoice();
++    Microsoft::WRL::ComPtr<IDXGIFactory6> factory6;
++    if (choice.find(L"SpecificAdapter=") == std::wstring::npos &&
++        SUCCEEDED(dxgi_factory->QueryInterface(IID_PPV_ARGS(&factory6)))) {
++      const bool saving = choice.find(L"GpuPreference=1;") != std::wstring::npos;
++      const DXGI_GPU_PREFERENCE preference =
++          saving ? DXGI_GPU_PREFERENCE_MINIMUM_POWER : DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE;
++      Microsoft::WRL::ComPtr<IDXGIAdapter1> candidate, chosen;
++      for (UINT i = 0; factory6->EnumAdapterByGpuPreference(
++                           i, preference, IID_PPV_ARGS(candidate.ReleaseAndGetAddressOf())) == S_OK;
++           ++i) {
++        DXGI_ADAPTER_DESC1 desc;
++        Microsoft::WRL::ComPtr<ID3D12Device> probe;
++        if (FAILED(candidate->GetDesc1(&desc)) || (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) ||
++            FAILED(pfn_d3d12_create_device_(candidate.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&probe)))) {
++          continue;
++        }
++        if (!chosen) chosen = candidate;
++        D3D12_FEATURE_DATA_ARCHITECTURE architecture = {};
++        if (SUCCEEDED(probe->CheckFeatureSupport(D3D12_FEATURE_ARCHITECTURE, &architecture,
++                                                 sizeof(architecture))) &&
++            bool(architecture.UMA) == saving) {  // UMA: shares the PC's memory, as built-in graphics do
++          chosen = candidate;
++          break;
++        }
++      }
++      adapter = chosen.Detach();
++    }
++  }
++  // A chosen index, WARP, or nothing found above: the order DXGI lists them in.
++  while (adapter == nullptr && dxgi_factory->EnumAdapters1(adapter_index, &adapter) == S_OK) {
+     DXGI_ADAPTER_DESC1 adapter_desc;
+     if (SUCCEEDED(adapter->GetDesc1(&adapter_desc))) {
+       if (SUCCEEDED(pfn_d3d12_create_device_(adapter, D3D_FEATURE_LEVEL_11_0, _uuidof(ID3D12Device),
